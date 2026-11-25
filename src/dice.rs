@@ -19,7 +19,12 @@ const IDLE: [&str; 3] = ["idle_fly1", "idle1", "idle"];
 const MOVE: [&str; 3] = ["fly_fast", "walk_fast", "walk"];
 const MELEE: [&str; 3] = ["melee", "attack1", "melee1a"];
 const RANGED: [&str; 3] = ["ranged", "attack3", "attack2"];
-const SIZE: [f32; 3] = [1.25, 1.5, 2.8];
+/// Summon model scale: the tiki `scale` of c_demon_lesser / normal / king (1.0, 1.0, 1.4). FUN_10061030
+/// never calls setScale on the new actor (only the rift is scaled, by its own pip-total factor), so
+/// nothing is applied on top. The hull is the fixed tiki `setsize`.
+const SIZE: [f32; 3] = [1., 1., 1.4];
+/// Shield, poof and appear effects have no verified native scale; they keep their previous size.
+const FX_SIZE: [f32; 3] = [1.25, 1.5, 2.8];
 const HEALTH: [f32; 3] = [50., 100., 200.];
 const TOSS: &str = "sound/weapon/dice/dice_toss.wav";
 const OPEN: &str = "sound/weapon/dice/dice_rift_open.wav";
@@ -235,11 +240,8 @@ pub struct Demon {
     think: f32,
 }
 impl Demon {
-    fn scale(&self) -> f32 {
-        SIZE[self.kind]
-    }
     pub fn center(&self) -> Vec3 {
-        self.feet + Vec3::Z * 40. * self.scale()
+        self.feet + Vec3::Z * 40.
     }
     pub fn target(&self) -> Target {
         Target {
@@ -823,7 +825,7 @@ impl State {
                 };
                 // The spawn point was validated when the rift opened.
                 self.demon = Some(feet).map(|feet| {
-                    let center = feet + Vec3::Z * 40. * SIZE[kind];
+                    let center = feet + Vec3::Z * 40.;
                     // FUN_1005f730 picks the nearest visible valid actor out to a squared distance of
                     // 5.0e8; with none the summon is told `enemy` and its enemy is Alice.
                     let found = enemies
@@ -1383,7 +1385,7 @@ impl Art {
                     translation: d.feet,
                     rotation: Quat::from_rotation_z(d.yaw),
                 },
-                [1.25, 1.5, 2.][d.kind] * growth,
+                growth,
                 fullbright,
             );
         }
@@ -1412,7 +1414,7 @@ impl Art {
             if d.shield > 0. {
                 for mesh in self
                     .shield
-                    .meshes_at(pose, d.scale(), true, 0.35 - d.shield, false)
+                    .meshes_at(pose, FX_SIZE[d.kind], true, 0.35 - d.shield, false)
                 {
                     for v in &mut mesh.vertices {
                         v.color[3] = (255. * (d.shield / 0.35)) as u8;
@@ -1443,7 +1445,7 @@ impl Art {
             if d.phase == Phase::Vanish {
                 self.poof[d.kind].draw(
                     d.time,
-                    d.scale(),
+                    FX_SIZE[d.kind],
                     |_, _| Transform {
                         translation: d.feet,
                         ..pose
@@ -1455,7 +1457,7 @@ impl Art {
             } else if d.phase == Phase::Appear {
                 self.spawn.draw(
                     d.time,
-                    d.scale(),
+                    FX_SIZE[d.kind],
                     |_, _| Transform {
                         translation: d.feet,
                         ..pose
