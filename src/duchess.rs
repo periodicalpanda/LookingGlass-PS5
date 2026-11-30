@@ -1196,8 +1196,8 @@ impl Duchess {
             Action::Phase => {
                 let side = vec2(-delta.y, delta.x).normalize_or_zero()
                     * if self.state.dodges % 2 == 0 { 1. } else { -1. };
-                self.walk(world, side, 340.);
-                if self.state.clock >= 0.85 {
+                self.walk(world, side, PHASE_SPEED);
+                if self.state.clock >= PHASE_TIME {
                     self.action(Action::Chase);
                     self.state.wait = 0.3;
                 }
@@ -1511,6 +1511,9 @@ struct Decoration {
     scale: f32,
     prop: crate::weapons::Prop,
 }
+/// Dodge slide speed and length; the planned travel left sets the native 96-unit trail gate.
+const PHASE_SPEED: f32 = 340.;
+const PHASE_TIME: f32 = 0.85;
 #[derive(Clone, Copy)]
 struct TrailPose {
     at: f32,
@@ -1925,7 +1928,11 @@ impl Art {
         atmosphere: &crate::environment::Atmosphere,
     ) {
         let active = matches!(d.state.stage, Stage::Fighting | Stage::Dying);
-        let phase = active && d.state.action == Action::Phase;
+        // Native Phase (FUN_100443d0) only drops a trail copy while the Duchess is at least 96
+        // units from her move goal; the dodge's last stretch leaves no new silhouettes.
+        let phase = active
+            && d.state.action == Action::Phase
+            && PHASE_SPEED * (PHASE_TIME - d.state.clock) >= 96.;
         let pose = Transform {
             translation: d.state.feet,
             rotation: Quat::from_rotation_z(d.state.yaw),
