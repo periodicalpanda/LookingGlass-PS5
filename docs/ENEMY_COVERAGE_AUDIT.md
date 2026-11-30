@@ -25,3 +25,9 @@ Mad Hatter look-right trio (`stand_base_2_look_right`, `stand_looking_right`, `s
 ## Other findings
 - Duchess tik commands never used by the port: `damage_once_start/stop`, `damageenemy`, `tossplayer`, `letgo`, `weapon_anim`, `setframe`.
 - State-name coverage was not used as evidence: the port does not mirror native state names.
+
+
+## Follow-up: card guard / ladybug attack effects
+- Heart guard `swipeon "swipered" tag_barrel3 tag_barrel 0.4` trails and `powerup_fire1/2` + `powerup_light` emitters now follow the clip events (commit e5eaf8f).
+- Club `neck_blood`, ladybug `prj_acorn` and generic `Puppet` emitters were already driven by clip events; no change needed.
+- `c_fungi` is not spawned by any shipped map, so its pain/death clip gaps are unreachable.
