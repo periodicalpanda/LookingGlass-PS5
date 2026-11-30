@@ -717,6 +717,8 @@ struct Model {
     effects: BTreeMap<String, crate::particles::Attached>,
     magma_skins: Option<magma_art::Skins>,
     own_effect: Option<crate::particles::Attached>,
+    /// Ladybug acorn explosion (`fx_acorn_splode.tik` idle clip: shockwave + fire9 sprites).
+    splode: Option<crate::particles::Attached>,
     _material_layers: Vec<std::rc::Rc<crate::render_fx::Surface>>,
     face: crate::facial::Face,
     data: Data,
@@ -1540,6 +1542,11 @@ impl Model {
                 }
             }
         }
+        let splode = if name == "c_ladybug" {
+            crate::particles::Attached::load_clip_bursts(assets, "fx_acorn_splode", Some("idle"), 0.05, specs)?
+        } else {
+            None
+        };
         let mut own_effect = crate::particles::Attached::load(assets, name, specs)?;
         if name == "c_jabberwock" {
             if let Some(effect) = &mut own_effect {
@@ -1568,6 +1575,7 @@ impl Model {
                 None
             },
             own_effect,
+            splode,
             face,
             _material_layers: material_layers,
             data,
@@ -3475,6 +3483,22 @@ impl Npcs {
                     if let resident::Body::Snark(g) = &p.body {
                         if let Some(art) = self.snark_art.get_mut(&id) {
                             art.smoke(g, &model.data, camera, atmosphere);
+                        }
+                    }
+                }
+                if p.active {
+                    if let (resident::Body::Ladybug(b), Some(splode)) = (&p.body, &model.splode) {
+                        for burst in &b.bursts {
+                            let mut effect = splode.fork();
+                            let at = burst.position;
+                            effect.draw(
+                                burst.age,
+                                1.,
+                                |_, _| Transform { translation: at, rotation: Quat::IDENTITY },
+                                |_, _, on| on,
+                                camera,
+                                atmosphere,
+                            );
                         }
                     }
                 }

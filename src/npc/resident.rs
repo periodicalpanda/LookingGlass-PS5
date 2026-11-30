@@ -744,7 +744,6 @@ impl Resident {
                     }
                 }
                 gl_use_default_material();
-                ladybug::Art::effects(b);
             }
         }
     }
