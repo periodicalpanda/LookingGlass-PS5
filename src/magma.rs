@@ -54,8 +54,23 @@ pub struct Magma {
     pub health: f32,
     pub phase: Phase,
     pub time: f32,
+    /// Native MagmaMan stage (+0x4f0, 1..=3) minus one; drives clips and attacks.
     pub form: u8,
-    pub cooling: f32,
+    /// Seconds since the stage timer (+0x658) was last reset.
+    #[serde(default)]
+    pub stage_age: f32,
+    /// Native lava flag (+0x654) from the previous think.
+    #[serde(default)]
+    pub lava: bool,
+    /// Skin flag state: skin0 (none), +skin1 or +skin2. `None` follows `form` (old saves).
+    #[serde(default)]
+    pub skin: Option<u8>,
+    /// Entity alpha (+0x1bc) consumed by the skins' `alphaGen fromEntity` crust layer.
+    #[serde(default)]
+    pub alpha: f32,
+    /// Seconds into the current once-a-second heat/regen tick.
+    #[serde(default)]
+    heat_clock: f32,
     pub frozen: bool,
     pub variant: usize,
     pub opponents: Opponents,
@@ -86,7 +101,11 @@ impl Magma {
             phase: Phase::Idle,
             time: 0.,
             form: 0,
-            cooling: 0.,
+            stage_age: 0.,
+            lava: false,
+            skin: None,
+            alpha: 0.,
+            heat_clock: 0.,
             frozen: false,
             variant: 0,
             opponents: Default::default(),
@@ -195,6 +214,85 @@ impl Magma {
                 (1. - (self.time - data.duration(MODEL, self.clip())) / 1.4).clamp(0., 1.)
             }
     }
+    /// The skin flag set shown now (0 base, 1 `+skin1`, 2 `+skin2`).
+    pub fn skin_index(&self) -> u8 {
+        self.skin.unwrap_or(self.form).min(2)
+    }
+    /// Put the actor straight into a stage with its fresh skin, as the native stage
+    /// transition does (used for placements and checks).
+    pub fn set_form(&mut self, form: u8) {
+        self.form = form.min(2);
+        self.skin = Some(self.form);
+        self.stage_age = 0.;
+        self.alpha = 0.;
+    }
+    /// Native `MagmaMan` think (FUN_10094220): a 10 s stage timer that is reset whenever
+    /// the lava flag flips, counts stages up out of lava and down in it, and keeps the
+    /// skin flags and crust alpha separate from the stage.
+    fn think_stage(&mut self, lava: bool) {
+        let skin = self.skin_index();
+        let mut stage = self.form + 1;
+        let (mut skin, mut alpha) = (skin, self.alpha);
+        let toggled = self.lava != lava;
+        self.lava = lava;
+        self.stage_age += DT;
+        if toggled {
+            self.stage_age = 0.;
+            if lava && stage == 3 {
+                skin = 1;
+                alpha = 1.;
+            }
+        }
+        if !lava {
+            if stage < 3 {
+                alpha = self.stage_age / STAGE_SECONDS;
+            }
+        } else if stage >= 2 {
+            alpha = 1. - self.stage_age / STAGE_SECONDS;
+        }
+        if self.stage_age > STAGE_SECONDS {
+            self.stage_age = 0.;
+            if !lava {
+                stage = (stage + 1).min(3);
+                if stage == 2 {
+                    skin = 1;
+                    alpha = 0.;
+                } else if stage == 3 {
+                    skin = 2;
+                    alpha = 0.;
+                }
+            } else {
+                stage = stage.saturating_sub(1).max(1);
+                if stage == 2 {
+                    skin = 0;
+                    alpha = 1.;
+                } else if stage == 3 {
+                    skin = 1;
+                    alpha = 1.;
+                } else {
+                    skin = 0;
+                    alpha = 0.;
+                }
+            }
+        }
+        self.skin = Some(skin);
+        self.alpha = alpha.clamp(0., 1.);
+        let form = stage - 1;
+        if form != self.form {
+            self.form = form;
+            if self.loops() {
+                self.time = 0.;
+            }
+        }
+        // Once a second: -5 heat out of lava is invisible, but lava heals +5 up to max.
+        self.heat_clock += DT;
+        while self.heat_clock >= 1. {
+            self.heat_clock -= 1.;
+            if lava {
+                self.health = (self.health + LAVA_REGEN).min(MAX_HEALTH);
+            }
+        }
+    }
     pub fn set(&mut self, phase: Phase) {
         self.phase = phase;
         self.time = 0.;
@@ -301,20 +399,7 @@ impl Magma {
         }
         self.cooldown = (self.cooldown - DT).max(0.);
         self.pain = (self.pain - DT).max(0.);
-        self.cooling = (self.cooling
-            + if in_lava(world, self.feet, self.scale) {
-                -4. * DT
-            } else {
-                DT
-            })
-        .clamp(0., 12.);
-        if self.loops() {
-            let form = (self.cooling / 6.).floor().min(2.) as u8;
-            if form != self.form {
-                self.form = form;
-                self.time = 0.;
-            }
-        }
+        self.think_stage(in_lava(world, self.feet, self.scale));
         let recoil = self.recoil.step(DT, world, self.body());
         self.feet = combat::walk_body_liquids(world, self.feet, recoil, self.body().half, 8);
         self.update_wade(world);
@@ -531,7 +616,10 @@ impl Magma {
                 && (0. ..=200.).contains(&self.health)
                 && (0. ..=86400.).contains(&self.time)
                 && self.form < 3
-                && (0. ..=12.).contains(&self.cooling)
+                && (0. ..=STAGE_SECONDS).contains(&self.stage_age)
+                && (0. ..=1.).contains(&self.alpha)
+                && self.skin.is_none_or(|k| k < 3)
+                && (0. ..=1.).contains(&self.heat_clock)
                 && self.variant < 3
                 && (0. ..=0.4).contains(&self.cooldown)
                 && (0. ..=0.4).contains(&self.pain)
@@ -566,6 +654,11 @@ impl Magma {
 #[cfg(test)]
 mod tests;
 
+/// Native stage length (double at 0x1015caa0 and float at 0x1015c1d8 are both 10).
+const STAGE_SECONDS: f32 = 10.;
+/// Native in-lava health regen per second (double at 0x1015c338), capped at max health.
+const LAVA_REGEN: f32 = 5.;
+const MAX_HEALTH: f32 = 200.;
 /// Lava depth left over the legs when a deep pit lifts the drawn rig.
 const LEGS_UNDER_LAVA: f32 = 6.;
 /// The original MagmaMan think tests the actor's watertype (contents bit 8) over
@@ -577,7 +670,9 @@ fn lava_start(world: &World, feet: Vec3, scale: f32) -> Option<f32> {
         .find(|&z| world.liquid_at(vec3(feet.x, feet.y, z)) & 8 != 0)
 }
 fn in_lava(world: &World, feet: Vec3, scale: f32) -> bool {
-    lava_start(world, feet, scale).is_some()
+    // FUN_1000b800 sets watertype from the contents at the origin (feet) point alone;
+    // the head and mid-body probes only set the water level, never the lava flag.
+    world.liquid_at(feet + Vec3::Z * scale) & 8 != 0
 }
 /// Height of the lava surface over the actor, if any part of its body is in lava.
 fn lava_surface(world: &World, feet: Vec3, scale: f32) -> Option<f32> {
