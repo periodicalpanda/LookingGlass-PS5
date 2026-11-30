@@ -14,6 +14,7 @@ pub const CLIPS: &[&str] = &[
     "idle_2_ready",
     "ready",
     "rockready",
+    "ready_scream",
     "walk_1",
     "walk_2",
     "walk_3",
@@ -45,6 +46,8 @@ pub enum Phase {
     Recover,
     Pain,
     Dead,
+    /// Native SCREAM state (`ready_scream`), entered from READY with CHANCE 0.1.
+    Scream,
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Magma {
@@ -189,6 +192,7 @@ impl Magma {
                 }
             }
             Phase::Alert => "idle_2_ready",
+            Phase::Scream => "ready_scream",
             Phase::Walk => ["walk_1", "walk_2", "walk_3"][self.form as usize],
             Phase::Punch => "attack_magmapunch",
             Phase::Rock => "attack_rock",
@@ -534,6 +538,10 @@ impl Magma {
                 out.sounds.push(sound);
             }
         }
+        if self.phase == Phase::Scream && old_time == 0. {
+            out.volume_sounds
+                .push(("sound/character/magma_man/ready_scream.wav", b.center, 0.9));
+        }
         if self.phase == Phase::Spit {
             let cue = 2. * data.frame(MODEL, self.clip());
             if old_time < cue && self.time >= cue {
@@ -547,10 +555,19 @@ impl Magma {
                     self.set(Phase::Alert);
                 }
             }
-            Phase::Alert | Phase::Pain | Phase::Recover => {
+            Phase::Alert | Phase::Pain | Phase::Recover | Phase::Scream => {
                 if self.time >= duration {
-                    self.set(Phase::Walk);
-                    self.cooldown = 0.25;
+                    // Native READY (c_magmamen.st): each evaluation tests !HAVE_ENEMY, then
+                    // CHANCE 0.1 (CHANCE = rand()/32768 < value, FUN @1000d6b0) -> SCREAM, else
+                    // APPROACH. SCREAM ends at ANIM_DONE back in READY, so it can repeat.
+                    // Only Alert and Scream lead into READY; Pain/Recover go to the approach.
+                    let ready = matches!(self.phase, Phase::Alert | Phase::Scream);
+                    if ready && visible && self.roll() < 0.1 {
+                        self.set(Phase::Scream);
+                    } else {
+                        self.set(Phase::Walk);
+                        self.cooldown = 0.25;
+                    }
                 }
             }
             Phase::Walk => {
