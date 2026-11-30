@@ -192,6 +192,12 @@ pub struct Timing {
     pub hit: f32,
     pub pain: f32,
     pub death: f32,
+    /// `run_2walk` (END_CHARGE) duration, 0 when the model has no such clip.
+    pub settle: f32,
+    /// `walk_2attack` (ATTACK_READY) duration, 0 when absent.
+    pub ready: f32,
+    /// `staffcock` (READY_STATE) duration, 0 when absent.
+    pub cock: f32,
 }
 /// Co-op keeps the legacy Alice ID for single-player and self-inflicted hits.
 pub const COOP_BLUE: usize = 5_000_001;
@@ -463,6 +469,12 @@ pub struct Guard {
     /// Running after an enemy still far away (the original's CHARGE state).
     #[serde(default)]
     charging: bool,
+    /// Native transition state in progress: 1 END_CHARGE `run_2walk`, 2 ATTACK_READY
+    /// `walk_2attack`, 3 READY_STATE `staffcock`. It runs on `time` and holds position.
+    #[serde(default)]
+    lead: u8,
+    #[serde(default)]
+    readied: bool,
     #[serde(default)]
     detour: navigation::Detour,
     #[serde(default)]
@@ -550,6 +562,8 @@ impl Guard {
             falling: 0.,
             placed: false,
             charging: false,
+            lead: 0,
+            readied: false,
             detour: Default::default(),
             roll: 0.,
             lost: 0.,
@@ -590,6 +604,12 @@ impl Guard {
         } else if self.holding && self.state == State::Chase {
             // Original HOLD_POSITION / cooldown: stand and watch, never run in place.
             "idle"
+        } else if self.state == State::Chase && self.lead == 1 {
+            "run_2walk"
+        } else if self.state == State::Chase && self.lead == 2 {
+            "walk_2attack"
+        } else if self.state == State::Chase && self.lead == 3 {
+            "staffcock"
         } else if self.charging && self.state == State::Chase {
             "run"
         } else {
@@ -803,7 +823,13 @@ impl Guard {
                     "sound/character/cardguard/club/alert1.wav"
                 });
             }
-            State::Alert if self.time >= timing.alert => self.set_state(State::Chase),
+            State::Alert if self.time >= timing.alert => {
+                self.set_state(State::Chase);
+                // READY_STATE: the diamond guard cocks its staff before approaching.
+                if timing.cock > 0. {
+                    self.lead = 3;
+                }
+            }
             State::Pain if self.time >= timing.pain => self.set_state(State::Chase),
             State::Attack => {
                 if !self.hit && self.time >= timing.hit {
@@ -836,7 +862,19 @@ impl Guard {
                 }
             }
             State::Chase => {
-                if !engaged || self.lost > 12. {
+                let duration = match self.lead {
+                    1 => timing.settle,
+                    2 => timing.ready,
+                    _ => timing.cock,
+                };
+                if self.lead != 0 && self.time >= duration {
+                    self.lead = 0;
+                }
+                if self.lead != 0 && engaged && self.lost <= 12. {
+                    // Native transition states have no movement behaviour: hold still.
+                } else if !engaged || self.lost > 12. {
+                    self.lead = 0;
+                    self.readied = false;
                     self.holding = false;
                     self.stuck = 0.;
                     self.charging = false;
@@ -845,7 +883,13 @@ impl Guard {
                 } else {
                     // CHARGE: run while the enemy is still far off, otherwise APPROACH on foot.
                     let far = if self.ranged { 250. } else { 150. };
+                    let was_charging = self.charging;
                     self.charging = visible && distance > far && self.stuck < 0.5;
+                    if was_charging && !self.charging && timing.settle > 0. {
+                        // END_CHARGE: run_2walk once the enemy is within range.
+                        self.lead = 1;
+                        self.time = 0.;
+                    }
                     let melee = distance < 100. * self.scale + reach.x
                         && delta.z.abs() < 55. * self.scale + reach.z;
                     // WALK_ATTACK/CHARGE_ATTACK: shoot now and then while hunting.
@@ -869,7 +913,13 @@ impl Guard {
                         // Waiting out the attack cooldown: stand, don't walk on the spot.
                         self.holding = self.cooldown > 0.;
                         self.stuck = 0.;
-                        if self.cooldown <= 0. {
+                        if self.cooldown <= 0. && !self.readied && timing.ready > 0. {
+                            // ATTACK_READY: walk_2attack before the attack itself.
+                            self.readied = true;
+                            self.lead = 2;
+                            self.time = 0.;
+                        } else if self.cooldown <= 0. {
+                            self.readied = false;
                             self.charging = false;
                             self.detour.clear();
                             self.set_state(State::Attack);
@@ -1147,6 +1197,9 @@ mod tests {
             hit: 0.4,
             pain: 0.3,
             death: 1.,
+            settle: 0.,
+            ready: 0.,
+            cock: 0.,
         }
     }
     fn floor() -> World {

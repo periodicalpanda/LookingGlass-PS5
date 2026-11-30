@@ -31,3 +31,5 @@ Mad Hatter look-right trio (`stand_base_2_look_right`, `stand_looking_right`, `s
 - Heart guard `swipeon "swipered" tag_barrel3 tag_barrel 0.4` trails and `powerup_fire1/2` + `powerup_light` emitters now follow the clip events (commit e5eaf8f).
 - Club `neck_blood`, ladybug `prj_acorn` and generic `Puppet` emitters were already driven by clip events; no change needed.
 - `c_fungi` is not spawned by any shipped map, so its pain/death clip gaps are unreachable.
+- Ladybug acorn explosion now spawns the native `fx_acorn_splode.tik` idle-clip effects (fire9 sprites + shockwave) instead of debug lines. Damage/knockback verified against native `FUN_100fb970` (RadiusDamage): linear `dmg * (1 - d/radius)`, line-of-sight trace; matches the port's 25 / 192 / 200 values.
+- Card guard transition clips: club `run_2walk` (END_CHARGE) and `walk_2attack` (ATTACK_READY), diamond `walk_2attack` and `staffcock` (READY_STATE after alert) now play as holding states from the `.st` files. Spade/heart have none.

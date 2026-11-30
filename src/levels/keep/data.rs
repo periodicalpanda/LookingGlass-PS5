@@ -148,6 +148,9 @@ impl Data {
             hit: 0.35,
             pain: clips["cardguard_diamond/pain1"],
             death: clips["cardguard_diamond/death_1"],
+            settle: 0.,
+            ready: 0.,
+            cock: 0.,
         };
         let mut spawns = vec![];
         for (id, e) in map
