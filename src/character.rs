@@ -15,6 +15,62 @@ use macroquad::{
 };
 use std::collections::BTreeMap;
 
+fn wrap_degrees(a: f32) -> f32 {
+    (a + 180.).rem_euclid(360.) - 180.
+}
+/// Native FUN_100a9ab0 with FUN_100b16b0's cvars: g_legtolerance 40, g_legclamptolerance 65,
+/// g_legclampangle 65, g_legswingspeed 200 (x3 while travelling above speed 32 on the ground).
+fn leg_swing(leg: f32, view: f32, swinging: bool, player: &Player, dt: f32) -> (f32, bool) {
+    const TOLERANCE: f32 = 40.;
+    const CLAMP_TOLERANCE: f32 = 65.;
+    const CLAMP_ANGLE: f32 = 65.;
+    const SWING_SPEED: f32 = 200.;
+    let velocity = player.velocity.truncate();
+    let moving = player.grounded && velocity.length() > 32.;
+    let mut diff = 0.;
+    if moving {
+        diff = wrap_degrees(velocity.y.atan2(velocity.x).to_degrees() - view);
+        let forward = Vec2::from_angle(view.to_radians()).dot(velocity.normalize());
+        if forward < 0. && diff.abs() > 90. {
+            diff = wrap_degrees(180. - diff);
+        }
+        diff = diff.clamp(-CLAMP_ANGLE, CLAMP_ANGLE);
+    }
+    let target = view + diff;
+    let speed = SWING_SPEED * if moving { 3. } else { 1. };
+    let mut leg = leg;
+    let mut swinging = swinging;
+    if !swinging {
+        let d = wrap_degrees(leg - target);
+        if d > TOLERANCE || d < -TOLERANCE {
+            swinging = true;
+        }
+        return (leg, swinging);
+    }
+    let d = wrap_degrees(target - leg);
+    let factor = if d.abs() < 0.5 * TOLERANCE {
+        0.5
+    } else if d.abs() < TOLERANCE {
+        1.
+    } else {
+        2.
+    };
+    let step = dt * factor * speed;
+    if d > 0. {
+        let s = if d <= step { swinging = false; d } else { step };
+        leg = wrap_degrees(leg + s);
+    } else if d < 0. {
+        let s = if d >= -step { swinging = false; d } else { -step };
+        leg = wrap_degrees(leg + s);
+    }
+    let d2 = wrap_degrees(target - leg);
+    if d2 > CLAMP_TOLERANCE {
+        leg = wrap_degrees(target - (CLAMP_TOLERANCE - 1.));
+    } else if d2 < -CLAMP_TOLERANCE {
+        leg = wrap_degrees(target + (CLAMP_TOLERANCE - 1.));
+    }
+    (leg, swinging)
+}
 pub(crate) const CLIPS: [&str; 42] = [
     "idle_base_01",
     "walk_nowep",
@@ -614,6 +670,12 @@ pub struct Character {
     material: SkinMaterial,
     scale: f32,
     facing: f32,
+    /// Native legs swing flag (Player+0x700): the body yaw is lagging the view yaw.
+    leg_swing: bool,
+    /// Upper-body twist (view yaw - leg yaw, degrees) and view pitch (down positive) for the
+    /// native `Bip01 Spine1`/`Bip01 Head` bone controllers.
+    spine_yaw: f32,
+    view_pitch: f32,
     actions: Actions,
     visuals: Visuals,
     upper: Vec<bool>,
@@ -816,6 +878,9 @@ impl Character {
             scale: def.scale,
             lock_strafe: false,
             facing: 0.,
+            leg_swing: false,
+            spine_yaw: 0.,
+            view_pitch: 0.,
             actions,
             visuals,
             upper,
@@ -854,6 +919,32 @@ impl Character {
     }
     pub fn facing(&self) -> f32 {
         self.facing
+    }
+    /// Native bone controllers 0 (`Bip01 Head`) and 1 (`Bip01 Spine1`) of FUN_100b16b0: the
+    /// spine takes 0.75 of the view pitch plus the yaw between view and legs, and the head takes
+    /// the remaining quarter of the pitch. Angles rotate about the model's left/up axes at the
+    /// bone, so the rotation is conjugated by the parent's global pose.
+    fn apply_view_controllers(&mut self) {
+        if self.view_pitch == 0. && self.spine_yaw == 0. {
+            return;
+        }
+        let pitch = self.view_pitch.clamp(-89., 89.);
+        let controllers = [
+            ("Bip01 Spine1", pitch * 0.75, self.spine_yaw),
+            ("Bip01 Head", pitch * 0.25, 0.),
+        ];
+        for (name, pitch, yaw) in controllers {
+            let Some(i) = self.skeleton.bones.iter().position(|b| b.name == name) else {
+                continue;
+            };
+            let model = Quat::from_rotation_z(yaw.to_radians()) * Quat::from_rotation_y(pitch.to_radians());
+            let parent = match self.skeleton.bones[i].parent {
+                Some(p) => self.skeleton.global_pose(&self.actions.pose)[p].rotation,
+                None => Quat::IDENTITY,
+            };
+            let local = (parent.inverse() * model * parent).normalize();
+            self.actions.pose[i].rotation = (local * self.actions.pose[i].rotation).normalize();
+        }
     }
     pub fn rage_scene(&mut self, time: f32, finished: bool, player: &Player) {
         self.power_pose
@@ -996,14 +1087,23 @@ impl Character {
                     && self.actions.playing.is_none())
                 .then_some(weapon.aim)
             });
+        let had_swing = self.spine_yaw;
+        self.spine_yaw = 0.;
+        let _ = had_swing;
         if dt > 0. && player.climbing() {
             self.facing = player.climb_direction.y.atan2(player.climb_direction.x);
         } else if dt > 0. && attack_aim.is_some() {
             let aim = attack_aim.unwrap();
             self.facing = aim.y.atan2(aim.x);
         } else if dt > 0. && self.lock_strafe && weapon.aim.truncate().length() > 1e-3 {
-            // Native: body yaw is the view yaw in every direction of travel and at rest.
-            self.facing = weapon.aim.y.atan2(weapon.aim.x).rem_euclid(std::f32::consts::TAU);
+            // Native FUN_100b16b0: the legs swing toward the travel direction (clamped to
+            // g_legclampangle) while the Spine1 controller turns the torso back to the view yaw.
+            let view = weapon.aim.y.atan2(weapon.aim.x).to_degrees();
+            let leg = self.facing.to_degrees();
+            let (leg, swing) = leg_swing(leg, view, self.leg_swing, player, dt);
+            self.leg_swing = swing;
+            self.facing = leg.to_radians().rem_euclid(std::f32::consts::TAU);
+            self.spine_yaw = wrap_degrees(view - leg);
         } else if dt > 0. && player.velocity.truncate().length() > 12. {
             let target = player.velocity.y.atan2(player.velocity.x);
             let difference = (target - self.facing + std::f32::consts::PI)
@@ -1027,6 +1127,11 @@ impl Character {
             self.visuals.stop_ice();
         }
         let aim = weapon.aim;
+        self.view_pitch = if aim.length_squared() > 1e-6 {
+            (-aim.normalize().z).clamp(-1., 1.).asin().to_degrees()
+        } else {
+            0.
+        };
         let mut events = self.actions.update_funded(
             dt,
             weapon,
@@ -1087,6 +1192,7 @@ impl Character {
                     Motion::Idle | Motion::Walk | Motion::Run | Motion::Land
                 ),
         );
+        self.apply_view_controllers();
         let pose = self.skeleton.global_pose(&self.actions.pose);
         let rotation = Quat::from_rotation_z(self.facing);
         self.anchors = self.tags.map(|i| Transform {

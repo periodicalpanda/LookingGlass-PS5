@@ -16,19 +16,23 @@ pub const RUN_SPEED: f32 = 219.;
 /// Native run speeds measured in game: forward 219, backward 203, strafe 223.
 const BACK_RATIO: f32 = 203. / 219.;
 const STRAFE_RATIO: f32 = 223. / 219.;
+/// Walking: native pm.speed is the playing gait clip's root travel per second (FUN_100aa020).
+/// walk_back_*.ska travels 43.4/s against 51.7/s for walk_*.ska; strafing plays the forward clip.
+const WALK_BACK_RATIO: f32 = 43.4 / 51.7;
 /// Speed factor for travelling along `wish` while facing `view` (lock-strafe).
-fn direction_ratio(wish: Vec2, view: Vec2) -> f32 {
+fn direction_ratio(wish: Vec2, view: Vec2, run: bool) -> f32 {
+    let (back, strafe) = if run { (BACK_RATIO, STRAFE_RATIO) } else { (WALK_BACK_RATIO, 1.) };
     if view.length_squared() < 0.5 || wish.length_squared() < 1e-8 {
         return 1.;
     }
     let (v, w) = (view.normalize(), wish.normalize());
     let (forward, side) = (w.dot(v), (w.x * v.y - w.y * v.x).abs());
-    let along = if forward >= 0. { forward } else { -forward * BACK_RATIO };
+    let along = if forward >= 0. { forward } else { -forward * back };
     let weight = forward.abs() + side;
     if forward >= 0. {
-        (forward + side * STRAFE_RATIO) / weight
+        (forward + side * strafe) / weight
     } else {
-        (along + side * STRAFE_RATIO) / weight
+        (along + side * strafe) / weight
     }
 }
 pub(crate) const STEP_HEIGHT: f32 = 18.;
@@ -514,7 +518,7 @@ impl Player {
         let wish = input.wish.clamp_length_max(1.);
         let target = wish
             * if input.run { RUN_SPEED } else { WALK_SPEED }
-            * direction_ratio(wish, input.view)
+            * direction_ratio(wish, input.view, input.run)
             * if self.tea { 2. } else { 1. }
             * if self.immersion.level > 0 { 0.7 } else { 1. };
         let mut horizontal = self.velocity.truncate();
@@ -1000,6 +1004,18 @@ mod tests {
         for (wish, expected) in [(Vec2::X, 219.), (-Vec2::X, 203.), (Vec2::Y, 223.)] {
             let mut p = Player::new(Vec3::Z * 0.04);
             let input = Controls { wish, view: Vec2::X, run: true, ..Default::default() };
+            for _ in 0..240 {
+                p.tick(&world, input);
+            }
+            assert!((p.velocity.truncate().length() - expected).abs() < 0.01, "{wish}");
+        }
+    }
+    #[test]
+    fn walking_backward_follows_the_native_walk_back_clip_rate() {
+        let world = floor();
+        for (wish, expected) in [(Vec2::X, 64.6), (-Vec2::X, 64.6 * 43.4 / 51.7), (Vec2::Y, 64.6)] {
+            let mut p = Player::new(Vec3::Z * 0.04);
+            let input = Controls { wish, view: Vec2::X, run: false, ..Default::default() };
             for _ in 0..240 {
                 p.tick(&world, input);
             }
