@@ -1064,12 +1064,12 @@ impl Menu {
                     });
                 }
                 if self.controls_pad && self.controls_page == BINDINGS.len().div_ceil(8) {
-                    for (i, label) in ["Look Sensitivity", "Invert Look", "Stick Deadzone", "Gyro Aiming"]
+                    for (i, label) in ["Look Sensitivity", "Invert Look", "Stick Deadzone", "Gyro Aiming", "PlayStation Button Names"]
                         .into_iter()
                         .enumerate()
                     {
                         buttons.push(Button {
-                            rect: Rect::new(area.x, first_row + i as f32 * row_height * 2., area.w, row_height * 2.),
+                            rect: Rect::new(area.x, first_row + i as f32 * row_height * 1.6, area.w, row_height * 1.6),
                             text: label.into(),
                             art: String::new(),
                             hover: String::new(),
@@ -1280,6 +1280,9 @@ impl Menu {
             (Page::Controls, row) if row == BINDINGS.len() + 3 => {
                 self.draft.gyro_aiming = !self.draft.gyro_aiming
             }
+            (Page::Controls, row) if row == BINDINGS.len() + 4 => {
+                self.draft.playstation_names = !self.draft.playstation_names
+            }
             (Page::Controls, _) => {
                 self.draft.pad_deadzone = (self.draft.pad_deadzone + delta * 0.02).clamp(0.1, 0.4)
             }
@@ -1295,6 +1298,7 @@ impl Menu {
             (Page::Game, 4) => Some(self.draft.subtitles),
             (Page::Controls, row) if row == BINDINGS.len() + 1 => Some(self.draft.invert_pad),
             (Page::Controls, row) if row == BINDINGS.len() + 3 => Some(self.draft.gyro_aiming),
+            (Page::Controls, row) if row == BINDINGS.len() + 4 => Some(self.draft.playstation_names),
             _ => None,
         }
     }
@@ -1748,6 +1752,7 @@ impl Menu {
                         self.draw_lettering(canvas, &cell, &b.text, selected);
                         cell.rect = Rect::new(r.right()-key_width, r.y, key_width, r.h);
                         let shown = if self.controls_pad {
+                            crate::input::set_playstation_pad(self.draft.playstation_names);
                             crate::input::pad_label(&self.draft.pad_bindings[row])
                         } else { self.draft.bindings[row].clone() };
                         self.draw_lettering(canvas, &cell, &shown, selected);
@@ -2122,6 +2127,7 @@ impl Menu {
                                     self.draft.pad_deadzone = defaults.pad_deadzone;
                                     self.draft.invert_pad = false;
                                     self.draft.gyro_aiming = defaults.gyro_aiming;
+                                    self.draft.playstation_names = defaults.playstation_names;
                                 } else {
                                     self.draft.bindings = defaults.bindings;
                                 }

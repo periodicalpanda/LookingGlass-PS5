@@ -171,9 +171,22 @@ pub const PAD_BUTTONS: &[(&str, u32)] = &[
     ("LT", 0x10000),
     ("RT", 0x20000),
 ];
-/// Name shown for a stored pad button (preferences keep the Xbox names). Any connected
-/// controller is presented with the PlayStation (DualSense) names.
+/// Button-name layout from the `playstation_names` preference (default on for the PS5 build,
+/// where the pad is always a DualSense; XInput cannot tell the pad type elsewhere).
+static PLAYSTATION_PAD: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(cfg!(target_os = "freebsd"));
+pub fn set_playstation_pad(value: bool) {
+    PLAYSTATION_PAD.store(value, std::sync::atomic::Ordering::Relaxed);
+}
+fn playstation_pad() -> bool {
+    PLAYSTATION_PAD.load(std::sync::atomic::Ordering::Relaxed)
+}
+/// Name shown for a stored pad button (preferences keep the Xbox names): the PlayStation
+/// names for a DualSense, the stored Xbox names otherwise.
 pub fn pad_label(name: &str) -> String {
+    if !playstation_pad() {
+        return name.to_owned();
+    }
     match name {
         "A" => "Cross",
         "B" => "Circle",
@@ -193,6 +206,9 @@ pub fn pad_label(name: &str) -> String {
 }
 /// Hint sentences written with Xbox names, re-worded word by word for the DualSense.
 pub fn pad_text(text: &str) -> String {
+    if !playstation_pad() {
+        return text.to_owned();
+    }
     let mut out = String::new();
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String| {
@@ -392,6 +408,7 @@ impl Input {
             });
             self.retry = get_time() + 1.;
         }
+        set_playstation_pad(prefs.playstation_names);
         self.disconnected = self.pad.connected && raw.is_none() && self.using_pad;
         self.pad
             .update(raw, focused, prefs.pad_deadzone, get_frame_time().min(0.1));

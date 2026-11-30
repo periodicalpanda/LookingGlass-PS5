@@ -109,6 +109,8 @@ pub struct Preferences {
     pub invert_pad: bool,
     /// DualSense motion aiming (the controller's gyro adds to right-stick look).
     pub gyro_aiming: bool,
+    /// Name controller buttons with PlayStation names (Cross, Circle, L1...) instead of Xbox ones.
+    pub playstation_names: bool,
     /// Anisotropic texture filtering level: 1 (off), 2, 4, 8 or 16. Vulkan (PS5) only.
     pub anisotropy: u32,
     /// Multisample anti-aliasing: 1 (off), 2, 4 or 8. Vulkan (PS5) only.
@@ -137,6 +139,7 @@ impl Default for Preferences {
             pad_deadzone: 0.24,
             invert_pad: false,
             gyro_aiming: false,
+            playstation_names: cfg!(target_os = "freebsd"),
             anisotropy: 1,
             msaa: 1,
             console_hud: false,
