@@ -93,6 +93,7 @@ mod save_check;
 mod save_legacy_check;
 mod save_preview;
 mod school;
+mod script_machine;
 mod school2;
 mod school2_quest;
 mod school2_route;

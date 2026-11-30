@@ -9,7 +9,18 @@ pub(super) struct Art {
     cat: Puppet,
     levers: Vec<crate::weapons::Prop>,
     machine: crate::weapons::Prop,
+    clockwork: Puppet,
+    children: BTreeMap<&'static str, Puppet>,
+    gears: Vec<crate::weapons::Prop>,
 }
+const CHILDREN: [&str; 6] = [
+    "c_insanechildnew",
+    "c_insanechild_brain",
+    "c_insanechild_vise",
+    "c_insanechild_spikes",
+    "c_insanechild_muzzle",
+    "c_insanechild_chase",
+];
 impl Art {
     pub fn load(a: &mut Assets) -> Result<Self> {
         let specs = crate::texture::read_materials(a)?;
@@ -51,6 +62,19 @@ impl Art {
                 .map(|n| crate::weapons::Prop::load_animation(a, "lever", n, &specs))
                 .collect::<Result<_>>()?,
             machine: crate::weapons::Prop::load_animation(a, "obj_door_machine01", "run", &specs)?,
+            clockwork: Puppet::load(a, "c_clockwork", &["idle"], &specs)?,
+            children: CHILDREN
+                .into_iter()
+                .map(|n| {
+                    Ok((
+                        n,
+                        Puppet::load(a, n, &["idle_reg_tick", "idle04", "idle03"], &specs)?,
+                    ))
+                })
+                .collect::<Result<_>>()?,
+            gears: (1..=8)
+                .map(|i| crate::weapons::Prop::load(a, &format!("gb_gear0{i}"), &specs))
+                .collect::<Result<_>>()?,
         })
     }
 }
@@ -90,6 +114,34 @@ impl LevelArt for Art {
             s.levers[3].map_or(0., |t| (s.age - t - 2.).max(0.)),
             true,
         );
+        if let (Some(m), Some(start)) = (o.live.as_ref(), s.machine) {
+            let t = s.age - start;
+            let place = |n: &str| {
+                let e = m.ents.get(n).filter(|e| e.visible)?;
+                let (p, r) = m.pose(n, t)?;
+                Some((e, Transform { translation: p, rotation: r }))
+            };
+            if let Some((_, at)) = place("child_clockwork") {
+                self.clockwork.atmosphere(atmo, camera);
+                self.clockwork.draw("idle", s.age, true, at, 1., bright);
+            }
+            if let Some((e, at)) = place("clock_child") {
+                let model = e.model.as_deref().unwrap_or("c_insanechildnew").to_owned();
+                if let Some(p) = self.children.get_mut(model.as_str()) {
+                    let (clip, since) = e
+                        .anim
+                        .clone()
+                        .unwrap_or_else(|| ("idle_reg_tick".to_owned(), 0.));
+                    p.atmosphere(atmo, camera);
+                    p.draw(&clip, (t - since).max(0.), true, at, e.scale, bright);
+                }
+            }
+            for (i, gear) in self.gears.iter_mut().enumerate() {
+                if let Some((e, at)) = place(&format!("finger_gear{}", i + 1)) {
+                    gear.draw(at, e.scale, bright);
+                }
+            }
+        }
         if let Some(at) = o.alice_pose() {
             let sc = s.scene.as_ref().unwrap();
             let walking = sc.kind == Kind::Hare

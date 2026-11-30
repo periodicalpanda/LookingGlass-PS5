@@ -196,7 +196,36 @@ impl Clockwork {
         unreachable!("Second carry attempt always commits or rolls back")
     }
 
+    /// Bring the replayed machine threads to the saved age (rewinding replays from the start).
+    fn sync_machine(&mut self) {
+        let Some(start) = self.saved.machine else {
+            self.live = None;
+            return;
+        };
+        let rel = self.saved.age - start;
+        if rel < 0. {
+            self.live = None;
+            return;
+        }
+        if self.live.as_ref().is_none_or(|m| m.now > rel + crate::script_machine::TICK) {
+            let mut m = self.proto.clone();
+            m.start(&[
+                "Fingers_Init_Thread",
+                "Conveyor1_Thread",
+                "Conveyor2_Thread",
+                "Child_Cage_Init_Thread",
+                "Grabber_Thread",
+            ]);
+            self.live = Some(m);
+        }
+        if let Some(m) = &mut self.live {
+            m.advance_to(rel);
+        }
+    }
     pub(super) fn rebuild(&mut self, map: &Bsp) -> Result<()> {
+        self.sync_machine();
+        let live = self.live.take();
+        let machine_t = self.saved.machine.map_or(0., |m| self.saved.age - m);
         let s = &self.saved;
         let ct = s.elapsed(s.clock, 5.);
         let scene = s.scene.as_ref();
@@ -250,6 +279,22 @@ impl Clockwork {
                     // The index order of owned brushes is stable across loads.
                     let index = map.entities.iter().take(j).filter(|e| owns(e)).count();
                     o.pose.translation.z -= s.sinks[index];
+                }
+            }
+            if let Some((p, r)) = live
+                .as_ref()
+                .filter(|m| o.class == "script_object" && m.ents.get(&o.name).is_some_and(|e| e.active))
+                .and_then(|m| m.pose(&o.name, machine_t))
+            {
+                o.pose.translation = p;
+                o.pose.rotation = r;
+            }
+            if let Some(e) = live.as_ref().and_then(|m| m.ents.get(&o.name)) {
+                if o.class == "script_object" && !e.visible {
+                    o.draw = false;
+                }
+                if o.class == "script_object" && !e.solid {
+                    o.solid = false;
                 }
             }
             match o.name.as_str() {
@@ -423,6 +468,7 @@ impl Clockwork {
                 o.collider = o.shape.at(o.pose.translation, o.pose.rotation);
             }
         }
+        self.live = live;
         Ok(())
     }
     fn door_target(&self, o: &Object) -> Option<bool> {
