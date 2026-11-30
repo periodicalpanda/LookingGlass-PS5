@@ -1562,6 +1562,7 @@ impl Visuals {
                     150.
                 },
                 only_models: false,
+                additive: false,
                 flare: false,
             })
             .chain(
@@ -1585,6 +1586,7 @@ impl Visuals {
                                     250.
                                 },
                                 only_models: false,
+                                additive: false,
                                 flare: false,
                             }),
                     )
@@ -1597,6 +1599,7 @@ impl Visuals {
                                 color: vec3(1., 0.5, 0.) * (1. - (b.age - 0.1) / 0.5),
                                 radius: 300.,
                                 only_models: false,
+                                additive: false,
                                 flare: false,
                             }),
                     ),
@@ -1619,6 +1622,7 @@ impl Visuals {
                             500.
                         },
                         only_models: false,
+                        additive: false,
                         flare: false,
                     }),
             )
@@ -1627,6 +1631,7 @@ impl Visuals {
                 color: vec3(0.15, 0.15, 0.5),
                 radius: 200.,
                 only_models: false,
+                additive: false,
                 flare: false,
             }))
             .chain(
@@ -1639,6 +1644,7 @@ impl Visuals {
                         color: vec3(1., 1., 0.),
                         radius: 300.,
                         only_models: false,
+                        additive: false,
                         flare: false,
                     }),
             )

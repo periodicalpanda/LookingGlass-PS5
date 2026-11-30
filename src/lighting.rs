@@ -11,6 +11,9 @@ pub struct Light {
     pub radius: f32,
     pub only_models: bool,
     pub flare: bool,
+    /// The tik's `additive` dlight flag: the renderer screen-blends it over the lit surface
+    /// instead of modulating (alice.exe FUN_0048ce10 state 0x824 vs 0x823).
+    pub additive: bool,
 }
 thread_local! {
     static LIGHTS: RefCell<Vec<Light>> = const {RefCell::new(Vec::new())};
@@ -59,9 +62,29 @@ pub fn fragment(source: &str) -> String {
     for i in 0..8 {
         s += &format!("uniform vec4 FxLight{i}; uniform vec4 FxColor{i};\n");
     }
+    // Every light, as before (actors and effects shade with this one).
     s += "vec3 dynamicLight(vec3 position){vec3 light=vec3(0.0);\n";
     for i in 0..8 {
         s+=&format!("if(FxColor{i}.w>0.5)light+=FxColor{i}.rgb*max(0.0,1.0-distance(position,FxLight{i}.xyz)/max(FxLight{i}.w,0.001));\n");
+    }
+    s += "return light;}\n";
+    // Lights that are not additive: modulated by the surface, the original path.
+    s += "vec3 dynamicLightFlat(vec3 position){vec3 light=vec3(0.0);\n";
+    for i in 0..8 {
+        s+=&format!("if(FxColor{i}.w>0.5&&FxColor{i}.w<1.5)light+=FxColor{i}.rgb*max(0.0,1.0-distance(position,FxLight{i}.xyz)/max(FxLight{i}.w,0.001));\n");
+    }
+    s += "return light;}\n";
+    // Additive lights as the original projected-light pass computes them
+    // (alice.exe FUN_0048ce10): colour scaled by 1-|plane distance|/radius, times the
+    // gfx/2d/proj_lobe radial ramp whose edge sits at two thirds of the radius in the
+    // surface plane. A surface without a known normal falls back to the spherical ramp.
+    s += "vec3 additiveLight(vec3 position, vec3 n){vec3 light=vec3(0.0);vec3 d;float r;float h;float rho;float k;\n";
+    for i in 0..8 {
+        s+=&format!(
+            "if(FxColor{i}.w>1.5){{d=FxLight{i}.xyz-position;r=max(FxLight{i}.w,0.001);\
+if(dot(n,n)>0.5){{h=dot(d,n);rho=length(d-n*h);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0)*0.984;}}\
+else{{k=max(0.0,1.0-length(d)/r);}}\
+light+=FxColor{i}.rgb*k;}}\n");
     }
     s += "return light;}\n";
     source.replace("// LIGHTS", &s)
@@ -103,7 +126,7 @@ fn write_lights(material: &Material, model: bool, enabled: bool) {
             );
             material.set_uniform(
                 COLOR_NAMES[i],
-                light.map_or(Vec4::ZERO, |l| l.color.extend(1.)),
+                light.map_or(Vec4::ZERO, |l| l.color.extend(if l.additive { 2. } else { 1. })),
             );
         }
     });
@@ -254,6 +277,7 @@ mod tests {
                 color: Vec3::ONE,
                 radius: 100.,
                 only_models: false,
+                additive: false,
                 flare: false,
             })
             .collect::<Vec<_>>();
@@ -277,6 +301,7 @@ mod tests {
                 color: Vec3::ONE,
                 radius: 100.,
                 only_models: false,
+                additive: false,
                 flare: true,
             }],
             Vec3::ZERO,

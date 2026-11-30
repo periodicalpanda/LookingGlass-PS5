@@ -55,7 +55,7 @@ struct Spec {
     no_deadtime: bool,
     burst: Option<(f32, u32)>,
     name: String,
-    light: Option<(Vec3, f32, bool, bool)>,
+    light: Option<(Vec3, f32, bool, bool, bool)>,
     light_style: String,
     min_velocity: Vec3,
     constrain: Option<Vec3>,
@@ -172,6 +172,7 @@ fn parse(text: &str) -> Vec<Spec> {
                             radius,
                             t.iter().any(|s| s == "onlylightents"),
                             radius <= 1.,
+                            t.iter().any(|s| s == "additive"),
                         ));
                     }
                 }
@@ -401,12 +402,13 @@ pub(crate) fn declared_lights(
         .filter(|s| !s.start_off)
         .filter_map(|s| {
             s.light.map(
-                |(color, radius, only_models, flare)| crate::lighting::Light {
+                |(color, radius, only_models, flare, additive)| crate::lighting::Light {
                     position: sampled(s.offset, &mut 1),
                     color,
                     radius,
                     only_models,
                     flare,
+                    additive,
                 },
             )
         })
@@ -416,8 +418,8 @@ pub(crate) fn declared_lights(
 pub(crate) fn attached_lights(assets: &mut Assets, name: &str) -> Result<Vec<(String, Option<String>, bool, crate::lighting::Light)>> {
     let text = String::from_utf8_lossy(&assets.read(&format!("models/{name}.tik"))?).into_owned();
     Ok(parse(&text).into_iter().filter_map(|s| {
-        s.light.map(|(color, radius, only_models, flare)| (s.name, s.tag, !s.start_off, crate::lighting::Light {
-            position: sampled(s.offset, &mut 1), color, radius, only_models, flare,
+        s.light.map(|(color, radius, only_models, flare, additive)| (s.name, s.tag, !s.start_off, crate::lighting::Light {
+            position: sampled(s.offset, &mut 1), color, radius, only_models, flare, additive,
         }))
     }).collect())
 }
@@ -536,7 +538,7 @@ impl Steam {
             .filter(|e| e.enabled)
             .filter_map(|e| {
                 e.spec.light.map(
-                    |(color, radius, only_models, flare)| crate::lighting::Light {
+                    |(color, radius, only_models, flare, additive)| crate::lighting::Light {
                         // Essence pickups glow at their tag_light, the gem's centre, with a halo.
                         position: e.origin
                             + sampled(e.spec.offset, &mut 1) * e.scale
@@ -546,6 +548,7 @@ impl Steam {
                         radius: radius * e.scale,
                         only_models,
                         flare: flare || e.essence,
+                        additive,
                     },
                 )
             })

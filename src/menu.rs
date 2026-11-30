@@ -1513,6 +1513,7 @@ impl Menu {
                 color: vec3(0.97, 0.97, 0.82),
                 radius: self.lightning,
                 only_models: false,
+                additive: false,
                 flare: false,
             }]
         } else {

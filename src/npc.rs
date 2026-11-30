@@ -2241,6 +2241,7 @@ impl Npcs {
                 color: vec3(1., 0.7, 0.2),
                 radius: 170.,
                 only_models: false,
+                additive: false,
                 flare: false,
             })
             .chain(
@@ -2257,6 +2258,7 @@ impl Npcs {
                                 color: vec3(0.25, 0., 0.),
                                 radius: 50.,
                                 only_models: false,
+                                additive: false,
                                 flare: false,
                             }]
                         }
@@ -2268,6 +2270,7 @@ impl Npcs {
                                 color: vec3(1., 0.2, 0.2),
                                 radius: 150.,
                                 only_models: false,
+                                additive: false,
                                 flare: false,
                             })
                             .collect::<Vec<_>>(),
@@ -2279,6 +2282,7 @@ impl Npcs {
                                 color: vec3(1., 0.45, 0.1),
                                 radius: 120.,
                                 only_models: false,
+                                additive: false,
                                 flare: false,
                             })
                             .collect(),
@@ -2305,6 +2309,7 @@ impl Npcs {
                     color: vec3(1., 0.2, 0.2),
                     radius: 100.,
                     only_models: false,
+                    additive: false,
                     flare: false,
                 })
             }))

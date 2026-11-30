@@ -1560,6 +1560,7 @@ impl Art {
                 * (r.age / 0.7).min(1.),
             radius: 400.,
             only_models: false,
+            additive: false,
             flare: false,
         });
         // The lens flares on the rift are removed 4.9 s after it opens (event 0x101b8248).
@@ -1573,6 +1574,7 @@ impl Art {
                     * (r.age / 0.7).min(1.),
                 radius: 400.,
                 only_models: false,
+                additive: false,
                 flare: false,
             })
             .chain(waiting)
