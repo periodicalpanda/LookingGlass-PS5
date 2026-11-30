@@ -484,6 +484,8 @@ pub struct Machine {
     points: std::rc::Rc<BTreeMap<String, Vec3>>,
     threads: Vec<std::rc::Rc<std::cell::RefCell<ThreadState>>>,
     pub now: f32,
+    /// Set once a caller has started its delayed threads.
+    pub late: bool,
 }
 struct ThreadState {
     stack: Vec<Frame>,
@@ -509,6 +511,7 @@ impl Machine {
             points: std::rc::Rc::new(points),
             threads: vec![],
             now: 0.,
+            late: false,
         }
     }
     pub fn has(&self, name: &str) -> bool {

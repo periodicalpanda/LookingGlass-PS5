@@ -214,11 +214,17 @@ impl Clockwork {
                 "Conveyor1_Thread",
                 "Conveyor2_Thread",
                 "Child_Cage_Init_Thread",
-                "Grabber_Thread",
             ]);
             self.live = Some(m);
         }
         if let Some(m) = &mut self.live {
+            // Hatter1_Cinema1 starts the grabber after waitfor($fakeplayer): the 2.5 s walk to
+            // the machine (scene time 4.0, 2.5 s after the first group).
+            if !m.late && rel >= 2.5 {
+                m.advance_to(2.5);
+                m.start(&["Grabber_Thread"]);
+                m.late = true;
+            }
             m.advance_to(rel);
         }
     }
