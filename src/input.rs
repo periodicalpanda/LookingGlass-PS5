@@ -171,12 +171,9 @@ pub const PAD_BUTTONS: &[(&str, u32)] = &[
     ("LT", 0x10000),
     ("RT", 0x20000),
 ];
-/// Name shown for a stored pad button (preferences keep the Xbox names). The PS5 build shows
-/// the DualSense names; other platforms are unchanged.
+/// Name shown for a stored pad button (preferences keep the Xbox names). Any connected
+/// controller is presented with the PlayStation (DualSense) names.
 pub fn pad_label(name: &str) -> String {
-    if !cfg!(target_os = "freebsd") {
-        return name.to_owned();
-    }
     match name {
         "A" => "Cross",
         "B" => "Circle",
@@ -188,7 +185,7 @@ pub fn pad_label(name: &str) -> String {
         "RT" => "R2",
         "L Stick" => "L3",
         "R Stick" => "R3",
-        "Back" => "Create",
+        "Back" => "Touch Pad",
         "Start" => "Options",
         other => other,
     }
@@ -196,14 +193,12 @@ pub fn pad_label(name: &str) -> String {
 }
 /// Hint sentences written with Xbox names, re-worded word by word for the DualSense.
 pub fn pad_text(text: &str) -> String {
-    if !cfg!(target_os = "freebsd") {
-        return text.to_owned();
-    }
     let mut out = String::new();
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String| {
         if !word.is_empty() {
-            out.push_str(&pad_label(word));
+            // "Back" in prose is the word, not the stored Back button.
+            out.push_str(&if word == "Back" { word.clone() } else { pad_label(word) });
             word.clear();
         }
     };
@@ -436,6 +431,9 @@ impl Input {
                 self.blocked.insert(s.into());
             }
         }
+    }
+    pub fn pad_connected(&self) -> bool {
+        self.pad.connected
     }
     pub fn capture_pad(&self) -> Option<&'static str> {
         PAD_BUTTONS

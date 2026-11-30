@@ -457,6 +457,7 @@ pub struct Menu {
     controls_pad: bool,
     controls_page: usize,
     using_pad: bool,
+    pad_connected: bool,
     credits: Vec<String>,
     credit_offset: usize,
     mirror: crate::npc::Puppet,
@@ -683,6 +684,7 @@ impl Menu {
             controls_pad: false,
             controls_page: 0,
             using_pad: false,
+            pad_connected: false,
             credits,
             credit_offset: 0,
             mirror,
@@ -1917,6 +1919,7 @@ impl Menu {
             let focused = crate::look::window_focused();
             input.update(prefs, focused);
             self.using_pad = input.using_pad;
+            self.pad_connected = input.pad_connected();
             self.save_film.update_audio(audio.settings, focused);
             self.ui_playing.retain(|s| !s.empty());
             let previous_selected = self.selected;
@@ -2031,6 +2034,14 @@ impl Menu {
                             || mouse_wheel().1 < 0.)
                     {
                         Some(Click::ControlsPage(1))
+                    } else if page == Page::LoadSave
+                        && (input.pad_pressed("LB") || is_key_pressed(KeyCode::PageUp))
+                    {
+                        Some(Click::SavePage(-1))
+                    } else if page == Page::LoadSave
+                        && (input.pad_pressed("RB") || is_key_pressed(KeyCode::PageDown))
+                    {
+                        Some(Click::SavePage(1))
                     } else {
                         None
                     };
@@ -2068,7 +2079,15 @@ impl Menu {
                             Click::Back | Click::Cancel => {
                                 action = self.back(page, prefs, audio.settings)
                             }
-                            Click::Page(p) => self.open(p, prefs, audio.settings),
+                            Click::Page(p) => {
+                                self.open(p, prefs, audio.settings);
+                                // With a controller connected the bindings list shows its
+                                // PlayStation button names, not the keyboard keys.
+                                if p == Page::Controls && self.pad_connected {
+                                    self.controls_pad = true;
+                                    self.controls_page = 0;
+                                }
+                            }
                             Click::Action(a) => {
                                 if a == Action::Chapters {
                                     // Keep the main menu underneath the modal chapter chooser.
