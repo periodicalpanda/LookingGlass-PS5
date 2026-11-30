@@ -1987,8 +1987,10 @@ impl Art {
             // alpha falls linearly from 1 to 0 over the copy's life and the entity is then removed.
             for p in &self.trail.poses {
                 let alpha = (1. - (self.trail.time - p.at)).clamp(0., 1.);
+                // models/characters/duchess/trail: dark texture (mean 0.23) with
+                // `rgbGen lightingdiffuse` in the dim cabin, so the copies read blackish.
                 self.phase_model
-                    .draw_afterimage("run_away", p.clock, p.transform, alpha);
+                    .draw_lit_afterimage("run_away", p.clock, p.transform, alpha, 0.45);
             }
             if phase {
                 if let Some(grip) =

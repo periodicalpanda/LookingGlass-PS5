@@ -883,10 +883,22 @@ impl Puppet {
         transform: Transform,
         alpha: f32,
     ) {
+        self.draw_lit_afterimage(clip, time, transform, alpha, 1.);
+    }
+    /// `light` is the shader's `rgbGen lightingdiffuse` factor (1 = fully lit).
+    pub(crate) fn draw_lit_afterimage(
+        &mut self,
+        clip: &str,
+        time: f32,
+        transform: Transform,
+        alpha: f32,
+        light: f32,
+    ) {
         let d = &self.0.data;
         let Some(animation) = d.clips.get(clip) else {
             return;
         };
+        let level = (light.clamp(0., 1.) * 255.) as u8;
         let pose = d.skeleton.global_pose(&animation.sample(time, true));
         for (surface, mesh) in d.skeleton.surfaces.iter().zip(&mut self.0.meshes) {
             if surface.name.starts_with("cap_") {
@@ -895,7 +907,7 @@ impl Puppet {
             let Some(mesh) = mesh else { continue };
             for (src, dst) in surface.vertices.iter().zip(&mut mesh.vertices) {
                 dst.position = transform.point(src.position(&pose) * d.def.scale);
-                dst.color = [255, 255, 255, (alpha.clamp(0., 1.) * 255.) as u8];
+                dst.color = [level, level, level, (alpha.clamp(0., 1.) * 255.) as u8];
             }
             crate::render_fx::effect(mesh, crate::materials::Blend::Alpha);
         }
