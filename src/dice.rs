@@ -280,9 +280,19 @@ impl Demon {
 /// opens (`_DAT_1015cd54`); a failed spawn there closes the rift and refunds the will.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Rift {
+    /// Where the rift entity sits: the end of a point trace from 64 units above to 64 below the first
+    /// die (FUN_100605b0, mask 0x6180001). It never moves.
     pub feet: Vec3,
     pub kind: usize,
     pub age: f32,
+    /// Where the summon is placed when it steps out (SafeSpawn around the rift, FUN_10061030).
+    #[serde(default)]
+    pub spawn: Option<Vec3>,
+}
+/// FUN_100605b0 sends the rift `resize` (postdelay 5.0, scaletime 0.5, start 1.0, end 0.01): it keeps
+/// its full size for 5 s, then shrinks to a hundredth over 0.5 s, and is removed at 10 s.
+fn rift_shrink(age: f32) -> f32 {
+    1. - (age - 5.).clamp(0., 0.5) / 0.5 * 0.99
 }
 /// Seconds between the rift opening and the summon stepping out of it.
 const EMERGE: f32 = 3.;
@@ -334,6 +344,11 @@ pub struct State {
     pub demon: Option<Demon>,
     #[serde(default)]
     pub rift: Option<Rift>,
+    /// The rift entity after the summon has stepped out of it. FUN_100605b0 creates it at the
+    /// SafeSpawn point and it never moves or follows the actor; it stays until its own remove event
+    /// 10.0 s after opening (_DAT_1015c1d8), whatever happens to the summon.
+    #[serde(default)]
+    pub glows: Vec<Rift>,
     bolts: Vec<Bolt>,
     #[serde(default)]
     pub beams: Vec<Beam>,
@@ -364,6 +379,7 @@ impl Default for State {
             smoke: vec![],
             demon: None,
             rift: None,
+            glows: vec![],
             bolts: vec![],
             beams: vec![],
             seed: 0x6d2b79f5,
@@ -497,6 +513,13 @@ impl State {
             self.rift.as_ref().is_none_or(|r| r.feet.is_finite()
                 && r.kind < 3
                 && (0.0..=EMERGE + 0.5).contains(&r.age)),
+            "Invalid saved Demon Dice rift"
+        );
+        ensure!(
+            self.glows.len() <= 8
+                && self.glows.iter().all(|r| r.feet.is_finite()
+                    && r.kind < 3
+                    && (0.0..=10.5).contains(&r.age)),
             "Invalid saved Demon Dice rift"
         );
         if let Some(d) = &self.demon {
@@ -780,7 +803,16 @@ impl State {
                     tier(&self.dice.iter().map(|d| d.pip).collect::<Vec<_>>())
                 };
                 let at = self.dice[0].position;
-                self.rift = spawn(ctx.world, at, kind).map(|feet| Rift { feet, kind, age: 0. });
+                let ray = ctx
+                    .world
+                    .sweep(at + Vec3::Z * 64., at - Vec3::Z * 64., Vec3::ZERO);
+                let spot = (at + Vec3::Z * 64.).lerp(at - Vec3::Z * 64., ray.fraction);
+                self.rift = spawn(ctx.world, at, kind).map(|feet| Rift {
+                    feet: spot,
+                    kind,
+                    age: 0.,
+                    spawn: Some(feet),
+                });
                 if self.rift.is_none() {
                     out.refund += combat::will_cost(6, false);
                 }
@@ -798,8 +830,11 @@ impl State {
                 self.dice.clear();
                 self.land = 0.;
                 self.time = 0.;
-                out.sounds
-                    .push(if self.rift.is_some() { OPEN } else { CLOSE });
+                // The `idle` clip plays dice_rift_open at the rift (volume 0.4, radius 512).
+                match &self.rift {
+                    Some(r) => out.spatial_sounds.push((OPEN, r.feet)),
+                    None => out.sounds.push(CLOSE),
+                }
             }
         }
         if !world_active {
@@ -809,7 +844,9 @@ impl State {
             r.age += STEP;
             if r.age >= EMERGE {
                 let (age, kind) = (r.age, r.kind);
-                let feet = r.feet;
+                let feet = r.spawn.unwrap_or(r.feet);
+                // An earlier rift can still be open if the last summon died quickly.
+                self.glows.push(Rift { spawn: None, ..r.clone() });
                 self.rift = None;
                 // FUN_100605b0: direction = normalize(normalize(player - rift).xy + (cos a, sin a))
                 // with a = rand/32767 * 1.5 - 0.75 rad in world axes; FUN_10061030 launches the actor at
@@ -864,13 +901,18 @@ impl State {
                 });
             }
         }
-        if let Some(d) = &mut self.demon {
-            let before = d.life;
-            d.life = (d.life + STEP).min(1e9);
-            // FUN_100605b0 posts `dice_vortex_close` (the rift close sound) 5.0 s after the rift opens.
-            if before < 5. && d.life >= 5. && d.phase != Phase::Vanish {
-                out.sounds.push(CLOSE);
+        for g in &mut self.glows {
+            let before = g.age;
+            g.age += STEP;
+            // FUN_100605b0 posts `dice_vortex_close` (the rift close sound, an alias of fx_rift.tik)
+            // to the rift 5.0 s after it opens, so it is heard at the rift.
+            if before < 5. && g.age >= 5. {
+                out.spatial_sounds.push((CLOSE, g.feet));
             }
+        }
+        self.glows.retain(|g| g.age < 10.);
+        if let Some(d) = &mut self.demon {
+            d.life = (d.life + STEP).min(1e9);
             d.shield = (d.shield - STEP).max(0.);
             d.feet += d.recoil.step(STEP, ctx.world, d.target());
             if d.hop != Vec3::ZERO {
@@ -891,9 +933,6 @@ impl State {
                         }
                     }
                 }
-            }
-            if d.time == 0. && d.phase == Phase::Vanish {
-                out.sounds.push(CLOSE);
             }
             d.time += STEP;
             d.cooldown = (d.cooldown - STEP).max(0.);
@@ -1373,7 +1412,7 @@ impl Art {
         if let Some(d) = &state.demon {
             let growth = match d.phase {
                 Phase::Appear => (d.time / 0.7).clamp(0.01, 1.),
-                Phase::Vanish => (1. - d.time / 0.5).max(0.),
+                Phase::Vanish => (1. - d.time / 0.5 * 0.9).max(0.1),
                 _ => 1.,
             };
             let (clip, looping) = d.clip();
@@ -1402,7 +1441,24 @@ impl Art {
             } else {
                 (&mut self.rift_full, true)
             };
-            for mesh in prop.meshes_at(pose, [1.25, 1.5, 2.][r.kind], true, r.age, looping) {
+            for mesh in prop.meshes_at(pose, [1.25, 1.5, 2.][r.kind] * rift_shrink(r.age), true, r.age, looping) {
+                crate::render_fx::effect(mesh, crate::materials::Blend::Add);
+            }
+        }
+        // fgame FUN_100605b0: fx_rift plays `idle` (opening) then `fullsize` (posted 1.0 s later) at
+        // the point where the dice landed. The entity is fixed there and removed 10.0 s after opening.
+        for g in &state.glows {
+            let (prop, looping) = if g.age < 1. {
+                (&mut self.rift_open, false)
+            } else {
+                (&mut self.rift_full, true)
+            };
+            // The rift is scaled by its own pip-total factor (_DAT_101664d4, _DAT_1015ce58, _DAT_1015be20).
+            let pose = Transform {
+                translation: g.feet,
+                rotation: Quat::IDENTITY,
+            };
+            for mesh in prop.meshes_at(pose, [1.25, 1.5, 2.][g.kind] * rift_shrink(g.age), true, g.age, looping) {
                 crate::render_fx::effect(mesh, crate::materials::Blend::Add);
             }
         }
@@ -1420,26 +1476,6 @@ impl Art {
                         v.color[3] = (255. * (d.shield / 0.35)) as u8;
                     }
                     crate::render_fx::effect(mesh, crate::materials::Blend::AlphaAdd);
-                }
-            }
-            // fgame FUN_100605b0: fx_rift plays `idle` (opening) then `fullsize` at the dice's
-            // landing point while the summon is present; the dismissal closes it again.
-            // Measured: the rift entity is removed exactly 10.0 s after it opens.
-            if d.life < 10. && (d.phase != Phase::Vanish || d.time < 0.5) {
-                let pose = Transform {
-                    translation: d.feet,
-                    rotation: Quat::IDENTITY,
-                };
-                // `idle` plays on opening and `fullsize` is posted 1.0 s later (FUN_100605b0).
-                let (prop, time, looping) = match d.phase {
-                    Phase::Vanish => (&mut self.rift_open, (0.5 - d.time).max(0.), false),
-                    _ if d.life < 1. => (&mut self.rift_open, d.life, false),
-                    _ => (&mut self.rift_full, d.life, true),
-                };
-                // FUN_100605b0 scales the rift by the same factor as the summon: 1.25 by default,
-                // 1.5 and 2.0 for the higher pip totals (_DAT_101664d4, _DAT_1015ce58, _DAT_1015be20).
-                for mesh in prop.meshes_at(pose, [1.25, 1.5, 2.][d.kind], true, time, looping) {
-                    crate::render_fx::effect(mesh, crate::materials::Blend::Add);
                 }
             }
             if d.phase == Phase::Vanish {
@@ -1526,18 +1562,15 @@ impl Art {
             only_models: false,
             flare: false,
         });
+        // The lens flares on the rift are removed 4.9 s after it opens (event 0x101b8248).
         state
-            .demon
+            .glows
             .iter()
-            // The lens flares on the rift are removed 4.9 s after it opens (event 0x101b8248).
-            .filter(|d| d.phase != Phase::Dead && d.life < 4.9)
-            .map(|d| crate::lighting::Light {
-                position: d.feet + Vec3::Z * 48.,
-                color: self.flicker.as_ref().map_or(Vec3::ONE, |s| s.sample(d.life))
-                    * match d.phase {
-                        Phase::Vanish => (1. - d.time / 0.5).max(0.),
-                        _ => (d.life / 0.7).min(1.),
-                    },
+            .filter(|r| r.age < 4.9)
+            .map(|r| crate::lighting::Light {
+                position: r.feet + Vec3::Z * 48.,
+                color: self.flicker.as_ref().map_or(Vec3::ONE, |s| s.sample(r.age))
+                    * (r.age / 0.7).min(1.),
                 radius: 400.,
                 only_models: false,
                 flare: false,
@@ -2151,6 +2184,35 @@ mod tests {
                 assert!(d.feet.z.abs() < 1.);
             }
         }
+    }
+    #[test]
+    fn rift_stays_where_it_opened_shrinks_at_five_seconds_and_goes_at_ten() {
+        let world = floor();
+        let ctx = Context { world: &world, targets: &[] };
+        let eye = Vec3::Z * 60.;
+        let mut s = State::default();
+        s.throw(1, eye, Vec3::X);
+        let mut fixed = None;
+        let mut moved = 0.;
+        let mut seen_after_five = false;
+        let far = vec3(0., 300., 60.);
+        for _ in 0..(14. / STEP) as usize {
+            let out = s.advance(STEP, &ctx, far, &data());
+            if let Some(r) = s.rift.as_ref().or(s.glows.last()) {
+                let at = *fixed.get_or_insert(r.feet);
+                assert_eq!(r.feet, at, "the rift entity never moves");
+                assert!(r.age < 10.01, "removed at 10 s");
+                seen_after_five |= r.age > 5.;
+            }
+            if let Some(d) = &s.demon {
+                moved = f32::max(moved, d.feet.distance(fixed.unwrap_or(d.feet)));
+            }
+            let _ = out;
+        }
+        assert!(seen_after_five && s.glows.is_empty());
+        assert!(moved > 20., "the summon walks away from the fixed rift");
+        assert_eq!(rift_shrink(4.9), 1.);
+        assert!((rift_shrink(5.5) - 0.01).abs() < 1e-6 && rift_shrink(7.) == rift_shrink(5.5));
     }
     #[test]
     fn notarget_removes_alice_from_hostile_demon_targets() {
