@@ -2,6 +2,12 @@
 
 Method: tally script commands, state-file clip names and TIKI event commands from the shipped data, then flag names that appear nowhere in `src/`. A flag is a lead, not proof: the port hand-codes many scenes, so each item needs a check against its level or state. Regenerate with the script described in the project doc.
 
+## Alice follow-up (done)
+- Pain: `acting.rs` now picks `pain_front/left/right/water1/2` (small) and `pain_knockdown`/`pain_strong_left/right` (damage >= 23) by attacker direction, as alice_torso.st PAIN/SMALL_PAIN/BIG_PAIN.
+- Rope: `rope_swing_forward/backward` while swinging with/against the view.
+- Ledge: `hang_pain` (ledge_pain.ska) on half of the hits while hanging.
+- False positives: `use_crank` (state USECRANK has no entering transition in the state files), `putawayweapon` (wep_switch is handled), `jacks_att_*`/`jbomb_att_2_*` (aliases of dice_att/knife_att files the port already plays), `weapon_not_ready`/`switch_to_knife` (aliases of ready.ska).
+
 ## Triage of confirmed gaps (clip exists in game data, no port code mentions it)
 - Alice pain variants: `pain_strong_left/right/back/front`, `pain_knockdown` choose by hit direction; the port only has `pain_front`.
 - Alice `use_crank` (+ start/middle/end clips), rope swing clips `rope_swing_forward/backward` and `hang_pain`.

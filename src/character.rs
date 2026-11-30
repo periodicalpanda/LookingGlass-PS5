@@ -71,7 +71,7 @@ fn leg_swing(leg: f32, view: f32, swinging: bool, player: &Player, dt: f32) -> (
     }
     (leg, swinging)
 }
-pub(crate) const CLIPS: [&str; 42] = [
+pub(crate) const CLIPS: [&str; 45] = [
     "idle_base_01",
     "walk_nowep",
     "run_nowep",
@@ -117,6 +117,11 @@ pub(crate) const CLIPS: [&str; 42] = [
     "run_back_nowep",
     "run_back_smallwep",
     "run_back_bigwep",
+    // alice_torso.st ROPE_SWING_FORWARD/BACKWARD, chosen by swinging with/against the view.
+    "rope_swing_forward",
+    "rope_swing_backward",
+    // alice_torso.st HANG_PAIN: `hang_pain` is ledge_pain.ska.
+    "ledge_pain",
 ];
 const DEATH_FAINT: usize = 16;
 const DEATH_HIDEOUS: usize = 32;
@@ -247,6 +252,10 @@ struct Animator {
     unarmed: bool,
     /// Moving against the facing (lock-strafe): play the backward gait clips.
     reverse: bool,
+    /// Swinging on a rope with (1) or against (-1) the view; 0 when still.
+    rope_swing: i8,
+    /// `hang.elapsed` when a HANG_PAIN reaction started (half of the hits while hanging).
+    hang_pain: Option<f32>,
     offset: f32,
     previous_offset: f32,
     death_clip: usize,
@@ -307,6 +316,8 @@ impl Animator {
             large: false,
             unarmed: false,
             reverse: false,
+            rope_swing: 0,
+            hang_pain: None,
             offset: 0.,
             previous_offset: 0.,
             death_clip: DEATH_FAINT,
@@ -417,7 +428,10 @@ impl Animator {
         }
         let index = match self.motion {
             Motion::Held => HELD,
-            Motion::Hang | Motion::PullUp => player.ledge.as_ref().map_or(26, |h| h.clip()),
+            Motion::Hang | Motion::PullUp => match (&player.ledge, self.hang_pain) {
+                (Some(_), Some(_)) if self.motion == Motion::Hang => 44,
+                (h, _) => h.as_ref().map_or(26, |h| h.clip()),
+            },
             Motion::Death => {
                 // alice_torso.st KILLED: DEATH_WATER needs IN_WATER "2" and !ON_FIRE.
                 // Burning in lava is ON_FIRE: the ordinary DEATH table, not a fall.
@@ -437,6 +451,8 @@ impl Animator {
             {
                 n if n > 0.001 => 22,
                 n if n < -0.001 => 23,
+                _ if self.rope_swing > 0 => 42,
+                _ if self.rope_swing < 0 => 43,
                 _ => 19,
             },
             Motion::Cart => 20,
@@ -520,10 +536,14 @@ impl Animator {
             self.time = old_time / self.clips[old_clip.unwrap()].duration() * clip.duration();
         }
         let end = if let Some(hang) = &player.ledge {
-            if hang.elapsed + 0.001 < self.time {
+            let base = if index == 44 { self.hang_pain.unwrap_or(0.) } else { 0. };
+            if hang.elapsed - base + 0.001 < self.time {
                 self.time -= clip.duration();
             }
-            hang.elapsed
+            if index == 44 && hang.elapsed - base >= clip.duration() {
+                self.hang_pain = None;
+            }
+            hang.elapsed - base
         } else if matches!(self.motion, Motion::Walk | Motion::Run) {
             clip.advance_distance(
                 self.time,
@@ -671,6 +691,7 @@ pub struct Character {
     scale: f32,
     facing: f32,
     /// Native legs swing flag (Player+0x700): the body yaw is lagging the view yaw.
+    hang_pain_roll: u32,
     leg_swing: bool,
     /// Upper-body twist (view yaw - leg yaw, degrees) and view pitch (down positive) for the
     /// native `Bip01 Spine1`/`Bip01 Head` bone controllers.
@@ -878,6 +899,7 @@ impl Character {
             scale: def.scale,
             lock_strafe: false,
             facing: 0.,
+            hang_pain_roll: 0,
             leg_swing: false,
             spine_yaw: 0.,
             view_pitch: 0.,
@@ -1032,6 +1054,29 @@ impl Character {
             let look = weapon.aim.truncate().normalize_or_zero();
             v.length() > 1. && look.dot(v.normalize()) < -0.5
         };
+        if let Some(hang) = &player.ledge {
+            if self.acting.hurt_pending() && self.animator.hang_pain.is_none() {
+                self.hang_pain_roll = self.hang_pain_roll.wrapping_add(1);
+                // HANG_PAIN : PAIN CHANCE "0.5"
+                if self.hang_pain_roll % 2 == 0 {
+                    self.animator.hang_pain = Some(hang.elapsed);
+                    self.animator.time = 0.;
+                }
+            }
+        } else {
+            self.animator.hang_pain = None;
+        }
+        self.animator.rope_swing = if player.rope.is_some() {
+            let v = player.velocity.truncate();
+            let look = weapon.aim.truncate().normalize_or_zero();
+            if v.length() > 25. {
+                if look.dot(v.normalize()) >= 0. { 1 } else { -1 }
+            } else {
+                0
+            }
+        } else {
+            0
+        };
         self.animator.update(
             if self.visuals.ice_locked() { 0. } else { dt },
             player,
@@ -1142,6 +1187,15 @@ impl Character {
         );
         self.weapon_notice = events.notice;
         let idle = self.animator.motion == Motion::Idle;
+        {
+            // A fresh knockback impulse points away from the attacker.
+            let attacker = (player.knockback_time > 0.15 && player.velocity.truncate().length() > 1.)
+                .then(|| {
+                    let local = Vec2::from_angle(-self.facing).rotate(-player.velocity.truncate());
+                    local.normalize_or_zero()
+                });
+            self.acting.hit_context(attacker, player.immersion.level > 0);
+        }
         self.acting.update(
             dt,
             idle,

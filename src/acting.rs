@@ -23,7 +23,7 @@ pub const IDLE_FAMILIES: [&str; 11] = [
     "idle_base_01_play",
     "idle_base_01_play",
 ];
-const EXTRA: [&str; 10] = [
+const EXTRA: [&str; 17] = [
     "ready_2_base01",
     "idle_base_01",
     "talk_01",
@@ -34,6 +34,13 @@ const EXTRA: [&str; 10] = [
     "talk_gnomes_02",
     "talk_gnomes_03",
     "pain_front",
+    "pain_left",
+    "pain_right",
+    "pain_water1",
+    "pain_water2",
+    "pain_strong_left",
+    "pain_strong_right",
+    "pain_knockdown",
 ];
 
 type Commands = crate::animation_events::Model;
@@ -64,6 +71,11 @@ pub struct Acting {
     dialogue: Option<String>,
     health: Option<f32>,
     hurt: bool,
+    /// Size of the latest health loss, the attacker's direction in Alice's frame (x forward,
+    /// y left) and whether she is in water, for the native PAIN state choice.
+    drop: f32,
+    attacker: Option<Vec2>,
+    water: bool,
     /// Pose and scale of an ice wand carried by an idle gesture, for its mist emitter.
     pub mount: Option<(Transform, f32)>,
 }
@@ -126,6 +138,9 @@ impl Acting {
             dialogue: None,
             health: None,
             hurt: false,
+            drop: 0.,
+            attacker: None,
+            water: false,
             mount: None,
         })
     }
@@ -158,10 +173,53 @@ impl Acting {
         self.cues.clear();
     }
     pub fn health(&mut self, health: f32) {
-        if self.health.is_some_and(|old| health > 0. && health < old) {
+        if let Some(old) = self.health.filter(|old| health > 0. && health < *old) {
             self.hurt = true;
+            self.drop = old - health;
         }
         self.health = Some(health);
+    }
+    pub fn hurt_pending(&self) -> bool {
+        self.hurt
+    }
+    /// Where the latest hit came from (Alice's frame: x forward, y left) and her immersion.
+    pub fn hit_context(&mut self, attacker: Option<Vec2>, water: bool) {
+        if attacker.is_some() {
+            self.attacker = attacker;
+        }
+        self.water = water;
+    }
+    /// Native alice_torso.st PAIN: SMALL_PAIN picks pain_water/front/right/left by
+    /// PAIN_DIRECTION (rear uses pain_front); BIG_PAIN (damage >= PAIN_THRESHOLD 23) picks
+    /// pain_knockdown (half of frontal hits), pain_strong_right/left, else pain_front.
+    fn pain_clip(&self) -> &'static str {
+        let side = self.attacker.map(|a| {
+            if a.y.abs() < a.x.abs() {
+                0
+            } else if a.y > 0. {
+                1
+            } else {
+                -1
+            }
+        });
+        let front = self.attacker.is_some_and(|a| a.x > 0. && a.y.abs() < a.x);
+        let odd = self.state.cycle % 2 == 1;
+        if self.drop >= 23. {
+            return match side {
+                Some(1) => "pain_strong_right",
+                Some(-1) => "pain_strong_left",
+                _ if front && odd => "pain_knockdown",
+                _ => "pain_front",
+            };
+        }
+        if self.water {
+            return if odd { "pain_water2" } else { "pain_water1" };
+        }
+        match side {
+            Some(1) => "pain_right",
+            Some(-1) => "pain_left",
+            _ => "pain_front",
+        }
     }
     pub fn dialogue(&mut self, story: &crate::story::Story) {
         self.dialogue = story
@@ -208,10 +266,13 @@ impl Acting {
                 .state
                 .current
                 .as_ref()
-                .is_none_or(|p| p.clip != "pain_front")
+                .is_none_or(|p| !p.clip.starts_with("pain_"))
             {
-                self.start("pain_front".into());
+                let clip = self.pain_clip();
+                self.state.cycle = self.state.cycle.wrapping_add(1);
+                self.start(clip.into());
             }
+            self.attacker = None;
         } else if let Some(name) = self.dialogue.clone().filter(|_| idle) {
             self.state.idle = 0.;
             if self.state.current.as_ref().is_none_or(|p| p.clip != name) {
@@ -228,7 +289,7 @@ impl Acting {
                 .state
                 .current
                 .as_ref()
-                .is_none_or(|p| p.clip != "pain_front")
+                .is_none_or(|p| !p.clip.starts_with("pain_"))
             {
                 self.state.current = None;
             }
@@ -321,7 +382,7 @@ impl Acting {
     /// `STAND_IDLE_PLAY`: here the long idle loop or any idle gesture, but never talk or pain.
     pub fn camera_idle(&self) -> bool {
         match &self.state.current {
-            Some(p) => !p.clip.starts_with("talk_") && p.clip != "pain_front",
+            Some(p) => !p.clip.starts_with("talk_") && !p.clip.starts_with("pain_"),
             None => self.state.idle >= 25.,
         }
     }
@@ -458,7 +519,7 @@ mod tests {
             )
         })
         .collect();
-        Acting { clips, commands: Commands::parse("animations { mallet_idle1 test.ska { server { 2 hideweapon 1 2 attachmodel toy.tik tag_hand } } }").unwrap(), props: BTreeMap::new(), sounds: Sounds::default(), cues: vec![], state: State::default(), dialogue: None, health: None, hurt: false, mount: None }
+        Acting { clips, commands: Commands::parse("animations { mallet_idle1 test.ska { server { 2 hideweapon 1 2 attachmodel toy.tik tag_hand } } }").unwrap(), props: BTreeMap::new(), sounds: Sounds::default(), cues: vec![], state: State::default(), dialogue: None, health: None, hurt: false, drop: 0., attacker: None, water: false, mount: None }
     }
     #[test]
     fn fidgets_pause_restore_and_cancel_on_attack_movement_or_equipment_change() {
