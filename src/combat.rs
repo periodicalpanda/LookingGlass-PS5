@@ -246,6 +246,8 @@ pub struct Feedback {
     pub summon_hits: Vec<Hit>,
     pub sounds: Vec<&'static str>,
     pub spatial_sounds: Vec<(&'static str, Vec3)>,
+    /// Positional sounds with a tik volume (`sound name channel volume min_distance`).
+    pub volume_sounds: Vec<(&'static str, Vec3, f32)>,
     /// Players encased in a Phantasmagoria ice block this tick.
     pub freeze: Vec<usize>,
     /// Velocity added to Alice without the knockback control lock (SuckEnemy).
@@ -279,6 +281,7 @@ impl Feedback {
         self.summon_hits.extend(other.summon_hits);
         self.sounds.extend(other.sounds);
         self.spatial_sounds.extend(other.spatial_sounds);
+        self.volume_sounds.extend(other.volume_sounds);
         self.cue_sounds.extend(other.cue_sounds);
     }
     pub fn drain_will(&mut self, id: usize, amount: f32) {

@@ -418,6 +418,41 @@ impl Magma {
             }
         }
     }
+    /// Walk client frame commands: `sound step1..6.wav` (walk_1 0/13, walk_2 0/17, walk_3 0/18).
+    fn footsteps(&mut self, old: f32, data: &impl Rig, out: &mut Feedback) {
+        if self.phase != Phase::Walk {
+            return;
+        }
+        let steps: [(f32, &'static str); 2] = match self.form {
+            0 => [(0., "step1"), (13., "step2")],
+            1 => [(0., "step3"), (17., "step4")],
+            _ => [(0., "step5"), (18., "step6")],
+        };
+        let clip = self.clip();
+        let (period, frame) = (data.duration(MODEL, clip), data.frame(MODEL, clip));
+        if period <= 0. {
+            return;
+        }
+        for (f, name) in steps {
+            let t = f * frame;
+            let (a, b) = (old % period, self.time % period);
+            let crossed = if b >= a { a <= t && t < b || old == 0. && t == 0. } else { t >= a || t < b };
+            if crossed {
+                out.volume_sounds.push((
+                    match name {
+                        "step1" => "sound/character/magma_man/step1.wav",
+                        "step2" => "sound/character/magma_man/step2.wav",
+                        "step3" => "sound/character/magma_man/step3.wav",
+                        "step4" => "sound/character/magma_man/step4.wav",
+                        "step5" => "sound/character/magma_man/step5.wav",
+                        _ => "sound/character/magma_man/step6.wav",
+                    },
+                    self.feet,
+                    0.9,
+                ));
+            }
+        }
+    }
     /// walk_1 / walk_2 server frame commands: `floordecal lava_puddle1_1 24 tag_hand_left|right`.
     fn drop_puddles(&mut self, old: f32, data: &impl Rig) {
         if self.phase != Phase::Walk || self.form > 1 {
@@ -460,6 +495,7 @@ impl Magma {
         self.pain = (self.pain - DT).max(0.);
         self.think_stage(in_lava(world, self.feet, self.scale));
         self.drop_puddles(old_time, data);
+        self.footsteps(old_time, data, out);
         let recoil = self.recoil.step(DT, world, self.body());
         self.feet = combat::walk_body_liquids(world, self.feet, recoil, self.body().half, 8);
         self.update_wade(world);
