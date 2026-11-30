@@ -873,7 +873,10 @@ impl Prop {
             // Shaders such as fx/rift_base draw `$whiteimage`, which has no file.
             let white = path.is_none()
                 && specs.get(&skin.to_ascii_lowercase()).is_some_and(|spec| {
-                    spec.stages.iter().flat_map(|st| &st.images).any(|c| c == "$whiteimage" || c == "*white")
+                    spec.stages
+                        .iter()
+                        .flat_map(|st| &st.images)
+                        .any(|c| c == "$whiteimage" || c == "*white")
                 });
             let image = if white {
                 texture::RgbaImage {
@@ -1158,23 +1161,29 @@ mod effect_color {
         [c.r, c.g, c.b, c.a].serialize(s)
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Color, D::Error> {
-        let [r,g,b,a] = <[f32;4]>::deserialize(d)?;
-        Ok(Color::new(r,g,b,a))
+        let [r, g, b, a] = <[f32; 4]>::deserialize(d)?;
+        Ok(Color::new(r, g, b, a))
     }
     pub fn valid(c: Color) -> bool {
-        [c.r,c.g,c.b,c.a].into_iter().all(|v| (0. ..=1.).contains(&v))
+        [c.r, c.g, c.b, c.a]
+            .into_iter()
+            .all(|v| (0. ..=1.).contains(&v))
     }
 }
 impl Spark {
     fn valid(&self) -> bool {
-        self.position.is_finite() && self.velocity.is_finite()
-            && (0. ..=1.).contains(&self.life) && effect_color::valid(self.color)
+        self.position.is_finite()
+            && self.velocity.is_finite()
+            && (0. ..=1.).contains(&self.life)
+            && effect_color::valid(self.color)
     }
 }
 impl Trail {
     fn valid(&self) -> bool {
-        self.a.is_finite() && self.b.is_finite()
-            && (0. ..=1.).contains(&self.life) && effect_color::valid(self.color)
+        self.a.is_finite()
+            && self.b.is_finite()
+            && (0. ..=1.).contains(&self.life)
+            && effect_color::valid(self.color)
     }
 }
 fn append_swing(vertices: &mut Vec<Vertex>, trail: &[Trail], electric: bool) {
@@ -1545,109 +1554,112 @@ impl Visuals {
         self.dice_art
             .lights(&self.dice)
             .into_iter()
-            .chain(self.jacks
-            .pieces
-            .iter()
-            .filter(|p| !p.silent)
-            .map(|p| crate::lighting::Light {
-                position: p.position,
-                color: if p.kind == jacks::Kind::Ball {
-                    vec3(1., 1., 0.)
-                } else {
-                    vec3(0.25, 0.125, 0.125)
-                },
-                radius: if p.kind == jacks::Kind::Ball {
-                    100.
-                } else {
-                    150.
-                },
-                only_models: false,
-                additive: false,
-                flare: false,
-            })
             .chain(
-                self.projectiles
+                self.jacks
+                    .pieces
                     .iter()
-                    .filter(|p| p.model == 11)
-                    .flat_map(|p| crate::lighting::croquet(p.position))
+                    .filter(|p| !p.silent)
+                    .map(|p| crate::lighting::Light {
+                        position: p.position,
+                        color: if p.kind == jacks::Kind::Ball {
+                            vec3(1., 1., 0.)
+                        } else {
+                            vec3(0.25, 0.125, 0.125)
+                        },
+                        radius: if p.kind == jacks::Kind::Ball {
+                            100.
+                        } else {
+                            150.
+                        },
+                        only_models: false,
+                        additive: false,
+                        flare: false,
+                    })
                     .chain(
-                        self.bombs
-                            .bombs
+                        self.projectiles
                             .iter()
-                            .filter(|b| b.age >= self.bomb_data.crank)
-                            .map(|b| crate::lighting::Light {
-                                position: self.bomb_data.tag(b, "tag_fuse").translation,
-                                color: vec3(1., 0.5, 0.),
-                                radius: if b.alternate
-                                    && b.age >= self.bomb_data.crank + self.bomb_data.open
-                                {
-                                    450.
+                            .filter(|p| p.model == 11)
+                            .flat_map(|p| crate::lighting::croquet(p.position))
+                            .chain(
+                                self.bombs
+                                    .bombs
+                                    .iter()
+                                    .filter(|b| b.age >= self.bomb_data.crank)
+                                    .map(|b| crate::lighting::Light {
+                                        position: self.bomb_data.tag(b, "tag_fuse").translation,
+                                        color: vec3(1., 0.5, 0.),
+                                        radius: if b.alternate
+                                            && b.age >= self.bomb_data.crank + self.bomb_data.open
+                                        {
+                                            450.
+                                        } else {
+                                            250.
+                                        },
+                                        only_models: false,
+                                        additive: false,
+                                        flare: false,
+                                    }),
+                            )
+                            .chain(
+                                self.blasts
+                                    .iter()
+                                    .filter(|b| {
+                                        b.kind == blast::Kind::Jack && (0.1..0.6).contains(&b.age)
+                                    })
+                                    .map(|b| crate::lighting::Light {
+                                        position: b.origin,
+                                        color: vec3(1., 0.5, 0.) * (1. - (b.age - 0.1) / 0.5),
+                                        radius: 300.,
+                                        only_models: false,
+                                        additive: false,
+                                        flare: false,
+                                    }),
+                            ),
+                    )
+                    .chain(
+                        self.heavy
+                            .shots
+                            .iter()
+                            .filter(|p| p.kind != heavy::Kind::Cannon)
+                            .map(|p| crate::lighting::Light {
+                                position: p.position,
+                                color: if p.kind == heavy::Kind::Spiral {
+                                    vec3(1., 1., 0.)
                                 } else {
-                                    250.
+                                    vec3(0.5, 0.5, 1.)
+                                },
+                                radius: if p.kind == heavy::Kind::Spiral {
+                                    200.
+                                } else {
+                                    500.
                                 },
                                 only_models: false,
                                 additive: false,
                                 flare: false,
                             }),
                     )
+                    .chain(self.heavy.charge.iter().map(|c| crate::lighting::Light {
+                        position: c.pose.translation,
+                        color: vec3(0.15, 0.15, 0.5),
+                        radius: 200.,
+                        only_models: false,
+                        additive: false,
+                        flare: false,
+                    }))
                     .chain(
-                        self.blasts
+                        self.heavy
+                            .impacts
                             .iter()
-                            .filter(|b| b.kind == blast::Kind::Jack && (0.1..0.6).contains(&b.age))
-                            .map(|b| crate::lighting::Light {
-                                position: b.origin,
-                                color: vec3(1., 0.5, 0.) * (1. - (b.age - 0.1) / 0.5),
+                            .filter(|p| p.kind == heavy::Kind::Cannon && p.age < 0.75)
+                            .map(|p| crate::lighting::Light {
+                                position: p.origin,
+                                color: vec3(1., 1., 0.),
                                 radius: 300.,
                                 only_models: false,
                                 additive: false,
                                 flare: false,
                             }),
                     ),
-            )
-            .chain(
-                self.heavy
-                    .shots
-                    .iter()
-                    .filter(|p| p.kind != heavy::Kind::Cannon)
-                    .map(|p| crate::lighting::Light {
-                        position: p.position,
-                        color: if p.kind == heavy::Kind::Spiral {
-                            vec3(1., 1., 0.)
-                        } else {
-                            vec3(0.5, 0.5, 1.)
-                        },
-                        radius: if p.kind == heavy::Kind::Spiral {
-                            200.
-                        } else {
-                            500.
-                        },
-                        only_models: false,
-                        additive: false,
-                        flare: false,
-                    }),
-            )
-            .chain(self.heavy.charge.iter().map(|c| crate::lighting::Light {
-                position: c.pose.translation,
-                color: vec3(0.15, 0.15, 0.5),
-                radius: 200.,
-                only_models: false,
-                additive: false,
-                flare: false,
-            }))
-            .chain(
-                self.heavy
-                    .impacts
-                    .iter()
-                    .filter(|p| p.kind == heavy::Kind::Cannon && p.age < 0.75)
-                    .map(|p| crate::lighting::Light {
-                        position: p.origin,
-                        color: vec3(1., 1., 0.),
-                        radius: 300.,
-                        only_models: false,
-                        additive: false,
-                        flare: false,
-                    }),
-            )
             )
             .collect()
     }
@@ -1709,9 +1721,9 @@ impl Visuals {
         self.eye = eye;
         // Draw the Staff from the visible first-person muzzle while retaining
         // the body-space collision ray and its resolved hit point.
-        self.heavy_art.view_muzzle = self.first_person.then(|| {
-            self.props[7].point(anchors[0], "tag_barrel", self.view_scale)
-        });
+        self.heavy_art.view_muzzle = self
+            .first_person
+            .then(|| self.props[7].point(anchors[0], "tag_barrel", self.view_scale));
         let mut sounds = Vec::new();
         if events.blade_return {
             sounds.push("sound/weapon/shared/weapon_reappear.wav");
@@ -2260,6 +2272,7 @@ impl Visuals {
                 scale * self.view_scale,
                 self.ice.clock as f32,
                 self.eye,
+                false,
             );
         }
     }
@@ -2349,7 +2362,7 @@ impl Visuals {
     /// The ice wand an idle gesture carries keeps its always-on `ice_effect` mist emitter.
     pub fn attached_ice_mist(&mut self, pose: Transform, scale: f32, camera: Vec3) {
         self.ice_art
-            .held_mist(pose, scale, self.ice.clock as f32, camera);
+            .held_mist(pose, scale, self.ice.clock as f32, camera, true);
     }
     pub fn draw_effects(
         &mut self,
@@ -2564,11 +2577,17 @@ impl ProjectileSave {
             "Invalid saved explosions"
         );
         ensure!(self.dice_count <= 3, "Invalid saved Dice count");
-        ensure!(self.sparks.len() <= 256 && self.sparks.iter().all(Spark::valid),
-            "Invalid saved weapon sparks");
-        ensure!(self.trail.len() <= 32 && self.trail.iter().all(Trail::valid)
-            && self.flight_trails.len() <= 256 && self.flight_trails.iter().all(Trail::valid),
-            "Invalid saved weapon trails");
+        ensure!(
+            self.sparks.len() <= 256 && self.sparks.iter().all(Spark::valid),
+            "Invalid saved weapon sparks"
+        );
+        ensure!(
+            self.trail.len() <= 32
+                && self.trail.iter().all(Trail::valid)
+                && self.flight_trails.len() <= 256
+                && self.flight_trails.iter().all(Trail::valid),
+            "Invalid saved weapon trails"
+        );
         ensure!(
             self.projectiles.len() <= 256 && self.projectiles.iter().all(Projectile::valid),
             "Invalid saved player projectiles"

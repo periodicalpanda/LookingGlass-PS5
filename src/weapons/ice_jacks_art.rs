@@ -64,7 +64,7 @@ impl Art {
             material.bind();
             art.wand(pose, 1., 2., true);
             if on {
-                art.held_mist(pose, 1., 2., eye);
+                art.held_mist(pose, 1., 2., eye, true);
             }
             gl_use_default_material();
             set_default_camera();
@@ -108,11 +108,10 @@ impl Art {
         for name in ["prj_jacks", "prj_jacks_nosound", "prj_jackball"] {
             jacks.push(Prop::load(a, name, specs)?);
         }
-        let mut stream =
-            Attached::load(a, "w_icewand", specs)?
-                .context("Ice Wand emitters missing")?
-                // Engine `.spr` sprites: half-extent is texture width / 2 times the emitter scale.
-                .engine_sprite_size();
+        let mut stream = Attached::load(a, "w_icewand", specs)?
+            .context("Ice Wand emitters missing")?
+            // Engine `.spr` sprites: half-extent is texture width / 2 times the emitter scale.
+            .engine_sprite_size();
         for name in [
             "cubes",
             "smoker",
@@ -155,7 +154,9 @@ impl Art {
     pub fn wand(&mut self, pose: Transform, scale: f32, time: f32, fullbright: bool) {
         self.wand.draw_frame(pose, scale, fullbright, time, true);
     }
-    pub fn held_mist(&mut self, pose: Transform, scale: f32, time: f32, eye: Vec3) {
+    /// `blast` also runs the fire-state emitters (`smoker`, `smoker2`, `cubes`): the wand
+    /// Alice pulls out during `wand_idle1` streams ice for as long as it is attached.
+    pub fn held_mist(&mut self, pose: Transform, scale: f32, time: f32, eye: Vec3, blast: bool) {
         self.idle.draw(
             time,
             scale,
@@ -163,7 +164,9 @@ impl Art {
                 translation: self.wand.point(pose, tag.unwrap_or("tag_barrel"), scale),
                 rotation: pose.rotation,
             },
-            |name, _, _| name == "ice_effect",
+            |name, _, _| {
+                name == "ice_effect" || (blast && matches!(name, "smoker" | "smoker2" | "cubes"))
+            },
             eye,
             &self.atmosphere.borrow(),
         );
