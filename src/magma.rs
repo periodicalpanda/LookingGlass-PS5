@@ -422,7 +422,7 @@ impl Magma {
             return None;
         }
         self.route_age += DT;
-        if self.route_age >= 0.4 || self.route.is_empty() {
+        if self.route.is_empty() || self.route_age >= 4. {
             self.route_age = 0.;
             let nearest = |p: Vec3| {
                 (0..nodes.len()).min_by(|&a, &b| nodes[a].distance(p).total_cmp(&nodes[b].distance(p)))
@@ -677,14 +677,21 @@ impl Magma {
                         * DT;
                     let half = self.target(0).half;
                     let mut next = combat::walk_body_liquids(world, self.feet, motion, half, 8);
-                    if next == self.feet && in_lava(world, self.feet, self.scale) {
-                        // Pit walls are taller than a stair: climb out of the lava directly (the
-                        // wforest probe shows this reaches the rim from most headings).
-                        next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
+                    // Native Chase follows its Path until the path ends: once a PathNode route is
+                    // started it is walked to its last node, never alternated with direct steps
+                    // (that made him step toward and away from the target tick by tick).
+                    if self.route.is_empty() {
+                        if next == self.feet && in_lava(world, self.feet, self.scale) {
+                            // Pit walls are taller than a stair: climb out of the lava directly.
+                            next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
+                        }
+                        if next == self.feet {
+                            // Still blocked: start a route toward the enemy.
+                            self.route_age = 0.;
+                            let _ = self.route_toward(aim - Vec3::Z * 40. * self.scale);
+                        }
                     }
-                    if next == self.feet {
-                        // Still blocked: follow the authored PathNode graph toward the enemy.
-                        // The route is only a fallback; it never overrides a free direct step.
+                    if !self.route.is_empty() {
                         if let Some(way) = self.route_toward(aim - Vec3::Z * 40. * self.scale) {
                             let toward = (way - self.feet).with_z(0.).normalize_or_zero();
                             if toward != Vec3::ZERO {
@@ -695,11 +702,7 @@ impl Magma {
                                     next = combat::walk_body_lift(world, self.feet, step, half, 8, 64., false);
                                 }
                             }
-                        } else {
-                            self.route.clear();
                         }
-                    } else {
-                        self.route.clear();
                     }
                     self.feet = next;
                 }
