@@ -13,7 +13,7 @@ pub struct Art {
     gas: Option<Attached>,
 }
 thread_local! { static CACHE: std::cell::RefCell<std::rc::Weak<Art>> = Default::default(); }
-const MATERIALS: [&str; 4] = ["queenbeam1", "emap1", "textures/special/icechain", "textures/special/swipe_lightning"];
+const MATERIALS: [&str; 5] = ["queenbeam1", "emap1", "textures/special/icechain", "textures/special/swipe_lightning", "swipered"];
 
 fn ribbon(from: Vec3, to: Vec3, camera: Vec3, width: f32, repeats: f32) -> Option<Mesh> {
     let axis = (to - from).try_normalize()?;

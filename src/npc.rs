@@ -3481,7 +3481,7 @@ impl Npcs {
                 if p.active {
                     if let resident::Body::Card(g) = &p.body {
                         if let Some(art) = self.card_art.get_mut(&id) {
-                            art.charge(g, &model.data, camera, atmosphere);
+                            art.charge(g, &model.data, camera, atmosphere, &self.attack_fx);
                         }
                     }
                 }
