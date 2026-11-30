@@ -227,6 +227,12 @@ impl Resident {
             Body::Wildlife(b) => b.yaw,
         }
     }
+    pub fn take_puddles(&mut self) -> Vec<Vec3> {
+        match &mut self.body {
+            Body::Magma(g) => std::mem::take(&mut g.puddles),
+            _ => Vec::new(),
+        }
+    }
     pub fn health(&self) -> f32 {
         match &self.body {
             Body::Boojum(b) => b.health,

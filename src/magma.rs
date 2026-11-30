@@ -81,11 +81,17 @@ pub struct Magma {
     /// Visual and hit-volume lift while standing in a pit deeper than the body.
     #[serde(default)]
     pub wade: f32,
+    /// Floor decal origins (native `floordecal lava_puddle1_1 24` at the hand tags) not yet drawn.
+    #[serde(skip)]
+    pub puddles: Vec<Vec3>,
     velocity: Vec3,
     grounded: bool,
     launched: bool,
     cues: u8,
     cooldown: f32,
+    /// `proj_accuracy` from c_magmamen.tik (0.5 at normal skill): fireball aim scatter.
+    #[serde(default = "native_accuracy")]
+    accuracy: f32,
     pain: f32,
     random: u32,
     serial: u32,
@@ -117,7 +123,9 @@ impl Magma {
             grounded: false,
             launched: false,
             cues: 0,
+            puddles: Vec::new(),
             cooldown: 0.,
+            accuracy: native_accuracy(),
             pain: 0.,
             random: seed as u32,
             serial: 0,
@@ -293,6 +301,15 @@ impl Magma {
             }
         }
     }
+    /// Uniform 0..1 from the actor's own generator.
+    fn roll(&mut self) -> f32 {
+        self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.random >> 16 & 0x7fff) as f32 / 32768.
+    }
+    /// Native `crandom(range)`: uniform in [-range, range].
+    fn crandom(&mut self, range: f32) -> f32 {
+        (self.roll() * 2. - 1.) * range
+    }
     pub fn set(&mut self, phase: Phase) {
         self.phase = phase;
         self.time = 0.;
@@ -385,6 +402,32 @@ impl Magma {
             }
         }
     }
+    /// walk_1 / walk_2 server frame commands: `floordecal lava_puddle1_1 24 tag_hand_left|right`.
+    fn drop_puddles(&mut self, old: f32, data: &impl Rig) {
+        if self.phase != Phase::Walk || self.form > 1 {
+            return;
+        }
+        let events: [(f32, &str); 2] = if self.form == 0 {
+            [(0., "tag_hand_left"), (12., "tag_hand_right")]
+        } else {
+            [(0., "tag_hand_left"), (17., "tag_hand_right")]
+        };
+        let clip = self.clip();
+        let (period, frame) = (data.duration(MODEL, clip), data.frame(MODEL, clip));
+        if period <= 0. {
+            return;
+        }
+        for (f, tag) in events {
+            let t = f * frame;
+            let (a, b) = (old % period, self.time % period);
+            let crossed = if b >= a { a <= t && t < b || old == 0. && t == 0. } else { t >= a || t < b };
+            if crossed {
+                let local = data.tag(clip, t, tag).translation;
+                self.puddles
+                    .push(self.feet + Quat::from_rotation_z(self.yaw) * local * self.scale);
+            }
+        }
+    }
     pub fn step(&mut self, world: &World, eye: Vec3, data: &impl Rig, out: &mut Feedback) {
         self.shots(world, eye, out);
         if self.health <= 0. {
@@ -400,6 +443,7 @@ impl Magma {
         self.cooldown = (self.cooldown - DT).max(0.);
         self.pain = (self.pain - DT).max(0.);
         self.think_stage(in_lava(world, self.feet, self.scale));
+        self.drop_puddles(old_time, data);
         let recoil = self.recoil.step(DT, world, self.body());
         self.feet = combat::walk_body_liquids(world, self.feet, recoil, self.body().half, 8);
         self.update_wade(world);
@@ -472,12 +516,14 @@ impl Magma {
                         Phase::Punch
                     });
                 } else if self.form < 2 && facing && self.cooldown == 0. && self.time >= duration {
-                    self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
-                    self.set(if self.random % 10 < 3 || distance < 250. {
-                        Phase::Punch
+                    // Native c_magmamen.st ANIM_DONE: 30% punch, else 50% spit beyond 250.
+                    if self.roll() < 0.3 {
+                        self.set(Phase::Punch);
+                    } else if distance > 250. && self.roll() < 0.5 {
+                        self.set(Phase::Spit);
                     } else {
-                        Phase::Spit
-                    });
+                        self.time = 0.;
+                    }
                 } else {
                     let motion = delta.with_z(0.).normalize_or_zero()
                         * data.speed(MODEL, self.clip()).min(320.)
@@ -487,7 +533,7 @@ impl Magma {
                     let mut next = combat::walk_body_liquids(world, self.feet, motion, half, 8);
                     if next == self.feet && in_lava(world, self.feet, self.scale) {
                         // Pit walls are taller than a stair; climb out of the lava.
-                        next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64.);
+                        next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
                     }
                     self.feet = next;
                 }
@@ -538,8 +584,8 @@ impl Magma {
                                 targets: &targets,
                             },
                             b.center,
-                            b.center + direction * range * self.scale,
-                            vec3(width, width, if phase == Phase::Punch { 32. } else { 10. })
+                            b.center + direction * range * self.scale + Vec3::Z * 50.,
+                            vec3(width, width, if phase == Phase::Punch { 64. } else { 10. })
                                 * self.scale,
                         )
                         .map(|(id, _)| id)
@@ -550,7 +596,7 @@ impl Magma {
                         out.strike(
                             id,
                             damage,
-                            direction * 60.,
+                            Vec3::ZERO,
                             if phase == Phase::Punch {
                                 DamageKind::Fire
                             } else {
@@ -583,7 +629,14 @@ impl Magma {
                         + Quat::from_rotation_z(self.yaw)
                             * data.tag(self.clip(), frame, "tag_mouth").translation
                             * self.scale;
-                    let direction = (aim - position).normalize_or_zero();
+                    let scatter = (1. - self.accuracy) * 64.;
+                    let target = aim
+                        + vec3(
+                            self.crandom(scatter),
+                            self.crandom(scatter),
+                            self.crandom(scatter),
+                        );
+                    let direction = (target - position).normalize_or_zero();
                     let muzzle = world.sweep(b.center, position, Vec3::splat(4.));
                     if !notarget
                         && direction.length_squared() > 0.5
@@ -654,6 +707,9 @@ impl Magma {
 #[cfg(test)]
 mod tests;
 
+fn native_accuracy() -> f32 {
+    0.5
+}
 /// Native stage length (double at 0x1015caa0 and float at 0x1015c1d8 are both 10).
 const STAGE_SECONDS: f32 = 10.;
 /// Native in-lava health regen per second (double at 0x1015c338), capped at max health.

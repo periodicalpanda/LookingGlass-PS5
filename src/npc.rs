@@ -3145,6 +3145,14 @@ impl Npcs {
             })
             .collect()
     }
+    /// Magma Man hand-tag floor decals queued by this tick's steps.
+    pub fn take_puddles(&mut self) -> Vec<Vec3> {
+        self.actors
+            .iter_mut()
+            .filter_map(|a| a.resident.as_mut())
+            .flat_map(|r| r.take_puddles())
+            .collect()
+    }
     pub fn model_name(&self, id: usize) -> Option<&str> {
         self.actors.get(id).map(|a| a.spawn.model.as_str())
     }

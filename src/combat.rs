@@ -1054,7 +1054,7 @@ pub(crate) fn walk_body_liquids(
     half: Vec3,
     allowed: i32,
 ) -> Vec3 {
-    walk_body_lift(world, feet, delta, half, allowed, 16.)
+    walk_body_lift(world, feet, delta, half, allowed, 16., true)
 }
 /// As `walk_body_liquids`, with a taller step so a body can climb out of a pit.
 pub(crate) fn walk_body_lift(
@@ -1064,6 +1064,7 @@ pub(crate) fn walk_body_lift(
     half: Vec3,
     allowed: i32,
     step: f32,
+    corners: bool,
 ) -> Vec3 {
     let lift = Vec3::Z * step;
     let center = feet + Vec3::Z * (half.z + 0.1);
@@ -1085,7 +1086,8 @@ pub(crate) fn walk_body_lift(
     // Every hull corner needs ground, but within two stair treads: an 18-unit
     // probe refused each descending stair (a 32-unit hull spans two 16-unit
     // treads), stalling enemies at the top of steps. Real drops still stop them.
-    for x in [-half.x + 1., half.x - 1.] {
+    // A body climbing over a rim straddles the edge, so its far corners hang over the drop.
+    for x in [-half.x + 1., half.x - 1.].into_iter().filter(|_| corners) {
         for y in [-half.y + 1., half.y - 1.] {
             let p = next + vec3(x, y, 2.);
             let support = world.sweep(p, p - Vec3::Z * 36., Vec3::ZERO);
