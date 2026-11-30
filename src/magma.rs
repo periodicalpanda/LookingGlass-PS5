@@ -71,6 +71,9 @@ pub struct Magma {
     /// Seconds into the current once-a-second heat/regen tick.
     #[serde(default)]
     heat_clock: f32,
+    /// Native heat (+0x650, max 100, starts 0): soaks incoming damage; +5/s out of lava, -5/s in it.
+    #[serde(default)]
+    heat: i32,
     pub frozen: bool,
     pub variant: usize,
     pub opponents: Opponents,
@@ -112,6 +115,7 @@ impl Magma {
             skin: None,
             alpha: 0.,
             heat_clock: 0.,
+            heat: 0,
             frozen: false,
             variant: 0,
             opponents: Default::default(),
@@ -298,6 +302,9 @@ impl Magma {
             self.heat_clock -= 1.;
             if lava {
                 self.health = (self.health + LAVA_REGEN).min(MAX_HEALTH);
+                self.heat = (self.heat - 5).max(0);
+            } else {
+                self.heat = (self.heat + 5).min(MAX_HEAT);
             }
         }
     }
@@ -324,6 +331,15 @@ impl Magma {
             return None;
         }
         self.opponents.demon |= hit.kind.is_demon();
+        // Native damage override FUN_10094800: heat absorbs damage first (all of it when
+        // heat > damage, rounded), the remainder goes to the base handler.
+        let mut hit = hit;
+        let absorbed = if self.heat as f32 > hit.damage { hit.damage.round() as i32 } else { self.heat };
+        self.heat -= absorbed;
+        hit.damage -= absorbed as f32;
+        if hit.damage <= 0. {
+            return None;
+        }
         self.health = (self.health - hit.damage).max(0.);
         self.recoil.hit(hit.knockback, 200.);
         self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -673,6 +689,7 @@ impl Magma {
                 && (0. ..=1.).contains(&self.alpha)
                 && self.skin.is_none_or(|k| k < 3)
                 && (0. ..=1.).contains(&self.heat_clock)
+                && (0..=MAX_HEAT).contains(&self.heat)
                 && self.variant < 3
                 && (0. ..=0.4).contains(&self.cooldown)
                 && (0. ..=0.4).contains(&self.pain)
@@ -707,6 +724,7 @@ impl Magma {
 #[cfg(test)]
 mod tests;
 
+const MAX_HEAT: i32 = 100;
 fn native_accuracy() -> f32 {
     0.5
 }
