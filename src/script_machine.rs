@@ -563,7 +563,10 @@ impl Machine {
         let e = self.ents.get(name)?;
         if let Some(p) = e.parent.as_ref().filter(|_| depth < 8) {
             let (pp, pr) = self.pose_depth(p, t, depth + 1)?;
-            return Some((pp + pr * e.local.0, (pr * e.local.1).normalize()));
+            // FUN_1006c420 (bind) stores the master and a local origin/angles; moves and turns
+            // issued while bound (pincher open/close, arm1 swing) act on that local transform.
+            let turn = Entity::rot_of(e.free_ang(t)) * e.local.1;
+            return Some((pp + pr * (e.local.0 + e.free_pos(t)), (pr * turn).normalize()));
         }
         Some((e.free_pos(t), (Entity::rot_of(e.free_ang(t)) * e.base_rot).normalize()))
     }
@@ -641,6 +644,12 @@ impl Machine {
                                 let e = self.ents.get_mut(&name).unwrap();
                                 e.local = (inv * (cp - pp), (inv * cr).normalize());
                                 e.parent = Some(p);
+                                // Subsequent motion is relative to the master.
+                                e.pos0 = Vec3::ZERO;
+                                e.pos_seg = None;
+                                e.ang0 = Vec3::ZERO;
+                                e.ang_seg = None;
+                                e.vel = Vec3::ZERO;
                             }
                         }
                     }
