@@ -428,6 +428,11 @@ impl Magma {
                 (0..nodes.len()).min_by(|&a, &b| nodes[a].distance(p).total_cmp(&nodes[b].distance(p)))
             };
             let (start, end) = (nearest(self.feet)?, nearest(goal)?);
+            if start == end {
+                // Already at the node nearest the enemy: the route is done, walk directly.
+                self.route.clear();
+                return None;
+            }
             let mut dist = vec![f32::INFINITY; nodes.len()];
             let mut prev = vec![usize::MAX; nodes.len()];
             let mut open = vec![start];
@@ -459,8 +464,8 @@ impl Magma {
             path.reverse();
             self.route = path;
         }
-        // Waypoints already reached are dropped.
-        while self.route.len() > 1 {
+        // Waypoints already reached are dropped, including the last: then the route ends.
+        while !self.route.is_empty() {
             let n = nodes[self.route[0]];
             if self.feet.truncate().distance(n.truncate()) < 40. && (self.feet.z - n.z).abs() < 80. {
                 self.route.remove(0);
@@ -469,7 +474,7 @@ impl Magma {
             }
         }
         let n = nodes[*self.route.first()?];
-        (self.feet.truncate().distance(n.truncate()) > 8.).then_some(n)
+        Some(n)
     }
     fn fall(&mut self, world: &World) {
         if !self.launched {
@@ -687,7 +692,10 @@ impl Magma {
                                     next = combat::walk_body_lift(world, self.feet, step, half, 8, 64., false);
                                 }
                             }
-                        } else if next == self.feet && in_lava(world, self.feet, self.scale) {
+                        } else if {
+                            self.route_hold = 0.;
+                            next == self.feet && in_lava(world, self.feet, self.scale)
+                        } {
                             // No route: pit walls are taller than a stair; climb out of the lava.
                             next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
                         }
