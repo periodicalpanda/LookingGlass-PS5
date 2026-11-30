@@ -677,12 +677,15 @@ impl Magma {
                         * DT;
                     let half = self.target(0).half;
                     let mut next = combat::walk_body_liquids(world, self.feet, motion, half, 8);
-                    self.route_hold = (self.route_hold - DT).max(0.);
-                    if next == self.feet || self.route_hold > 0. {
-                        // Blocked: native Chase follows the authored PathNode graph toward the
-                        // enemy (it leads out of the pit); hold the route briefly to avoid dithering.
+                    if next == self.feet && in_lava(world, self.feet, self.scale) {
+                        // Pit walls are taller than a stair: climb out of the lava directly (the
+                        // wforest probe shows this reaches the rim from most headings).
+                        next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
+                    }
+                    if next == self.feet {
+                        // Still blocked: follow the authored PathNode graph toward the enemy.
+                        // The route is only a fallback; it never overrides a free direct step.
                         if let Some(way) = self.route_toward(aim - Vec3::Z * 40. * self.scale) {
-                            self.route_hold = 1.;
                             let toward = (way - self.feet).with_z(0.).normalize_or_zero();
                             if toward != Vec3::ZERO {
                                 self.yaw = toward.y.atan2(toward.x);
@@ -692,13 +695,11 @@ impl Magma {
                                     next = combat::walk_body_lift(world, self.feet, step, half, 8, 64., false);
                                 }
                             }
-                        } else if {
-                            self.route_hold = 0.;
-                            next == self.feet && in_lava(world, self.feet, self.scale)
-                        } {
-                            // No route: pit walls are taller than a stair; climb out of the lava.
-                            next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
+                        } else {
+                            self.route.clear();
                         }
+                    } else {
+                        self.route.clear();
                     }
                     self.feet = next;
                 }
