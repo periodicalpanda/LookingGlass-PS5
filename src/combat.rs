@@ -198,6 +198,14 @@ pub struct Timing {
     pub ready: f32,
     /// `staffcock` (READY_STATE) duration, 0 when absent.
     pub cock: f32,
+    /// Second variants: the state files ask for `pain` / `attack` and the tikis define
+    /// `pain1`/`pain2` and `attack1`/`attack2`; one is picked at random.
+    pub pain2: f32,
+    pub attack2: f32,
+    pub hit2: f32,
+    /// `walk_2attack` carries its own server `melee` (club 7 -> 10, diamond 6 -> 1): time and damage.
+    pub ready_hit: f32,
+    pub ready_damage: f32,
 }
 /// Co-op keeps the legacy Alice ID for single-player and self-inflicted hits.
 pub const COOP_BLUE: usize = 5_000_001;
@@ -475,6 +483,9 @@ pub struct Guard {
     lead: u8,
     #[serde(default)]
     readied: bool,
+    /// Random pain/attack variant (0 or 1) chosen when the state is entered.
+    #[serde(default)]
+    pick: u8,
     #[serde(default)]
     detour: navigation::Detour,
     #[serde(default)]
@@ -564,6 +575,7 @@ impl Guard {
             charging: false,
             lead: 0,
             readied: false,
+            pick: 0,
             detour: Default::default(),
             roll: 0.,
             lost: 0.,
@@ -612,6 +624,10 @@ impl Guard {
             "staffcock"
         } else if self.charging && self.state == State::Chase {
             "run"
+        } else if self.pick == 1 && self.state == State::Pain {
+            "pain2"
+        } else if self.pick == 1 && self.state == State::Attack {
+            "attack2"
         } else {
             self.state.clip()
         }
@@ -621,6 +637,10 @@ impl Guard {
             self.state = state;
             self.time = 0.;
             self.hit = false;
+            if matches!(state, State::Pain | State::Attack) {
+                // Resolved in `step`, where the model's variant clips are known.
+                self.pick = 2;
+            }
         }
     }
     pub fn hit(&mut self, hit: Hit) -> Option<&'static str> {
@@ -711,6 +731,14 @@ impl Guard {
             burst.step(dt, world);
         }
         self.feet += self.recoil.step(dt, world, self.target(0));
+        if self.pick == 2 {
+            let has = match self.state {
+                State::Pain => timing.pain2 > 0.,
+                State::Attack => timing.attack2 > 0.,
+                _ => false,
+            };
+            self.pick = u8::from(has && self.random() < 0.5);
+        }
         self.time += dt;
         self.cooldown = (self.cooldown - dt).max(0.);
         let bodies = self.opponents.bodies(eye);
@@ -830,9 +858,9 @@ impl Guard {
                     self.lead = 3;
                 }
             }
-            State::Pain if self.time >= timing.pain => self.set_state(State::Chase),
+            State::Pain if self.time >= if self.pick == 1 { timing.pain2 } else { timing.pain } => self.set_state(State::Chase),
             State::Attack => {
-                if !self.hit && self.time >= timing.hit {
+                if !self.hit && self.time >= if self.pick == 1 { timing.hit2 } else { timing.hit } {
                     self.hit = true;
                     if self.ranged && visible {
                         let position = self.target(0).center;
@@ -856,7 +884,7 @@ impl Guard {
                         out.strike(victim, 12., Vec3::ZERO, DamageKind::Other);
                     }
                 }
-                if self.time >= timing.attack {
+                if self.time >= if self.pick == 1 { timing.attack2 } else { timing.attack } {
                     self.cooldown = 0.65;
                     self.set_state(State::Chase);
                 }
@@ -872,6 +900,24 @@ impl Guard {
                 }
                 if self.lead != 0 && engaged && self.lost <= 12. {
                     // Native transition states have no movement behaviour: hold still.
+                    if self.lead == 2
+                        && !self.hit
+                        && timing.ready_damage > 0.
+                        && self.time >= timing.ready_hit
+                    {
+                        self.hit = true;
+                        if visible
+                            && distance <= 100. * self.scale + reach.x
+                            && delta.z.abs() < 55. * self.scale + reach.z
+                            && delta
+                                .truncate()
+                                .normalize_or_zero()
+                                .dot(vec2(self.yaw.cos(), self.yaw.sin()))
+                                > 0.5
+                        {
+                            out.strike(victim, timing.ready_damage, Vec3::ZERO, DamageKind::Other);
+                        }
+                    }
                 } else if !engaged || self.lost > 12. {
                     self.lead = 0;
                     self.readied = false;
@@ -917,6 +963,7 @@ impl Guard {
                             // ATTACK_READY: walk_2attack before the attack itself.
                             self.readied = true;
                             self.lead = 2;
+                            self.hit = false;
                             self.time = 0.;
                         } else if self.cooldown <= 0. {
                             self.readied = false;
@@ -1200,6 +1247,11 @@ mod tests {
             settle: 0.,
             ready: 0.,
             cock: 0.,
+            pain2: 0.,
+            attack2: 0.,
+            hit2: 0.,
+            ready_hit: 0.,
+            ready_damage: 0.,
         }
     }
     fn floor() -> World {

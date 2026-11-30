@@ -236,6 +236,11 @@ impl Encounters {
             settle: 0.,
             ready: 0.,
             cock: 0.,
+            pain2: 0.,
+            attack2: 0.,
+            hit2: 0.,
+            ready_hit: 0.,
+            ready_damage: 0.,
         };
         Ok(Self {
             identities,
@@ -438,7 +443,7 @@ pub struct Art {
 mod coop_tests {
     use super::*;
     fn cast() -> Encounters {
-        let timing = Timing { sever: None, alert: 0.3, attack: 0.8, hit: 0.4, pain: 0.3, death: 1., settle: 0., ready: 0., cock: 0. };
+        let timing = Timing { sever: None, alert: 0.3, attack: 0.8, hit: 0.4, pain: 0.3, death: 1., settle: 0., ready: 0., cock: 0., pain2: 0., attack2: 0., hit2: 0., ready_hit: 0., ready_damage: 0. };
         Encounters {
             identities: vec![crate::entity::Id(7)],
             actors: vec![Actor { enabled: true, name: "guard".into(), active: false,

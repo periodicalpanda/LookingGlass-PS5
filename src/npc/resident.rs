@@ -18,6 +18,7 @@ pub const DIAMOND_CLIPS: &[&str] = &[
     "walk_2attack",
     "staffcock",
     "pain1",
+    "pain2",
     "death_1",
     "death_frozen",
 ];
@@ -770,5 +771,10 @@ fn diamond_timing(data: &Data) -> combat::Timing {
         settle: 0.,
         ready: data.clips["walk_2attack"].duration(),
         cock: data.clips["staffcock"].duration(),
+        pain2: data.clips["pain2"].duration(),
+        attack2: 0.,
+        hit2: 0.,
+        ready_hit: data.clips["walk_2attack"].frame_time * 6.,
+        ready_damage: 1.,
     }
 }

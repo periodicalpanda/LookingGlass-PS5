@@ -520,7 +520,9 @@ impl Data {
                     "walk_2attack",
                     "alert1",
                     "attack1",
+                    "attack2",
                     "pain1",
+                    "pain2",
                     "death_1",
                     "death_3a",
                     "death_3b",
@@ -578,6 +580,11 @@ impl Data {
             settle: clips["run_2walk"].duration(),
             ready: clips["walk_2attack"].duration(),
             cock: 0.,
+            pain2: clips["pain2"].duration(),
+            attack2: clips["attack2"].duration(),
+            hit2: clips["attack2"].frame_time * 12.,
+            ready_hit: clips["walk_2attack"].frame_time * 7.,
+            ready_damage: 10.,
         });
         let card_muzzle = if name == "cardguard_spade" {
             let (staff, model) = crate::weapons::read_model(assets, "w_spadestaff")?;
