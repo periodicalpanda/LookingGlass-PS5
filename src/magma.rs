@@ -575,7 +575,14 @@ impl Magma {
                     self.set(Phase::Idle);
                     return;
                 }
+                // A punch the pit rim would block never lands, so keep climbing instead.
+                let reaches = {
+                    let dir = vec3(self.yaw.cos(), self.yaw.sin(), 0.);
+                    let targets = self.opponents.bodies(eye);
+                    melee_hit(world, &targets, self.feet, dir, 800., 24., 64.).is_some()
+                };
                 if facing
+                    && reaches
                     && self.cooldown == 0.
                     && distance < if self.form == 2 { 120. } else { 150. } * self.scale
                 {
@@ -584,7 +591,7 @@ impl Magma {
                     } else {
                         Phase::Punch
                     });
-                } else if self.form < 2 && facing && self.cooldown == 0. && self.time >= duration {
+                } else if self.form < 2 && facing && reaches && self.cooldown == 0. && self.time >= duration {
                     // Native c_magmamen.st ANIM_DONE: 30% punch, else 50% spit beyond 250.
                     if self.roll() < 0.3 {
                         self.set(Phase::Punch);
