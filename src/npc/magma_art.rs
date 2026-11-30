@@ -71,7 +71,11 @@ impl Model {
             return;
         }
         let time = g.sample_time(&self.data);
-        let pose = self.data.clips[g.clip()].sample(time, g.loops());
+        // Animation frames are parent-relative; skinning needs the chained world pose.
+        let pose = self
+            .data
+            .skeleton
+            .global_pose(&self.data.clips[g.clip()].sample(time, g.loops()));
         let skins = self.magma_skins.as_ref().unwrap();
         // aaron.shader: each skin's last stage is `alphaGen fromEntity`, the crust of the
         // next cooler form. The native think owns both the skin flag (+skin1/+skin2) and
