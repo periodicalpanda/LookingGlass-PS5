@@ -2375,6 +2375,11 @@ impl Npcs {
             }
         }
         let mut residents = BTreeMap::new();
+        let graph = assets
+            .read(&format!("maps/{name}.pth"))
+            .ok()
+            .and_then(|b| crate::duchess::parse_pth(&b))
+            .map(std::sync::Arc::new);
         if !preview {
             for (id, spawn) in spawns.iter().enumerate() {
                 if !spawn.hidden
@@ -2382,7 +2387,10 @@ impl Npcs {
                     && !crate::levels::serving(name, entry)
                         .any(|r| (r.owns_npc)(&spawn.name, &spawn.model))
                 {
-                    if let Some(p) = resident::Resident::new(spawn, map, name)? {
+                    if let Some(mut p) = resident::Resident::new(spawn, map, name)? {
+                        if let resident::Body::Magma(g) = &mut p.body {
+                            g.graph = graph.clone();
+                        }
                         residents.insert(id, p);
                     }
                 }

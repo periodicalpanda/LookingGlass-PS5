@@ -102,6 +102,16 @@ pub struct Magma {
     random: u32,
     serial: u32,
     recoil: Recoil,
+    /// The map's authored PathNode graph (`maps/<name>.pth`): native Chase follows it when the
+    /// enemy is not directly reachable, which is how Magma Man leaves a lava pit.
+    #[serde(skip)]
+    pub graph: Option<std::sync::Arc<(Vec<Vec3>, Vec<Vec<usize>>)>>,
+    #[serde(skip)]
+    route: Vec<usize>,
+    #[serde(skip)]
+    route_age: f32,
+    #[serde(skip)]
+    route_hold: f32,
 }
 impl Magma {
     pub fn new(feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
@@ -137,6 +147,10 @@ impl Magma {
             random: seed as u32,
             serial: 0,
             recoil: Default::default(),
+            graph: None,
+            route: Vec::new(),
+            route_age: 0.,
+            route_hold: 0.,
         }
     }
     pub fn target(&self, id: usize) -> Target {
@@ -399,6 +413,64 @@ impl Magma {
             hit.is_none() && !wall.start_solid && wall.fraction >= 1. && s.age < 2.
         });
     }
+    /// Shortest PathNode route from the node nearest the feet to the node nearest `goal`
+    /// (native Chase over the `.pth` graph); returns the next waypoint to walk to.
+    fn route_toward(&mut self, goal: Vec3) -> Option<Vec3> {
+        let graph = self.graph.clone()?;
+        let (nodes, links) = (&graph.0, &graph.1);
+        if nodes.len() < 2 {
+            return None;
+        }
+        self.route_age += DT;
+        if self.route_age >= 0.4 || self.route.is_empty() {
+            self.route_age = 0.;
+            let nearest = |p: Vec3| {
+                (0..nodes.len()).min_by(|&a, &b| nodes[a].distance(p).total_cmp(&nodes[b].distance(p)))
+            };
+            let (start, end) = (nearest(self.feet)?, nearest(goal)?);
+            let mut dist = vec![f32::INFINITY; nodes.len()];
+            let mut prev = vec![usize::MAX; nodes.len()];
+            let mut open = vec![start];
+            dist[start] = 0.;
+            while let Some(k) = (0..open.len()).min_by(|&a, &b| dist[open[a]].total_cmp(&dist[open[b]])) {
+                let u = open.swap_remove(k);
+                if u == end {
+                    break;
+                }
+                for &v in links.get(u).into_iter().flatten() {
+                    let nd = dist[u] + nodes[u].distance(nodes[v]);
+                    if nd < dist[v] {
+                        dist[v] = nd;
+                        prev[v] = u;
+                        if !open.contains(&v) {
+                            open.push(v);
+                        }
+                    }
+                }
+            }
+            if dist[end].is_infinite() {
+                self.route.clear();
+                return None;
+            }
+            let mut path = vec![end];
+            while prev[*path.last()?] != usize::MAX {
+                path.push(prev[*path.last()?]);
+            }
+            path.reverse();
+            self.route = path;
+        }
+        // Waypoints already reached are dropped.
+        while self.route.len() > 1 {
+            let n = nodes[self.route[0]];
+            if self.feet.truncate().distance(n.truncate()) < 40. && (self.feet.z - n.z).abs() < 80. {
+                self.route.remove(0);
+            } else {
+                break;
+            }
+        }
+        let n = nodes[*self.route.first()?];
+        (self.feet.truncate().distance(n.truncate()) > 8.).then_some(n)
+    }
     fn fall(&mut self, world: &World) {
         if !self.launched {
             if let Some(v) = self.launch {
@@ -575,14 +647,7 @@ impl Magma {
                     self.set(Phase::Idle);
                     return;
                 }
-                // A punch the pit rim would block never lands, so keep climbing instead.
-                let reaches = {
-                    let dir = vec3(self.yaw.cos(), self.yaw.sin(), 0.);
-                    let targets = self.opponents.bodies(eye);
-                    melee_hit(world, &targets, self.feet, dir, 800., 24., 64.).is_some()
-                };
                 if facing
-                    && reaches
                     && self.cooldown == 0.
                     && distance < if self.form == 2 { 120. } else { 150. } * self.scale
                 {
@@ -591,7 +656,7 @@ impl Magma {
                     } else {
                         Phase::Punch
                     });
-                } else if self.form < 2 && facing && reaches && self.cooldown == 0. && self.time >= duration {
+                } else if self.form < 2 && facing && self.cooldown == 0. && self.time >= duration {
                     // Native c_magmamen.st ANIM_DONE: 30% punch, else 50% spit beyond 250.
                     if self.roll() < 0.3 {
                         self.set(Phase::Punch);
@@ -607,9 +672,25 @@ impl Magma {
                         * DT;
                     let half = self.target(0).half;
                     let mut next = combat::walk_body_liquids(world, self.feet, motion, half, 8);
-                    if next == self.feet && in_lava(world, self.feet, self.scale) {
-                        // Pit walls are taller than a stair; climb out of the lava.
-                        next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
+                    self.route_hold = (self.route_hold - DT).max(0.);
+                    if next == self.feet || self.route_hold > 0. {
+                        // Blocked: native Chase follows the authored PathNode graph toward the
+                        // enemy (it leads out of the pit); hold the route briefly to avoid dithering.
+                        if let Some(way) = self.route_toward(aim - Vec3::Z * 40. * self.scale) {
+                            self.route_hold = 1.;
+                            let toward = (way - self.feet).with_z(0.).normalize_or_zero();
+                            if toward != Vec3::ZERO {
+                                self.yaw = toward.y.atan2(toward.x);
+                                let step = toward * motion.length();
+                                next = combat::walk_body_liquids(world, self.feet, step, half, 8);
+                                if next == self.feet {
+                                    next = combat::walk_body_lift(world, self.feet, step, half, 8, 64., false);
+                                }
+                            }
+                        } else if next == self.feet && in_lava(world, self.feet, self.scale) {
+                            // No route: pit walls are taller than a stair; climb out of the lava.
+                            next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
+                        }
                     }
                     self.feet = next;
                 }

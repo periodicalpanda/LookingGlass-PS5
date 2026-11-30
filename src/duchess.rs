@@ -283,7 +283,7 @@ pub struct Duchess {
 /// PathNode positions and directed links from a FAKK `.pth` archive: each object is
 /// `u32 len, "PathNode"`, an id, a flag word, the origin at +12, then a link count followed by
 /// 24-byte records (`u16` target index, `u16` distance, 16 step bytes, 4 zero bytes).
-fn parse_pth(b: &[u8]) -> Option<(Vec<Vec3>, Vec<Vec<usize>>)> {
+pub(crate) fn parse_pth(b: &[u8]) -> Option<(Vec<Vec3>, Vec<Vec<usize>>)> {
     const MARK: &[u8] = b"\x08\x00\x00\x00PathNode";
     let starts: Vec<usize> = (0..b.len().saturating_sub(MARK.len()))
         .filter(|&i| &b[i..i + MARK.len()] == MARK)
