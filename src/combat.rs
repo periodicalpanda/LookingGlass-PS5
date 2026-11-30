@@ -1080,12 +1080,14 @@ pub(crate) fn walk_body_lift(
     if across.start_solid || across.fraction < 1. {
         return feet;
     }
-    let down = world.sweep(raised + delta, raised + delta - Vec3::Z * 34., half);
+    // The drop must reach back down past the lift: a fixed 34 only landed on ground within
+    // 30..64 of the feet, so a pit rim under 30 high was never found and the body stayed put.
+    let drop = Vec3::Z * (step + 18.);
+    let down = world.sweep(raised + delta, raised + delta - drop, half);
     if down.start_solid || down.fraction >= 1. || down.normal.z < 0.65 {
         return feet;
     }
-    let next =
-        (raised + delta).lerp(raised + delta - Vec3::Z * 34., down.fraction) - Vec3::Z * half.z;
+    let next = (raised + delta).lerp(raised + delta - drop, down.fraction) - Vec3::Z * half.z;
     // Every hull corner needs ground, but within two stair treads: an 18-unit
     // probe refused each descending stair (a 32-unit hull spans two 16-unit
     // treads), stalling enemies at the top of steps. Real drops still stop them.

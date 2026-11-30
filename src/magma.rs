@@ -647,17 +647,15 @@ impl Magma {
                             .map(|t| t.id)
                             .collect::<Vec<_>>()
                     } else {
-                        combat::contact_box(
-                            &combat::Context {
-                                world,
-                                targets: &targets,
-                            },
-                            b.center,
-                            b.center + direction * range * self.scale + Vec3::Z * 50.,
-                            vec3(width, width, if phase == Phase::Punch { 64. } else { 10. })
-                                * self.scale,
+                        melee_hit(
+                            world,
+                            &targets,
+                            self.feet,
+                            direction,
+                            range,
+                            width,
+                            if phase == Phase::Punch { 64. } else { 10. },
                         )
-                        .map(|(id, _)| id)
                         .into_iter()
                         .collect()
                     };
@@ -778,6 +776,33 @@ impl Magma {
 mod tests;
 
 const MAX_HEAT: i32 = 100;
+/// Native `melee` event (FUN_10015440 -> FUN_100fe6e0): a point test from the entity origin
+/// (feet) to origin + forward * reach, rising 50, is cut short at the first world hit
+/// ("MeleeAttack - World test"); a (width, width, height) box centred on that segment then
+/// hits any damageable entity along it. Reach, width and height are not scaled by the model.
+fn melee_hit(
+    world: &World,
+    targets: &[Target],
+    start: Vec3,
+    direction: Vec3,
+    reach: f32,
+    width: f32,
+    height: f32,
+) -> Option<usize> {
+    let mut end = start + direction * reach + Vec3::Z * 50.;
+    let wall = world.sweep(start, end, Vec3::splat(0.1));
+    if !wall.start_solid && wall.fraction < 1. {
+        end = start.lerp(end, wall.fraction);
+    }
+    targets
+        .iter()
+        .filter_map(|t| {
+            combat::segment_box(start, end, t.center, t.half + vec3(width, width, height))
+                .map(|f| (t.id, f))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
+}
 fn native_accuracy() -> f32 {
     0.5
 }
