@@ -80,6 +80,17 @@ pub fn projection() -> Option<Mat4> {
 pub(crate) fn set_projection(matrix: Mat4) {
     FRAME.with(|f| f.borrow_mut().projection = Some(matrix));
 }
+/// Conservative view test for a bounding sphere against the frame's projection; true when
+/// no projection is set (fixtures, tools).
+pub fn sphere_visible(center: Vec3, radius: f32) -> bool {
+    let Some(m) = projection() else { return true };
+    let c = m * center.extend(1.);
+    if c.w < -radius {
+        return false;
+    }
+    let margin = radius * m.x_axis.truncate().length().max(m.y_axis.truncate().length()).max(1.);
+    c.x.abs() <= c.w + margin && c.y.abs() <= c.w + margin
+}
 pub fn projected_error(center: Vec3, radius: f32, error: f32) -> f32 {
     FRAME.with(|f| {
         let f = f.borrow();
