@@ -365,6 +365,7 @@ impl Art {
         for item in items {
             if stats.collected.contains(&item.id)
                 || camera.distance_squared(item.origin) > 2500. * 2500.
+                || !crate::render_fx::sphere_visible(item.origin, 64.)
             {
                 continue;
             }
@@ -431,6 +432,12 @@ impl Art {
                 .total_cmp(&camera.distance_squared(a.1))
         });
         for (grade, origin, growing) in essences {
+            // Dropped essences are not otherwise culled: crowded fights pile up hundreds.
+            if camera.distance_squared(origin) > 2500. * 2500.
+                || !crate::render_fx::sphere_visible(origin, 64.)
+            {
+                continue;
+            }
             self.essence
                 .draw_with(grade, origin, atmosphere, camera, clock, growing);
         }
@@ -439,8 +446,10 @@ impl Art {
                 let Some(i) = crate::loot_art::GRADES.iter().position(|g| *g == d.grade) else {
                     continue;
                 };
+                let culled = camera.distance_squared(d.origin) > 2500. * 2500.
+                    || !crate::render_fx::sphere_visible(d.origin, 96.);
                 // The clip's own emitters (go_up from frame 40, light) run while it grows.
-                if d.age < self.grow[i].duration() {
+                if !culled && d.age < self.grow[i].duration() {
                     crate::render::depth_read_only(|| {
                         self.grow[i].draw(d.age, d.origin, 0.4, camera, atmosphere)
                     });
