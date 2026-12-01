@@ -37,6 +37,7 @@ thread_local! {
     static PERF: std::cell::Cell<(f32, usize, usize)> = const { std::cell::Cell::new((0., 0, 0)) };
     static SPLIT: std::cell::Cell<[f32; 5]> = const { std::cell::Cell::new([0.; 5]) };
     static LOOP: std::cell::Cell<[f32; 11]> = const { std::cell::Cell::new([0.; 11]) };
+    static ICE: std::cell::Cell<(bool, bool, f32)> = const { std::cell::Cell::new((false, false, 0.)) };
     static ACTORS: std::cell::Cell<[f32; 7]> = const { std::cell::Cell::new([0.; 7]) };
 }
 /// Where the frame's CPU time went (world draw, actors, effects, lighting, everything else).
@@ -73,6 +74,10 @@ pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f
         let old = p.get();
         p.set(std::array::from_fn(|i| old[i] * 0.9 + v[i] * 0.1));
     });
+}
+/// Debug row: whether Alice's floor is slick, whether she is grounded, and her horizontal speed.
+pub fn set_ice_debug(on_ice: bool, grounded: bool, speed: f32) {
+    ICE.with(|c| c.set((on_ice, grounded, speed)));
 }
 /// Effect triangles and groups queued for this frame's depth-sorted flush.
 pub fn set_fx(triangles: usize, groups: usize, runs: usize) {
@@ -310,7 +315,7 @@ impl Hud {
                     6. * text_scale,
                     4. * text_scale,
                     total + 12. * text_scale,
-                    (if prefs.fps_detail { size * 6.2 } else { size * 0.9 }) + 14. * text_scale,
+                    (if prefs.fps_detail { size * 7. } else { size * 0.9 }) + 14. * text_scale,
                     Color::new(0., 0., 0., 0.7),
                 );
             }
@@ -346,7 +351,9 @@ impl Hud {
             let t = FXTIME.with(std::cell::Cell::get);
             let (tris, groups, runs_n) = FXCOUNT.with(std::cell::Cell::get);
             let fx_row = format!("fx sort {:.1}  runs {:.1}  flush {:.1}  tris {tris}  groups {groups}  draws {runs_n}", t[0], t[1], t[2]);
-            let rows = [rows.to_vec(), vec![fx_row, hitch_row]].concat();
+            let (ice, ground, speed) = ICE.with(std::cell::Cell::get);
+            let ice_row = format!("ice {}  grounded {}  speed {speed:.1}", if ice { "YES" } else { "no" }, if ground { "yes" } else { "no" });
+            let rows = [rows.to_vec(), vec![fx_row, hitch_row, ice_row]].concat();
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));
             }

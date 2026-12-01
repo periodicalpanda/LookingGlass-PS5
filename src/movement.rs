@@ -530,8 +530,10 @@ impl Player {
             * if self.tea { 2. } else { 1. }
             * if self.immersion.level > 0 { 0.7 } else { 1. };
         let mut horizontal = self.velocity.truncate();
+        let on_ice = self.grounded && world.on_ice(self.feet);
+        crate::hud::set_ice_debug(on_ice, self.grounded, horizontal.length());
         if self.knockback_time <= 0. && (self.grounded || wish.length_squared() > 0.) {
-            if self.grounded && world.on_ice(self.feet) {
+            if on_ice {
                 // Native Pmove on a SURF_SLICK floor (fgamex86 PM_Friction 0x100483d0 and
                 // PM_WalkMove 0x100499d0): friction 0.25 against 6 (stop speed 50, and under 1 the
                 // horizontal speed is zeroed), acceleration 2 against 10, and the Quake
