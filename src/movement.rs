@@ -121,6 +121,10 @@ pub struct Player {
     /// An enemy has Alice (the original IS_GRABBED): she plays `held` and the camera goes top-down.
     #[serde(skip)]
     pub held: bool,
+    /// Seconds left of a SuckEnemy pull: ground friction and accelerate go native (6 / 10) so the
+    /// pull is not cancelled by the port's stiff 1800 braking.
+    #[serde(skip)]
+    pub pulled: f32,
     pub steam: bool,
     pub feet: Vec3,
     pub velocity: Vec3,
@@ -204,6 +208,7 @@ impl Player {
             script_rope_length: None,
             script_facing: 0.,
             held: false,
+            pulled: 0.,
             steam: false,
             feet,
             velocity: Vec3::ZERO,
@@ -529,11 +534,13 @@ impl Player {
             * direction_ratio(wish, input.view, input.run)
             * if self.tea { 2. } else { 1. }
             * if self.immersion.level > 0 { 0.7 } else { 1. };
+        self.pulled = (self.pulled - FIXED_DT).max(0.);
         let mut horizontal = self.velocity.truncate();
         let on_ice = self.grounded && world.on_ice(self.feet);
         crate::hud::set_ice_debug(on_ice, self.grounded, horizontal.length());
         if self.knockback_time <= 0. && (self.grounded || wish.length_squared() > 0.) {
-            if on_ice {
+            let pulled = self.pulled > 0. && self.grounded;
+            if on_ice || pulled {
                 // Native Pmove on a SURF_SLICK floor (fgamex86 PM_Friction 0x100483d0 and
                 // PM_WalkMove 0x100499d0): friction 0.25 against 6 (stop speed 50, and under 1 the
                 // horizontal speed is zeroed), acceleration 2 against 10, and the Quake
@@ -542,7 +549,7 @@ impl Player {
                 if speed < 1. {
                     horizontal = Vec2::ZERO;
                 } else {
-                    let drop = speed.max(50.) * 0.25 * FIXED_DT;
+                    let drop = speed.max(50.) * if on_ice { 0.25 } else { 6. } * FIXED_DT;
                     horizontal *= (speed - drop).max(0.) / speed;
                 }
                 let wish_speed = target.length();
@@ -550,7 +557,7 @@ impl Player {
                     let wish_dir = target / wish_speed;
                     let add = wish_speed - horizontal.dot(wish_dir);
                     if add > 0. {
-                        horizontal += wish_dir * (2. * wish_speed * FIXED_DT).min(add);
+                        horizontal += wish_dir * ((if on_ice { 2. } else { 10. }) * wish_speed * FIXED_DT).min(add);
                     }
                 }
             } else {

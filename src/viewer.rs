@@ -2569,6 +2569,9 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         }
         player.knockback(feedback.impulse);
         player.velocity += feedback.pull;
+        if feedback.pull != Vec3::ZERO {
+            player.pulled = 0.1;
+        }
         let plant_swallowed = feedback.swallow.is_some() && stats.alive();
         if let Some(at) = feedback.swallow.filter(|_| stats.alive()) {
             player.feet = at;
