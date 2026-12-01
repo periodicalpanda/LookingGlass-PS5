@@ -219,7 +219,12 @@ impl LevelController for Centipede {
     fn prepare_player(&mut self, s: &mut Stats, p: &mut Player) {
         self.alive = s.alive();
         // Tunnel floors carry the ENV_SLIDING surface flag (bit 0x2): legs play `slide`.
-        p.sliding = self.saved.phase == Phase::Slide && p.ground_normal.z < 0.98;
+        // The slope is unwalkable, so Alice is never "grounded" on it and her ground normal
+        // reads flat: slide whenever she is travelling down it in the air.
+        let window = self.saved.phase == Phase::Slide
+            || self.saved.phase == Phase::Intro && self.saved.time >= self.slide_start();
+        p.sliding = window
+            && (p.ground_normal.z < 0.98 || !p.grounded && p.velocity.z < -40.);
         s.minimum_sanity = if self.saved.phase == Phase::Slide {
             30.
         } else {
