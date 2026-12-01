@@ -116,11 +116,16 @@ impl DrugView {
             _ => 0.,
         }
     }
-    /// View-angle scale while `drugview` is on (the native warp amplitude was not recovered).
-    pub fn fov_scale(&self) -> f32 {
+    /// Native warp (cgamex86 FUN_30026710, ps flag 0x8000): with a = 2*pi*0.23*t, fov_x += 18*sin(a)
+    /// and fov_y -= 21*sin(a/2) (degrees). Returns the vertical fov (radians) for `base`; the
+    /// horizontal term cannot be expressed through the vertical-fov camera and is omitted.
+    pub fn fovy(&self, base: f32) -> f32 {
         match self.time {
-            Some(t) if Self::drug_on(t) => 1. + 0.1 * (t * 2.5).sin(),
-            _ => 1.,
+            Some(t) if Self::drug_on(t) => {
+                let a = std::f32::consts::TAU * 0.23 * t;
+                base - (21. * (a * 0.5).sin()).to_radians()
+            }
+            _ => base,
         }
     }
     pub fn draw(&self) {
