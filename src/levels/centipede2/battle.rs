@@ -514,6 +514,27 @@ impl Battle {
                 }
             }
         }
+        slide && self.unstick(w)
+    }
+    /// A body that starts inside geometry (a crystal edge, a wedged corner) is refused by every
+    /// walk; push it to the nearest clear spot so the chase can resume instead of freezing.
+    fn unstick(&mut self, w: &World) -> bool {
+        let half = vec3(96., 96., 96.);
+        let at = |p: Vec3| w.sweep(p + Vec3::Z * (half.z + 0.1), p + Vec3::Z * (half.z + 0.1), half).start_solid;
+        let here = self.pose.translation;
+        if !at(here) {
+            return false;
+        }
+        for radius in [16., 32., 48., 64., 96., 128., 160., 192.] {
+            for k in 0..16 {
+                let angle = k as f32 * std::f32::consts::TAU / 16.;
+                let p = here + vec3(angle.cos(), angle.sin(), 0.) * radius;
+                if !at(p) {
+                    self.pose.translation = p;
+                    return true;
+                }
+            }
+        }
         false
     }
     fn step(&mut self, world: &World, player: &mut Player, notarget: bool, pair: Option<[combat::PlayerTarget; 2]>, d: &data::Data, out: &mut Feedback) {
