@@ -491,7 +491,8 @@ impl Battle {
         };
         // Chase steers with a 360 degree fan in 45 degree steps (the original's
         // ChooseRandomDirection, fgamex86 0x1002c2d0) once the straight line is blocked;
-        // a chosen sidestep is kept briefly so the walk does not jitter at the obstacle.
+        // a chosen sidestep is kept for 2.0 s (Chase state 2, fgamex86 0x100ed7b0; DAT_1015c210) and
+        // re-picked when it is blocked again.
         if slide && self.clock < self.detour_until && go(self, self.detour) {
             return true;
         }
@@ -507,7 +508,7 @@ impl Battle {
                     let angle = sign * k * std::f32::consts::FRAC_PI_4;
                     if go(self, angle) {
                         self.detour = angle;
-                        self.detour_until = self.clock + 0.75;
+                        self.detour_until = self.clock + 2.;
                         return true;
                     }
                 }
