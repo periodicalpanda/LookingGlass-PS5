@@ -197,15 +197,29 @@ impl Boss {
                 };
                 // A fired syringe keeps its original living target. It can
                 // still collide with either body if the other Alice crosses it.
-                if let Some(target) = target {
-                    let desired = (target.center - s.at).normalize_or_zero();
-                    let dir = s.velocity.normalize_or_zero();
-                    let angle = dir.dot(desired).clamp(-1., 1.).acos();
-                    if angle > 0.00001 {
-                        s.velocity = dir
-                            .lerp(desired, (90_f32.to_radians() * dt / angle).min(1.))
-                            .normalize_or_zero()
-                            * 500.;
+                // Projectile seek (FUN_100fb4c0, rescheduled every 0.1 s): yaw and pitch toward
+                // the target's origin each turn by at most `seeker` (3) degrees, then the
+                // velocity is rebuilt at the projectile speed.
+                let before = s.age - dt;
+                if (s.age * 10.).floor() > (before * 10.).floor() {
+                    if let Some(target) = target {
+                        let feet = target.center - Vec3::Z * target.half.z;
+                        let want = feet - s.at;
+                        let angles = |v: Vec3| (v.y.atan2(v.x), v.z.atan2(v.truncate().length()));
+                        let (wy, wp) = angles(want);
+                        let (cy, cp) = angles(s.velocity);
+                        let wrap = |d: f32| {
+                            (d + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                                - std::f32::consts::PI
+                        };
+                        let step = 3_f32.to_radians();
+                        let yaw = cy + wrap(wy - cy).clamp(-step, step);
+                        let pitch = cp + wrap(wp - cp).clamp(-step, step);
+                        s.velocity = vec3(
+                            yaw.cos() * pitch.cos(),
+                            yaw.sin() * pitch.cos(),
+                            pitch.sin(),
+                        ) * 500.;
                     }
                 }
             } else {
