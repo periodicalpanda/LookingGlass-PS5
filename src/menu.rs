@@ -1500,10 +1500,11 @@ impl Menu {
         Ok(())
     }
     fn draw_mirror(&mut self) {
-        let eye = vec3(125., 0., 38.);
+        // Fitted to a native screenshot: head top at ~20% of the mirror, cropped at the thighs.
+        let eye = vec3(85., 0., 51.);
         set_camera(&Camera3D {
             position: eye,
-            target: vec3(0., 0., 33.),
+            target: vec3(0., 0., 51.),
             up: Vec3::Z,
             fovy: 40f32.to_radians(),
             z_near: 1.,
