@@ -2905,7 +2905,9 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         });
         let bite_camera = bite_view.update(
             &scene.world,
-            interactions.duchess.as_ref().and_then(|d| d.bite_frame()),
+            // HELD selects the engine's topdown camera whoever holds Alice; a mushroom swallow has
+            // no bite cues, so the frame stays at 0 (no kicks).
+            interactions.duchess.as_ref().and_then(|d| d.bite_frame()).or(plant_swallowed.then_some(0.)),
             direction,
             player.feet + Vec3::Z * crate::camera::Bite::VIEW_HEIGHT,
             if active { dt } else { 0. },
