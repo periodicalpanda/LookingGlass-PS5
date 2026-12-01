@@ -449,7 +449,7 @@ mod coop_tests {
             actors: vec![Actor { enabled: true, name: "guard".into(), active: false,
                 enemy: Enemy::Guard(Guard::new(vec3(0., 0., 0.04), 0., 1.)) }],
             activated: BTreeSet::new(), club: timing, diamond: timing,
-            boojum: boojum::Timing { frame: 0.05, attack: 1., pain: 0.3, death: 1. }, ladybug: None,
+            boojum: boojum::Timing { frame: 0.05, attack: 1., pain: 0.3, death: 1., mouth: [Vec3::ZERO; 6] }, ladybug: None,
         }
     }
     #[test]
