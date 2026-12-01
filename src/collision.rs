@@ -11,6 +11,16 @@ pub const SKIN: f32 = 0.03125;
 pub const PLAYER_HALF: Vec3 = Vec3::new(15., 15., 28.);
 /// Shader surface flag SURF_SLICK (Q3 `surfaceFlags & 2`), carried in the BSP shader record.
 const SURF_SLICK: i32 = 0x2;
+/// Floor shaders that slide. The BSP flags only mark some of them (garden4's start floor is
+/// `iceground1_1shbp01` with no 0x2 bit yet slides in the PC game), so the ice floor shaders
+/// count as well until the native source of that behaviour is found.
+fn is_slick_shader(shader: &crate::bsp::Shader) -> bool {
+    let name = shader.name.rsplit('/').next().unwrap_or("");
+    shader.flags & SURF_SLICK != 0
+        || name.starts_with("iceground")
+        || name.starts_with("ice_")
+        || name.starts_with("ice2_")
+}
 pub const PLAYER_CENTER: Vec3 = Vec3::new(0., 0., 28.);
 // Solid plus player-clip. Water, triggers, and monster-only clips are not solid.
 const PLAYER_MASK: i32 = 1 | 0x10000;
@@ -524,7 +534,7 @@ impl World {
                 // upward-facing side whose own shader is slick makes the brush slick.
                 let slick_floor = brush.sides.clone().any(|i| {
                     map.planes[map.side_planes[i]].normal.z >= 0.7
-                        && map.shaders[map.side_shaders[i]].flags & SURF_SLICK != 0
+                        && is_slick_shader(&map.shaders[map.side_shaders[i]])
                 });
                 if slick_floor {
                     slick.push(hull.clone());
@@ -546,7 +556,7 @@ impl World {
                     v[t[1] as usize].position,
                     v[t[2] as usize].position,
                 ) {
-                    if shader.flags & SURF_SLICK != 0 {
+                    if is_slick_shader(shader) {
                         slick.push(hull.clone());
                     }
                     hulls.push(hull);
