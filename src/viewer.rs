@@ -3043,13 +3043,12 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             position: camera,
             target,
             up: pand_camera.map_or(Vec3::Z, |c| c.up),
-            fovy: interactions
+            fovy: drug.fovy(interactions
                 .beyond
                 .as_ref()
                 .and_then(|b| b.scene_fovy(screen_width() / screen_height()))
                 .or_else(|| interactions.levels.iter().find_map(|s| s.ctl.scene_fovy(screen_width() / screen_height())))
-                .unwrap_or(75.0f32.to_radians())
-                * drug.fov_scale(),
+                .unwrap_or(75.0f32.to_radians())),
             z_near: 2.,
             z_far: 30000.,
             ..Default::default()
