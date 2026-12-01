@@ -35,6 +35,7 @@ thread_local! {
     static PERF: std::cell::Cell<(f32, usize, usize)> = const { std::cell::Cell::new((0., 0, 0)) };
     static SPLIT: std::cell::Cell<[f32; 5]> = const { std::cell::Cell::new([0.; 5]) };
     static LOOP: std::cell::Cell<[f32; 11]> = const { std::cell::Cell::new([0.; 11]) };
+    static ACTORS: std::cell::Cell<[f32; 7]> = const { std::cell::Cell::new([0.; 7]) };
 }
 /// Where the frame's CPU time went (world draw, actors, effects, lighting, everything else).
 pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f64>) {
@@ -55,6 +56,11 @@ pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f
     LOOP.with(|p| {
         let old = p.get();
         p.set(std::array::from_fn(|i| old[i] * 0.9 + l[i] * 0.1));
+    });
+    let parts = ["a_alice", "a_ashadow", "a_npcs", "a_blood", "a_power", "level_art_draw", "figure_shadows"];
+    ACTORS.with(|p| {
+        let old = p.get();
+        p.set(std::array::from_fn(|i| old[i] * 0.9 + spans.get(parts[i]).copied().unwrap_or(0.) as f32 * 0.1));
     });
     SPLIT.with(|p| {
         let old = p.get();
@@ -310,6 +316,10 @@ impl Hud {
             let rows = [
                 format!("input {:.1}  story {:.1}  player {:.1}  enc {:.1}  glue {:.1}  weapons {:.1}", l[0], l[1], l[2], l[3], l[4], l[5]),
                 format!("camera {:.1}  predraw {:.1}  scene {:.1}  actors {:.1}  ui {:.1}", l[6], l[7], l[8], l[9], l[10]),
+                {
+                    let a = ACTORS.with(std::cell::Cell::get);
+                    format!("alice {:.1}  ashadow {:.1}  npcs {:.1}  blood {:.1}  power {:.1}  art {:.1}  shadows {:.1}", a[0], a[1], a[2], a[3], a[4], a[5], a[6])
+                },
             ];
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));

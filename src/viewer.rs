@@ -3100,23 +3100,27 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         loop_span = crate::frame_profile::span("loop_actors_draw");
         alice.atmosphere(&scene.atmosphere, camera);
         if show_alice && !plant_swallowed && !interactions.school.as_ref().is_some_and(|s| s.cinematic()) {
-            alice.draw_ghost(player.feet, fullbright, stats.invisible > 0. && !alice.glass_performing());
+            { let _p = crate::frame_profile::span("a_alice");
+            alice.draw_ghost(player.feet, fullbright, stats.invisible > 0. && !alice.glass_performing()); }
             if stats.invisible <= 0. && !plant_swallowed {
+                let _p = crate::frame_profile::span("a_ashadow");
                 crate::lighting::figure_shadow(&scene.world, player.feet, &alice.shadow_triangles(), crate::lighting::FIGURE_LIGHT);
             }
         }
+        { let _p = crate::frame_profile::span("a_npcs");
         npcs.draw(
             camera,
             (target - camera).normalize_or_zero(),
             &scene.atmosphere,
             fullbright,
-        );
+        ); }
         // Alice bleeds when hurt. CE (decal ctor FUN_1005e790 + FUN_100de6f0 hooks): kills add no extra puddle.
         let visit = save::visit_key(&maps[current], entry_spawn.as_deref());
         if blood_visit != visit {
             blood_visit = visit;
             blood.clear_decals();
         }
+        let blood_span = crate::frame_profile::span("a_blood");
         let sanity = stats.sanity();
         // CE: lava, slime, drowning and fire never bleed (FUN_100d92c0); every other hurt does.
         if active && sanity < blood_sanity && !blood_skip {
@@ -3130,9 +3134,11 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         blood.update(if active { dt } else { 0. });
         blood.draw_decals(pickup_clock);
         blood.draw(camera, &scene.atmosphere);
+        drop(blood_span);
         level_art.story_pose(&story);
         { let _p = crate::frame_profile::span("level_art_draw");
         level_art.draw(&interactions, &hints, &scene.atmosphere, camera, fullbright); }
+        { let _p = crate::frame_profile::span("a_power");
         power_art.draw(
             &pickups,
             &stats,
@@ -3140,7 +3146,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             &scene.atmosphere,
             camera,
             pickup_clock,
-        );
+        ); }
         for origin in power_art.take_drop_cues() {
             audio.world_effect_at("sound/item/essence/small/mtespu.wav", origin);
         }
