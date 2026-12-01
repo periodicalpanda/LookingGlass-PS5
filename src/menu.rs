@@ -1142,7 +1142,7 @@ impl Menu {
                         art: String::new(), hover: String::new(),
                         click: Click::Row(4), lettering: None, setting: None, hover_sound: String::new(), click_sound: String::new() });
                     buttons.push(Button { rect: Rect::new(left, below + 14. + 90., 260., 26.),
-                        text: format!("FPS Counter: {}", if self.draft.show_fps { "On" } else { "Off" }),
+                        text: format!("FPS Counter: {}", match (self.draft.show_fps, self.draft.fps_detail) { (false, _) => "Off", (true, false) => "On", (true, true) => "Detailed" }),
                         art: String::new(), hover: String::new(),
                         click: Click::Row(5), lettering: None, setting: None, hover_sound: String::new(), click_sound: String::new() });
                     buttons.push(Button { rect: Rect::new(left, below + 14. + 120., 260., 26.),
@@ -1250,7 +1250,14 @@ impl Menu {
                 self.draft.msaa = levels[next];
             }
             (Page::Video, 4) => self.draft.console_hud = !self.draft.console_hud,
-            (Page::Video, 5) => self.draft.show_fps = !self.draft.show_fps,
+            (Page::Video, 5) => {
+                // Off -> On (frames and CPU) -> Detailed (adds draws, vertices and the stage split).
+                match (self.draft.show_fps, self.draft.fps_detail) {
+                    (false, _) => (self.draft.show_fps, self.draft.fps_detail) = (true, false),
+                    (true, false) => self.draft.fps_detail = true,
+                    (true, true) => (self.draft.show_fps, self.draft.fps_detail) = (false, false),
+                }
+            }
             (Page::Video, 6) => self.draft.fps_plate = !self.draft.fps_plate,
             (Page::Audio, 0) => {
                 self.draft_audio.music = (self.draft_audio.music + delta * 0.05).clamp(0., 1.)

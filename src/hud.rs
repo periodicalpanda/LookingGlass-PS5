@@ -284,12 +284,14 @@ impl Hud {
             let (cpu, draws, verts) = PERF.with(std::cell::Cell::get);
             let size = 24. * text_scale;
             // Fixed columns, so growing numbers never run into the next field.
-            let fields = [
+            let mut fields = vec![
                 (format!("{fps} FPS"), "000 FPS"),
                 (format!("cpu {cpu:.1}ms"), "cpu 00.0ms"),
-                (format!("{draws} draws"), "0000 draws"),
-                (format!("{verts} verts"), "000000 verts"),
             ];
+            if prefs.fps_detail {
+                fields.push((format!("{draws} draws"), "0000 draws"));
+                fields.push((format!("{verts} verts"), "000000 verts"));
+            }
             let gap = 14. * text_scale;
             let total: f32 = fields.iter().map(|(_, w)| self.ui.font.width(w, size) + gap).sum::<f32>() - gap;
             if prefs.fps_plate {
@@ -297,7 +299,7 @@ impl Hud {
                     6. * text_scale,
                     4. * text_scale,
                     total + 12. * text_scale,
-                    size * 3.4 + 14. * text_scale,
+                    (if prefs.fps_detail { size * 3.4 } else { size * 0.9 }) + 14. * text_scale,
                     Color::new(0., 0., 0., 0.7),
                 );
             }
@@ -306,6 +308,7 @@ impl Hud {
                 self.ui.label(text, x, 28. * text_scale, size, Color::from_hex(0xffffff));
                 x += self.ui.font.width(widest, size) + gap;
             }
+            if prefs.fps_detail {
             let s = SPLIT.with(std::cell::Cell::get);
             let line = format!(
                 "world {:.1}  actors {:.1}  fx {:.1}  light {:.1}  other {:.1}",
@@ -323,6 +326,7 @@ impl Hud {
             ];
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));
+            }
             }
         }
         if !inventory {
