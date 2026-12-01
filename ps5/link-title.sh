@@ -139,7 +139,7 @@ app="$here/dist/$title_id"
 mkdir -p "$app/sce_sys" "$app/sce_module"
 "$tool" self --sign --in "$work/eboot.elf" --out "$app/eboot.bin" --magic 0x1D3D154F
 "$tool" self --inspect --file "$app/eboot.bin" > /dev/null
-cp "$param" "$here/sce_sys/icon0.png" "$here/sce_sys/pic0.png" "$here/sce_sys/pic1.png" "$here/sce_sys/snd0.at9" "$app/sce_sys/"
+cp "$param" "$here/sce_sys/icon0.png" "$here/sce_sys/pic0.dds" "$here/sce_sys/pic1.dds" "$here/sce_sys/snd0.at9" "$app/sce_sys/"
 (cd "$vulkan/runtime" && sha256sum --check --strict --quiet libc.prx.sha256)
 cp "$vulkan/runtime/libc.prx" "$app/sce_module/libc.prx"
 cp "$work/llvm-pie.elf" "$out"   # what cargo expects at -o (unsigned, for symbols)
