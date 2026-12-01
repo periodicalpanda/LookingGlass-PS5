@@ -299,7 +299,7 @@ impl Hud {
                     6. * text_scale,
                     4. * text_scale,
                     total + 12. * text_scale,
-                    (if prefs.fps_detail { size * 3.4 } else { size * 0.9 }) + 14. * text_scale,
+                    (if prefs.fps_detail { size * 5.4 } else { size * 0.9 }) + 14. * text_scale,
                     Color::new(0., 0., 0., 0.7),
                 );
             }
@@ -324,6 +324,15 @@ impl Hud {
                     format!("alice {:.1}  ashadow {:.1}  npcs {:.1}  blood {:.1}  power {:.1}  art {:.1}  shadows {:.1}", a[0], a[1], a[2], a[3], a[4], a[5], a[6])
                 },
             ];
+            let hitches = crate::frame_profile::recent_hitches();
+            let hitch_row = if hitches.is_empty() {
+                "hitches none".to_string()
+            } else {
+                format!("hitches {}", hitches.iter().take(4)
+                    .map(|(label, ms, ago)| format!("{label} {ms:.0}ms {ago:.0}s ago"))
+                    .collect::<Vec<_>>().join("  "))
+            };
+            let rows = [rows.to_vec(), vec![hitch_row]].concat();
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));
             }
