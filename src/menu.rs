@@ -1527,18 +1527,20 @@ impl Menu {
             vec![]
         });
         self.material.bind();
-        self.mirror.draw_filtered(
-            "idle_stand_rocktoes",
-            get_time() as f32,
-            true,
-            crate::skeletal::Transform {
-                translation: Vec3::ZERO,
-                rotation: Quat::from_rotation_z(-0.2),
-            },
-            1.,
-            false,
-            &["material15", "material16", "material17"],
-        );
+        crate::lighting::without_grid(|| {
+            self.mirror.draw_filtered(
+                "idle_stand_rocktoes",
+                get_time() as f32,
+                true,
+                crate::skeletal::Transform {
+                    translation: Vec3::ZERO,
+                    rotation: Quat::from_rotation_z(-0.2),
+                },
+                1.,
+                false,
+                &["material15", "material16", "material17"],
+            );
+        });
         gl_use_default_material();
         crate::lighting::fixture_lights(vec![]);
         set_default_camera();

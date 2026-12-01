@@ -34,6 +34,13 @@ pub fn set_grid(grid: crate::bsp::LightGrid) {
 pub fn grid_light(point: Vec3) -> Option<crate::bsp::GridLight> {
     GRID.with(|g| g.borrow().as_ref().and_then(|g| g.sample(point)))
 }
+/// Runs `draw` with no map lightgrid (menu scenes that are not placed inside a map).
+pub fn without_grid<R>(draw: impl FnOnce() -> R) -> R {
+    let saved = GRID.with(|g| g.borrow_mut().take());
+    let result = draw();
+    GRID.with(|g| *g.borrow_mut() = saved);
+    result
+}
 pub fn select(mut lights: Vec<Light>, eye: Vec3, world: &World) {
     lights.retain(|l| {
         l.position.is_finite() && l.color.is_finite() && l.radius > 0. && l.radius <= 8192.
