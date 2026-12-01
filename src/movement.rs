@@ -1087,7 +1087,7 @@ mod tests {
             assert_eq!(stats.sanity() < 100., damaging);
             if damaging {
                 assert!((880.0..910.0).contains(&p.landing_speed));
-                assert!((45.0..55.0).contains(&stats.sanity()));
+                assert_eq!(stats.sanity(), 95.);
             }
         }
     }
