@@ -171,7 +171,11 @@ fn parse(text: &str) -> Vec<Spec> {
                             vec3(r, g, b).clamp(Vec3::ZERO, Vec3::splat(2.)),
                             radius,
                             t.iter().any(|s| s == "onlylightents"),
-                            radius <= 1.,
+                            // cgame ORs the 6th token into the renderer flags: lensflare=1,
+                            // viewlensflare=2. Only the radius-1 lens-flare entity keeps its
+                            // legacy flare; essences carry neither token.
+                            radius <= 1.
+                                || t.iter().any(|s| s == "lensflare" || s == "viewlensflare"),
                             t.iter().any(|s| s == "additive"),
                         ));
                     }
@@ -539,15 +543,14 @@ impl Steam {
             .filter_map(|e| {
                 e.spec.light.map(
                     |(color, radius, only_models, flare, additive)| crate::lighting::Light {
-                        // Essence pickups glow at their tag_light, the gem's centre, with a halo.
+                        // The light sits at its emitter tag; the halo is the tik's own meta.spr particles.
                         position: e.origin
                             + sampled(e.spec.offset, &mut 1) * e.scale
-                            + e.rotation * sampled(e.spec.axis_offset, &mut 1) * e.scale
-                            + if e.essence { Vec3::Z * 14. * e.scale } else { Vec3::ZERO },
+                            + e.rotation * sampled(e.spec.axis_offset, &mut 1) * e.scale,
                         color: e.light_color.unwrap_or(color),
                         radius: radius * e.scale,
                         only_models,
-                        flare: flare || e.essence,
+                        flare,
                         additive,
                     },
                 )

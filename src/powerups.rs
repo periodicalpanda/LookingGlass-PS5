@@ -284,8 +284,7 @@ impl Art {
             .filter_map(|d| {
                 let i = crate::loot_art::GRADES.iter().position(|g| *g == d.grade)?;
                 Some(self.grade_lights[i].iter().map(move |l| crate::lighting::Light {
-                    position: d.origin + l.position + macroquad::prelude::Vec3::Z * 14.,
-                    flare: true,
+                    position: d.origin + l.position,
                     ..*l
                 }))
             })
