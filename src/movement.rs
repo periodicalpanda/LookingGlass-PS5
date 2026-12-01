@@ -532,19 +532,24 @@ impl Player {
         let mut horizontal = self.velocity.truncate();
         if self.knockback_time <= 0. && (self.grounded || wish.length_squared() > 0.) {
             if self.grounded && world.on_ice(self.feet) {
-                // Icy Reception, measured from the PC game: friction drops speed by
-                // max(speed, ~51) * 0.255 per second and input accelerates at ~420/s.
+                // Native Pmove on a SURF_SLICK floor (fgamex86 PM_Friction 0x100483d0 and
+                // PM_WalkMove 0x100499d0): friction 0.25 against 6 (stop speed 50, and under 1 the
+                // horizontal speed is zeroed), acceleration 2 against 10, and the Quake
+                // accelerate that only adds speed along the wish direction up to the wish speed.
                 let speed = horizontal.length();
-                if speed > 0. {
-                    let drop = speed.max(51.) * 0.255 * FIXED_DT;
+                if speed < 1. {
+                    horizontal = Vec2::ZERO;
+                } else {
+                    let drop = speed.max(50.) * 0.25 * FIXED_DT;
                     horizontal *= (speed - drop).max(0.) / speed;
                 }
-                if wish.length_squared() > 0. {
-                    // PC game on ice: walk tops out at 64.3 and run at ~221, and the
-                    // acceleration scales with that top speed (~1.85/s: 116 walking, 420 running).
-                    let ice_target = target * if input.run { 221.5 / RUN_SPEED } else { 64.3 / WALK_SPEED };
-                    let acceleration = 1.85 * ice_target.length().max(64.3);
-                    horizontal += (ice_target - horizontal).clamp_length_max(acceleration * FIXED_DT);
+                let wish_speed = target.length();
+                if wish_speed > 0. {
+                    let wish_dir = target / wish_speed;
+                    let add = wish_speed - horizontal.dot(wish_dir);
+                    if add > 0. {
+                        horizontal += wish_dir * (2. * wish_speed * FIXED_DT).min(add);
+                    }
                 }
             } else {
                 let acceleration = if self.grounded { 1800. } else { 420. };
