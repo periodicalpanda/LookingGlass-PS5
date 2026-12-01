@@ -9,6 +9,8 @@ use macroquad::prelude::{Quat, Vec3};
 
 pub const SKIN: f32 = 0.03125;
 pub const PLAYER_HALF: Vec3 = Vec3::new(15., 15., 28.);
+/// Shader surface flag SURF_SLICK (Q3 `surfaceFlags & 2`), carried in the BSP shader record.
+const SURF_SLICK: i32 = 0x2;
 pub const PLAYER_CENTER: Vec3 = Vec3::new(0., 0., 28.);
 // Solid plus player-clip. Water, triggers, and monster-only clips are not solid.
 const PLAYER_MASK: i32 = 1 | 0x10000;
@@ -452,8 +454,9 @@ pub struct World {
     /// Live actor bodies. Only Alice's own movement (`body_trace`) is blocked by them: native
     /// actors trace with a mask that excludes bodies, Alice's includes them.
     bodies: Vec<Collider>,
-    /// Upward-facing icy floor triangles (shader name contains "ice"); walking on them slides.
-    ice: Vec<[Vec3; 3]>,
+    /// Collidable geometry whose shader carries SURF_SLICK (0x2): the native ground trace's
+    /// surface flag, which makes the player's floor slippery.
+    slick: Vec<Hull>,
     camera_obstacles: Vec<Collider>,
     liquids: Vec<(i32, Hull)>,
     dynamic_liquids: Vec<Liquid>,
@@ -475,6 +478,7 @@ impl World {
     }
     fn from_bsp_mask(map: &Bsp, mask: i32) -> Result<Self> {
         let mut hulls = Vec::new();
+        let mut slick = Vec::new();
         let mut liquids = Vec::new();
         for index in map.world_brushes.clone() {
             let brush = &map.brushes[index];
@@ -516,6 +520,9 @@ impl World {
                 liquids.push((contents & LIQUID_MASK, hull.clone()));
             }
             if contents & mask != 0 {
+                if map.shaders[brush.shader].flags & SURF_SLICK != 0 {
+                    slick.push(hull.clone());
+                }
                 hulls.push(hull);
             }
         }
@@ -533,26 +540,10 @@ impl World {
                     v[t[1] as usize].position,
                     v[t[2] as usize].position,
                 ) {
+                    if shader.flags & SURF_SLICK != 0 {
+                        slick.push(hull.clone());
+                    }
                     hulls.push(hull);
-                }
-            }
-        }
-        let mut ice = Vec::new();
-        for index in map.world_surfaces.clone() {
-            let surface = &map.surfaces[index];
-            let name = map.shaders[surface.shader].name.to_ascii_lowercase();
-            // Whole words only: "device", "notice" or "slice" textures are not frozen floors.
-            let frozen = name
-                .split(|c: char| !c.is_ascii_alphabetic())
-                .any(|w| w.starts_with("iceground") || w.starts_with("snow"));
-            if !frozen {
-                continue;
-            }
-            let (v, i) = map.triangulate(surface);
-            for t in i.chunks_exact(3) {
-                let (a, b, c) = (v[t[0] as usize].position, v[t[1] as usize].position, v[t[2] as usize].position);
-                if (b - a).cross(c - a).normalize_or_zero().z.abs() > 0.7 {
-                    ice.push([a, b, c]);
                 }
             }
         }
@@ -571,7 +562,7 @@ impl World {
             settled_supports: Vec::new(),
             weapon_obstacles: Vec::new(),
             bodies: Vec::new(),
-            ice,
+            slick,
             camera_obstacles: Vec::new(),
             liquids,
             dynamic_liquids: Vec::new(),
@@ -584,13 +575,25 @@ impl World {
         })
     }
 
-    /// Whether ground here is slippery. The original treats Icy Reception's whole frozen
-    /// cavern as slick, rock and snow floors beside the ice included, so any map that
-    /// contains an ice floor is slippery everywhere.
-    pub fn on_ice(&self, _feet: Vec3) -> bool {
-        // Only maps that really contain an ice/snow floor (whole-word texture match, so lava
-        // "alicelava" never counts), and then everywhere: rock beside the ice is slick too.
-        !self.ice.is_empty()
+    /// Whether the ground under Alice's feet is slick. The native ground trace records the
+    /// surface flags it lands on (Entity::CheckGround) and SURF_SLICK (0x2) on the shader makes
+    /// the floor slippery: the Icy Reception ice, ice walls, and the bone and rock beside them.
+    pub fn on_ice(&self, feet: Vec3) -> bool {
+        if self.slick.is_empty() {
+            return false;
+        }
+        let start = feet + PLAYER_CENTER + Vec3::Z * 1.;
+        let end = feet + PLAYER_CENTER - Vec3::Z * 6.;
+        let mut slick = Trace::default();
+        for hull in &self.slick {
+            clip_hull(hull, start, end, PLAYER_HALF, &mut slick);
+        }
+        if slick.fraction >= 1. || slick.normal.z < 0.7 {
+            return false;
+        }
+        // A non-slick floor that is hit at least as soon wins, as the first plane hit would.
+        let all = self.ledge_trace(start, end, PLAYER_HALF);
+        slick.fraction <= all.fraction + 0.0001
     }
     /// Trace a box centre from start to end. Zero extents give a point trace.
     pub fn sweep(&self, start: Vec3, end: Vec3, half: Vec3) -> Trace {
@@ -850,7 +853,7 @@ impl World {
             settled_supports: Vec::new(),
             weapon_obstacles: Vec::new(),
             bodies: Vec::new(),
-            ice: Vec::new(),
+            slick: Vec::new(),
             camera_obstacles: Vec::new(),
             liquids: Vec::new(),
             dynamic_liquids: Vec::new(),
