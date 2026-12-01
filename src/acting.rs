@@ -299,7 +299,7 @@ impl Acting {
             self.state.idle += dt;
             if before < 25. && self.state.idle >= 25. {
                 self.start("ready_2_base01".into());
-            } else if self.state.idle >= 40. {
+            } else if self.state.idle >= 40. && self.loop_ended(before) {
                 let choices: Vec<_> = self
                     .clips
                     .keys()
@@ -334,6 +334,16 @@ impl Acting {
             }
         }
     }
+    /// Native STAND_IDLE leaves for STAND_IDLE_PLAY on `STATETIME_LEGS 15` and `ANIMDONE_LEGS`:
+    /// the gesture can only begin when an `idle_base_01` cycle has just finished.
+    fn loop_ended(&self, before: f32) -> bool {
+        let Some(base) = self.clips.get("idle_base_01") else {
+            return true;
+        };
+        let length = base.animation.duration();
+        length <= 0.
+            || ((before - 25.) / length).floor() != ((self.state.idle - 25.) / length).floor()
+    }
     pub fn apply(&self, pose: &mut [Transform], upper: &[bool], idle: bool) {
         let (name, time, looping) = if let Some(play) = &self.state.current {
             (play.clip.as_str(), play.time, false)
@@ -354,13 +364,17 @@ impl Acting {
         // Native: STAND_IDLE_PLAY hands over to STAND_IDLE, which plays idle_base_01 from frame
         // zero. Ease the gesture out into that pose rather than the walk-idle base, or the legs
         // and body pop when the loop begins.
+        let gesture = name != "ready_2_base01";
         let rest = (!looping && self.state.idle >= 25. && idle)
             .then(|| self.clips.get("idle_base_01"))
             .flatten()
             .map(|c| c.animation.sample(0., true));
         for (i, sample) in clip.sample(time, looping).into_iter().enumerate() {
             if idle || upper[i] {
+                // A gesture leaves and returns to STAND_IDLE's idle_base_01, so it fades in from
+                // that pose too; only the first ready_2_base01 starts from the gameplay pose.
                 let base = match &rest {
+                    Some(rest) if gesture => rest[i],
                     Some(rest) => pose[i].blend(rest[i], 1. - fade_out),
                     None => pose[i],
                 };
