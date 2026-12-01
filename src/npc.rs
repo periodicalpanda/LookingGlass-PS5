@@ -910,7 +910,9 @@ impl Puppet {
             for (src, dst) in surface.vertices.iter().zip(&mut mesh.vertices) {
                 dst.position = transform.point(src.position(&pose) * d.def.scale);
                 dst.normal = Vec4::ZERO;
-                dst.color = [255; 4];
+                // rgbGen lightingdiffuse: the model shader floors vertex light at 0.18, so a
+                // zero colour leaves only the dark floor plus dynamic lights (blackish copies).
+                dst.color = [0, 0, 0, 255];
             }
             for tri in mesh.indices.chunks_exact(3) {
                 let [a, b, c] = [tri[0] as usize, tri[1] as usize, tri[2] as usize];

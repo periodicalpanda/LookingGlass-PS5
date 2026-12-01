@@ -35,7 +35,12 @@ pub enum Stage {
 }
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Action {
+    /// RUN state (`run`).
     Chase,
+    /// APPROACH state (`walk_normal`).
+    Walk,
+    /// WALK_SCREAM state (`walk_stop_scream`).
+    Scream,
     Pepper,
     Pig,
     Smack,
@@ -46,9 +51,14 @@ pub enum Action {
     Death,
 }
 impl Action {
+    fn moving(self) -> bool {
+        matches!(self, Self::Chase | Self::Walk)
+    }
     fn clip(self) -> &'static str {
         match self {
             Self::Chase => "run",
+            Self::Walk => "walk_normal",
+            Self::Scream => "walk_stop_scream",
             Self::Pepper => "attack_4",
             Self::Pig => "attack_2",
             Self::Smack => "attack_3",
@@ -148,6 +158,21 @@ pub struct State {
     detour: f32,
     #[serde(default)]
     stuck: u32,
+    /// Native sticky ANIM_DONE: the legs clip finished once since the state was entered.
+    #[serde(default)]
+    anim_done: bool,
+    /// Time since the last 20 Hz actor tick.
+    #[serde(default)]
+    ai_tick: f32,
+    /// Actor clock (s) and the cached CAN_SEE_ENEMY result with its next refresh.
+    #[serde(default)]
+    ai_clock: f32,
+    #[serde(default)]
+    sight: bool,
+    #[serde(default)]
+    sight_next: f32,
+    #[serde(default)]
+    rng: u32,
     /// Native Phase goal: the farthest dodge node, chosen when the dodge starts.
     #[serde(default)]
     dodge_goal: Option<Vec3>,
@@ -169,7 +194,7 @@ impl Timing {
         let mut death_focus = Vec::new();
         let mut bite_tags = Vec::new();
         for name in [
-            "idle_1", "run", "run_away", "attack_1", "raise", "attack_2", "attack_3", "attack_4",
+            "idle_1", "run", "walk_normal", "walk_stop_scream", "run_away", "attack_1", "raise", "attack_2", "attack_3", "attack_4",
             "pain1", "death",
         ] {
             let file = d
@@ -468,7 +493,7 @@ impl Duchess {
                 coop: None,
                 stage: Stage::Waiting,
                 time: 0.,
-                action: Action::Chase,
+                action: Action::Walk,
                 clock: 0.,
                 health: 600.,
                 feet: points["duchessout"],
@@ -494,6 +519,12 @@ impl Duchess {
                 stuck: 0,
                 clear_time: 0.,
                 dodge_goal: None,
+                anim_done: false,
+                ai_tick: 0.,
+                ai_clock: 0.,
+                sight: false,
+                sight_next: 0.,
+                rng: 0x9e37_79b9,
             },
             timing,
             objects,
@@ -645,6 +676,68 @@ impl Duchess {
         self.state.stage = stage;
         self.state.time = 0.;
     }
+    /// Did the clip pass `frame` (of the looping cycle) during this step? Native client events.
+    fn crossed(&self, action: Action, frame: f32) -> bool {
+        let d = self.timing.duration(action);
+        let t = self.timing.frame(action, frame);
+        ((self.state.clock - t) / d).floor() > ((self.state.clock - STEP - t) / d).floor()
+    }
+    fn roll(&mut self) -> f32 {
+        let mut x = if self.state.rng == 0 { 0x9e37_79b9 } else { self.state.rng };
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.state.rng = x;
+        (x & 0x7fff) as f32 / 32768.
+    }
+    /// Native CHANCE condition: `rand() & 0x7fff` over 32768 below the parameter.
+    fn chance(&mut self, p: f32) -> bool {
+        self.roll() < p
+    }
+    /// ATTACK_RANGED: pig baby 30%, else pepper.
+    fn ranged(&mut self) -> Action {
+        if self.chance(0.3) {
+            Action::Pig
+        } else {
+            Action::Pepper
+        }
+    }
+    /// ATTACK_MELEE: head bite 50%, else pepper smack; summons are only ever smacked.
+    fn melee(&mut self, victim: usize) -> Action {
+        if self.chance(0.5) && combat::player_id(victim) {
+            Action::Grab
+        } else {
+            Action::Smack
+        }
+    }
+    /// Seek/Watch turn: at most `turnspeed` toward the heading this step.
+    fn turn_toward(&mut self, heading: f32) {
+        let tau = std::f32::consts::TAU;
+        let mut d = (heading - self.state.yaw) % tau;
+        if d > std::f32::consts::PI {
+            d -= tau;
+        } else if d < -std::f32::consts::PI {
+            d += tau;
+        }
+        let limit = TURN_RATE * STEP;
+        self.state.yaw += d.clamp(-limit, limit);
+    }
+    /// Enter a state of the native machine, with its entry sound for attacks.
+    fn begin(&mut self, action: Action, out: &mut Feedback) {
+        self.action(action);
+        self.state.anim_done = false;
+        let sound = match action {
+            Action::Grab => Some("sound/character/duchess/attack_1.wav"),
+            Action::Smack => Some("sound/character/duchess/attack_3.wav"),
+            Action::Pig => Some("sound/character/duchess/attack_2.wav"),
+            Action::Pepper => Some("sound/character/duchess/attack_4.wav"),
+            _ => None,
+        };
+        if let Some(sound) = sound {
+            self.state.attacks += 1;
+            out.spatial_sounds.push((sound, self.state.feet + Vec3::Z * 64.));
+        }
+    }
     fn action(&mut self, action: Action) {
         self.state.action = action;
         if action != Action::Bite {
@@ -691,7 +784,7 @@ impl Duchess {
             && self.state.stage == Stage::Fighting
             && matches!(
                 self.state.action,
-                Action::Chase | Action::Pepper | Action::Pig
+                Action::Chase | Action::Walk | Action::Pepper | Action::Pig
             )
         {
             self.action(Action::Phase);
@@ -1037,7 +1130,7 @@ impl Duchess {
             self.state.feet + Vec3::Z * 64.,
             player.eye(),
             self.state.notarget,
-            self.state.action != Action::Chase,
+            !self.state.action.moving(),
         );
         if let Some(index) = self.state.coop.as_ref().and_then(|c| c.grab)
             .filter(|_| self.state.action == Action::Bite) {
@@ -1128,37 +1221,87 @@ impl Duchess {
             >= 1.;
         // ATTACK_HEAD_BITE only runs DragEnemy: she no longer watches or turns toward the
         // victim she carries, which would orbit her around the hand holding Alice.
-        if !matches!(self.state.action, Action::Phase | Action::Bite) {
-            self.state.yaw = delta.y.atan2(delta.x);
+        // Native Watch (attack states) turns toward the enemy at `turnspeed`; the moving states
+        // turn toward their path heading instead, and the rest do not turn.
+        if matches!(
+            self.state.action,
+            Action::Pepper | Action::Pig | Action::Smack | Action::Grab
+        ) {
+            self.turn_toward(delta.y.atan2(delta.x));
+        }
+        let steps: &[(f32, &'static str)] = match self.state.action {
+            Action::Walk => &[
+                (0., "sound/character/duchess/walkstep1.wav"),
+                (10., "sound/character/duchess/walkstep2.wav"),
+            ],
+            Action::Chase => &[
+                (4., "sound/character/duchess/runstep1.wav"),
+                (11., "sound/character/duchess/runstep2.wav"),
+            ],
+            Action::Scream => &[
+                (0., "sound/character/duchess/walkstep1.wav"),
+                (7., "sound/character/duchess/walk_stop_scream.wav"),
+            ],
+            _ => &[],
+        };
+        for (frame, sound) in steps {
+            if self.crossed(self.state.action, *frame) {
+                out.spatial_sounds.push((sound, self.state.feet + Vec3::Z * 64.));
+            }
+        }
+        self.state.ai_tick += STEP;
+        let tick = self.state.ai_tick >= 0.05 - 1e-6;
+        if tick {
+            self.state.ai_tick -= 0.05;
+            self.state.ai_clock += 0.05;
+            // CAN_SEE_ENEMY is cached and refreshed every 0.2-0.3 s.
+            if self.state.ai_clock >= self.state.sight_next {
+                self.state.sight = visible;
+                let r = self.roll();
+                self.state.sight_next = self.state.ai_clock + 0.2 + r * 0.1;
+            }
         }
         match self.state.action {
-            Action::Chase => {
-                if visible && self.state.wait <= 0. {
-                    let a = if distance < 110. {
-                        if self.state.attacks % 2 == 0 && combat::player_id(victim) {
-                            Action::Grab
+            Action::Walk | Action::Chase => {
+                // Native c_duchess.st APPROACH (walk_normal) / RUN (run): transitions are
+                // evaluated on the 20 Hz actor tick in script order; ANIM_DONE is sticky from the
+                // end of the first legs cycle after the state is entered, and each CHANCE is
+                // rolled afresh on every evaluation, so attacks follow the first cycle quickly.
+                let run = self.state.action == Action::Chase;
+                if self.state.clock >= self.timing.duration(self.state.action) {
+                    self.state.anim_done = true;
+                }
+                let range = delta.length();
+                let mut next = None;
+                if tick {
+                    let done = self.state.anim_done;
+                    next = if run {
+                        if done && self.chance(0.4) {
+                            Some(self.ranged())
+                        } else if done && range < 300. {
+                            Some(Action::Walk)
                         } else {
-                            Action::Smack
+                            None
                         }
-                    } else if self.state.attacks % 3 == 2 {
-                        Action::Pig
+                    } else if range >= 350. {
+                        Some(Action::Chase)
+                    } else if range < 110. && self.state.sight {
+                        Some(self.melee(victim))
+                    } else if done && range >= 250. && self.chance(0.3) {
+                        Some(self.ranged())
+                    } else if done && range < 250. && self.chance(0.8) {
+                        Some(Action::Pepper)
+                    } else if done && self.state.clock > 4. && self.chance(0.4) {
+                        Some(Action::Scream)
                     } else {
-                        Action::Pepper
+                        None
                     };
-                    self.action(a);
-                    self.state.attacks += 1;
-                    out.spatial_sounds.push((
-                        match a {
-                            Action::Grab => "sound/character/duchess/attack_1.wav",
-                            Action::Smack => "sound/character/duchess/attack_3.wav",
-                            Action::Pig => "sound/character/duchess/attack_2.wav",
-                            _ => "sound/character/duchess/attack_4.wav",
-                        },
-                        self.state.feet + Vec3::Z * 64.,
-                    ));
-                } else if distance > 90. {
+                }
+                if let Some(a) = next {
+                    self.begin(a, out);
+                } else {
                     let direct = delta.truncate().normalize_or_zero();
-                    let speed = if distance > 350. { 190. } else { 100. };
+                    let speed = if run { RUN_SPEED } else { WALK_SPEED };
                     // The original circles around obstacles (the Just Desserts tub) to reach
                     // Alice: when she can't be seen or the straight walk stalls, sidestep
                     // around the obstacle on the more open side until the way is clear.
@@ -1202,7 +1345,11 @@ impl Duchess {
                         vec2(r.x, r.y)
                     };
                     let before = self.state.feet;
-                    self.walk(world, wish, speed);
+                    // Native Seek: the actor turns at most `turnspeed 15` per 20 Hz tick toward the
+                    // heading and walks (root motion) along its facing, so it curves round corners.
+                    self.turn_toward(wish.y.atan2(wish.x));
+                    let facing = vec2(self.state.yaw.cos(), self.state.yaw.sin());
+                    self.walk(world, facing, speed);
                     if self.state.feet.distance(before) < speed * STEP * 0.3 {
                         self.state.stuck += 1;
                         if self.state.stuck >= 8 {
@@ -1213,6 +1360,11 @@ impl Duchess {
                     } else {
                         self.state.stuck = 0;
                     }
+                }
+            }
+            Action::Scream => {
+                if self.state.clock >= self.timing.duration(Action::Scream) {
+                    self.begin(Action::Walk, out);
                 }
             }
             Action::Phase => {
@@ -1226,8 +1378,7 @@ impl Duchess {
                     }
                     None => {
                         self.state.dodge_goal = None;
-                        self.action(Action::Chase);
-                        self.state.wait = 0.;
+                        self.begin(Action::Walk, out);
                     }
                 }
             }
@@ -1251,8 +1402,7 @@ impl Duchess {
                     }
                 }
                 if self.state.clock >= self.timing.duration(self.state.action) {
-                    self.action(Action::Chase);
-                    self.state.wait = 0.9;
+                    self.begin(Action::Walk, out);
                 }
             }
             Action::Smack => {
@@ -1268,21 +1418,19 @@ impl Duchess {
                     }
                 }
                 if self.state.clock >= self.timing.duration(Action::Smack) {
-                    self.action(Action::Chase);
-                    self.state.wait = 0.75;
+                    self.begin(Action::Walk, out);
                 }
             }
             Action::Grab => {
                 if self.state.clock >= self.timing.duration(Action::Grab) {
-                    if distance < 120. && visible {
+                    if delta.length() < 120. {
                         self.state.home = player.feet;
                         self.action(Action::Bite);
                         if let Some(coop) = &mut self.state.coop {
                             coop.grab = combat::player_slot(victim);
                         }
                     } else {
-                        self.action(Action::Chase);
-                        self.state.wait = 0.8;
+                        self.begin(Action::Walk, out);
                     }
                 }
             }
@@ -1321,14 +1469,12 @@ impl Duchess {
                     self.state.cue += 1;
                 }
                 if self.state.clock >= self.timing.duration(Action::Bite) {
-                    self.action(Action::Chase);
-                    self.state.wait = 0.8;
+                    self.begin(Action::Walk, out);
                 }
             }
             Action::Pain => {
                 if self.state.clock >= self.timing.duration(Action::Pain) {
-                    self.action(Action::Chase);
-                    self.state.wait = 0.3;
+                    self.begin(Action::Walk, out);
                 }
             }
             Action::Death => (),
@@ -1540,6 +1686,11 @@ struct Decoration {
     scale: f32,
     prop: crate::weapons::Prop,
 }
+/// Native root motion of `walk_normal` (109.3 over 1.0 s) and `run` (183.6 over 0.7 s).
+const WALK_SPEED: f32 = 109.3;
+const RUN_SPEED: f32 = 183.6 / 0.7;
+/// `turnspeed 15` degrees per 20 Hz actor tick.
+const TURN_RATE: f32 = 15. * std::f32::consts::PI / 180. / 0.05;
 /// Native run_away root motion: 299.2 units over the 0.55 s clip.
 const PHASE_SPEED: f32 = 299.2 / 0.55;
 #[derive(Clone, Copy)]
@@ -1640,7 +1791,7 @@ impl Art {
             a,
             "c_duchess",
             &[
-                "idle_1", "run", "run_away", "attack_1", "raise", "attack_2", "attack_3",
+                "idle_1", "run", "walk_normal", "walk_stop_scream", "run_away", "attack_1", "raise", "attack_2", "attack_3",
                 "attack_4", "pain1", "death",
             ],
             &specs,
@@ -1784,7 +1935,7 @@ impl Art {
                     (
                         d.state.action.clip(),
                         d.state.clock,
-                        d.state.action == Action::Chase || d.state.action == Action::Phase,
+                        matches!(d.state.action, Action::Chase | Action::Walk | Action::Phase),
                     )
                 };
             let grow = if d.state.stage == Stage::Expanding {
@@ -1960,8 +2111,12 @@ impl Art {
             translation: d.state.feet,
             rotation: Quat::from_rotation_z(d.state.yaw),
         };
-        self.trail
-            .sample(d.state.time, phase.then_some((d.state.clock, pose)));
+        // `state.time` only runs in cinematic stages, so fade against the actor clock, which
+        // advances every simulation step while she fights.
+        self.trail.sample(
+            d.state.ai_clock + d.state.ai_tick,
+            phase.then_some((d.state.clock, pose)),
+        );
         if active {
             if self.effect_clock.is_none_or(|(action, clock, attacks)| {
                 action != d.state.action || d.state.clock < clock || attacks != d.state.attacks
@@ -1974,7 +2129,7 @@ impl Art {
             self.duchess.draw_effects(
                 clip,
                 d.state.clock,
-                matches!(d.state.action, Action::Chase | Action::Phase),
+                matches!(d.state.action, Action::Chase | Action::Walk | Action::Phase),
                 pose,
                 1.,
                 camera,
@@ -2278,7 +2433,7 @@ mod tests {
     }
     fn boss() -> Duchess {
         let clips = [
-            "idle_1", "run", "run_away", "attack_1", "raise", "attack_2", "attack_3", "attack_4",
+            "idle_1", "run", "walk_normal", "walk_stop_scream", "run_away", "attack_1", "raise", "attack_2", "attack_3", "attack_4",
             "pain1", "death",
         ]
         .into_iter()
@@ -2291,7 +2446,7 @@ mod tests {
                 coop: None,
                 stage: Stage::Fighting,
                 time: 0.,
-                action: Action::Chase,
+                action: Action::Walk,
                 clock: 0.,
                 health: 600.,
                 feet: Vec3::ZERO,
@@ -2317,6 +2472,12 @@ mod tests {
                 stuck: 0,
                 clear_time: 0.,
                 dodge_goal: None,
+                anim_done: false,
+                ai_tick: 0.,
+                ai_clock: 0.,
+                sight: false,
+                sight_next: 0.,
+                rng: 0x9e37_79b9,
             },
             timing: Timing {
                 intro_tracks: vec![],
