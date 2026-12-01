@@ -885,20 +885,22 @@ impl Puppet {
     ) {
         self.draw_lit_afterimage(clip, time, transform, alpha, 1.);
     }
-    /// `light` is the shader's `rgbGen lightingdiffuse` factor (1 = fully lit).
+    /// A Phase trail copy. Drawn through the model's own `trail` shader stages
+    /// (`tcmod turb`, `alphaGen fromEntity`, `rgbGen lightingdiffuse`); `alpha` is the
+    /// entity alpha and the copy's age is its fadeout progress (fade time 1.0 s).
     pub(crate) fn draw_lit_afterimage(
         &mut self,
         clip: &str,
         time: f32,
         transform: Transform,
         alpha: f32,
-        light: f32,
+        _light: f32,
     ) {
         let d = &self.0.data;
         let Some(animation) = d.clips.get(clip) else {
             return;
         };
-        let level = (light.clamp(0., 1.) * 255.) as u8;
+        let alpha = alpha.clamp(0., 1.);
         let pose = d.skeleton.global_pose(&animation.sample(time, true));
         for (surface, mesh) in d.skeleton.surfaces.iter().zip(&mut self.0.meshes) {
             if surface.name.starts_with("cap_") {
@@ -907,9 +909,18 @@ impl Puppet {
             let Some(mesh) = mesh else { continue };
             for (src, dst) in surface.vertices.iter().zip(&mut mesh.vertices) {
                 dst.position = transform.point(src.position(&pose) * d.def.scale);
-                dst.color = [level, level, level, (alpha.clamp(0., 1.) * 255.) as u8];
+                dst.normal = Vec4::ZERO;
+                dst.color = [255; 4];
             }
-            crate::render_fx::effect(mesh, crate::materials::Blend::Alpha);
+            for tri in mesh.indices.chunks_exact(3) {
+                let [a, b, c] = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
+                let n = (mesh.vertices[b].position - mesh.vertices[a].position)
+                    .cross(mesh.vertices[c].position - mesh.vertices[a].position);
+                for i in [a, b, c] {
+                    mesh.vertices[i].normal += n.extend(0.);
+                }
+            }
+            crate::render_fx::skin_effect(mesh, 1. - alpha, alpha);
         }
         gl_use_default_material();
     }

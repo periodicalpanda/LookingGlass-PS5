@@ -672,14 +672,12 @@ impl Duchess {
     pub fn threatened(&mut self, incoming: bool) {
         if incoming
             && self.state.stage == Stage::Fighting
-            && self.state.dodge_wait <= 0.
             && matches!(
                 self.state.action,
                 Action::Chase | Action::Pepper | Action::Pig
             )
         {
             self.action(Action::Phase);
-            self.state.dodge_wait = 5.;
             self.state.dodges += 1;
         }
     }
@@ -1994,8 +1992,7 @@ impl Art {
             // alpha falls linearly from 1 to 0 over the copy's life and the entity is then removed.
             for p in &self.trail.poses {
                 let alpha = (1. - (self.trail.time - p.at)).clamp(0., 1.);
-                // models/characters/duchess/trail: dark texture (mean 0.23) with
-                // `rgbGen lightingdiffuse` in the dim cabin, so the copies read blackish.
+                // Drawn through the `trail` shader (speckled texture, turb, entity alpha).
                 self.phase_model
                     .draw_lit_afterimage("run_away", p.clock, p.transform, alpha, 0.45);
             }
