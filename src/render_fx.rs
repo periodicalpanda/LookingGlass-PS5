@@ -254,14 +254,18 @@ pub fn finish() -> (usize, usize) {
     let mut order = Vec::new();
     for (g, group) in groups.iter().enumerate() {
         let mesh = &group.passes[0].mesh;
+        // Project each vertex once; triangles share most of them.
+        let clip: Vec<Vec4> = projection.map_or_else(Vec::new, |m| {
+            mesh.vertices.iter().map(|v| m * v.position.extend(1.)).collect()
+        });
         for (t, triangle) in mesh.indices.chunks_exact(3).enumerate() {
-            if projection.is_some_and(|m| {
-                outside([
-                    m * mesh.vertices[triangle[0] as usize].position.extend(1.),
-                    m * mesh.vertices[triangle[1] as usize].position.extend(1.),
-                    m * mesh.vertices[triangle[2] as usize].position.extend(1.),
+            if projection.is_some()
+                && outside([
+                    clip[triangle[0] as usize],
+                    clip[triangle[1] as usize],
+                    clip[triangle[2] as usize],
                 ])
-            }) {
+            {
                 continue;
             }
             let center = triangle
@@ -272,7 +276,7 @@ pub fn finish() -> (usize, usize) {
             order.push(((center - camera).dot(direction), g, t));
         }
     }
-    order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    order.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
     // Additive triangles commute, so inside a stretch of them sharing no other blend, draw
     // calls are regrouped by material and texture (stable, so depth order survives per style).
     {
