@@ -543,6 +543,7 @@ impl Battle {
         }
         for l in &mut self.larvae {
             l.notarget = pair.is_none() && notarget;
+            l.anchor = if pair.is_none() { player.back_tag } else { None };
             l.opponents.summon = None;
             l.opponents.players = pair;
             l.step(world, player.feet + Vec3::Z * 32., d, out);

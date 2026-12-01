@@ -3,7 +3,7 @@ use crate::collision::World;
 use crate::water::Immersion;
 #[cfg(test)]
 use macroquad::prelude::vec3;
-use macroquad::prelude::{Vec2, Vec3};
+use macroquad::prelude::{Quat, Vec2, Vec3};
 
 pub const EYE_HEIGHT: f32 = 48.;
 pub const FIXED_DT: f32 = 1. / 120.;
@@ -95,6 +95,9 @@ pub struct Player {
     /// Standing on an ENV_SLIDING surface: the legs play `slide` and she cannot walk.
     #[serde(skip)]
     pub sliding: bool,
+    /// Alice's animated `tag_back` (position, rotation) from the latest character update.
+    #[serde(skip)]
+    pub back_tag: Option<(Vec3, Quat)>,
     #[serde(default)]
     pub breath: crate::water::Breath,
     #[serde(default)]
@@ -190,6 +193,7 @@ impl Player {
             ledge_cooldown: 0.,
             tea: false,
             sliding: false,
+            back_tag: None,
             breath: Default::default(),
             rope: None,
             rope_cooldown: 0.,

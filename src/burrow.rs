@@ -120,6 +120,9 @@ pub struct Insect {
     /// c_larva.st PRE_ATTACK, MID_ATTACK, ATTACH_ATTACK: the three clips played after a touch.
     #[serde(default)]
     stage: u8,
+    /// Host bone pose (`attach $player tag_back`); only valid while attached.
+    #[serde(skip)]
+    pub anchor: Option<(Vec3, Quat)>,
 }
 impl Insect {
     pub fn new(kind: Kind, feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
@@ -151,6 +154,7 @@ impl Insect {
             drain_clock: 0.,
             victim: None,
             stage: 0,
+            anchor: None,
             offset: Vec3::ZERO,
         }
     }
@@ -598,7 +602,11 @@ impl Insect {
                     return;
                 };
                 let body = self.target(0);
-                let desired = target.center + self.offset;
+                // c_larva.st ATTACH_SUCK: `attach $player tag_back`; the model origin rides the bone.
+                let desired = match self.anchor.filter(|_| self.phase == Phase::Suck) {
+                    Some((at, _)) => at + (body.center - self.feet),
+                    None => target.center + self.offset,
+                };
                 let trace = world.sweep(body.center, desired, body.half);
                 let sight = world.sweep(desired, target.center, Vec3::splat(0.5));
                 // Losing the host, crossing a wall or a teleport releases instead of dragging either body.

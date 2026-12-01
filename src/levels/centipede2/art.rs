@@ -101,7 +101,10 @@ impl LevelArt for Art {
         for larva in &b.larvae {
             let pose = Transform {
                 translation: larva.feet,
-                rotation: Quat::from_rotation_z(larva.yaw),
+                rotation: match larva.anchor {
+                    Some((_, r)) if larva.phase == crate::burrow::Phase::Suck => r,
+                    _ => Quat::from_rotation_z(larva.yaw),
+                },
             };
             self.actors.get_mut("c_larva").unwrap().draw(
                 larva.clip(),

@@ -712,6 +712,9 @@ pub struct Character {
     /// while she burns; its entry plays burn_scream.wav.
     burn: Burn,
     tags: [usize; 3],
+    back_bone: usize,
+    /// World pose of `tag_back` after the latest update (larvae latch onto it).
+    pub back_tag: (Vec3, Quat),
     anchors: [Transform; 3],
     viewmodel: crate::viewmodel::ViewModel,
 }
@@ -875,6 +878,7 @@ impl Character {
             tag("tag_ball_linked")?,
             tag("tag_ball_free")?,
         ];
+        let back_bone = tag("tag_back")?;
         let power_pose = crate::power_pose::Performance::load(assets, &def, skeleton.bones.len())?;
         let power_art = crate::power_pose::Art::load(assets, &skeleton, &meshes, &specs)?;
         let water_art = crate::water_art::Art::load(assets, &skeleton, &specs)?;
@@ -923,6 +927,8 @@ impl Character {
                 was_burning: false,
             },
             tags,
+            back_bone,
+            back_tag: (Vec3::ZERO, Quat::IDENTITY),
             anchors: [Transform {
                 rotation: Quat::IDENTITY,
                 translation: Vec3::ZERO,
@@ -1263,6 +1269,12 @@ impl Character {
                 + Vec3::Z * self.animator.offset
                 + rotation * (pose[i].translation * self.scale),
         });
+        self.back_tag = (
+            player.feet
+                + Vec3::Z * self.animator.offset
+                + rotation * (pose[self.back_bone].translation * self.scale),
+            rotation * pose[self.back_bone].rotation,
+        );
         self.visuals.set_combat_anchors(self.anchors, aim);
         events.attach_contacts(|local| {
             let pose = self.skeleton.global_pose(local);
