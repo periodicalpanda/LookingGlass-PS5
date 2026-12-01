@@ -2333,6 +2333,7 @@ fn draw_skin_deformed(
     skeleton: &Skeleton, meshes: &mut [Option<Mesh>], pose: &[Transform],
     transform: Transform, scale: f32, fullbright: bool, (bone_scales, alpha): (&[f32], f32),
 ) {
+    let grid = if fullbright { None } else { crate::lighting::grid_light(transform.point(Vec3::ZERO)) };
     for (surface, mesh) in skeleton.surfaces.iter().zip(meshes) {
         let Some(mesh) = mesh else {
             continue;
@@ -2354,15 +2355,16 @@ fn draw_skin_deformed(
         }
         for v in &mut mesh.vertices {
             let n = v.normal.truncate().normalize_or_zero();
-            let light = if fullbright {
-                1.
-            } else {
-                0.65 + 0.35 * n.dot(vec3(0.3, -0.5, 1.).normalize()).max(0.)
+            let rgb = match (fullbright, grid) {
+                (true, _) => Vec3::ONE,
+                // Lightgrid ambient plus the directed term (native entity light at the model origin).
+                (false, Some(g)) => ((g.ambient + g.directed * n.dot(g.direction).max(0.)) / 255.).min(Vec3::ONE),
+                (false, None) => Vec3::splat(0.65 + 0.35 * n.dot(vec3(0.3, -0.5, 1.).normalize()).max(0.)),
             };
             v.color = [
-                (light * 255.) as u8,
-                (light * 255.) as u8,
-                (light * 255.) as u8,
+                (rgb.x * 255.) as u8,
+                (rgb.y * 255.) as u8,
+                (rgb.z * 255.) as u8,
                 (alpha.clamp(0., 1.) * 255.) as u8,
             ];
         }

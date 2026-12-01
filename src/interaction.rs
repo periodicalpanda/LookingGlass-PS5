@@ -2678,6 +2678,7 @@ pub(crate) mod tests {
                 })
                 .collect(),
             fogs: Vec::new(),
+            lightgrid: Default::default(),
             shaders: vec![Shader {
                 name: String::new(),
                 flags: 0,

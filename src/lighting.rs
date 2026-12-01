@@ -23,7 +23,16 @@ thread_local! {
     static FLARE: RefCell<Option<Texture2D>> = const {RefCell::new(None)};
     static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static APPLIED: RefCell<Vec<(usize, u64, bool)>> = const { RefCell::new(Vec::new()) };
+    static GRID: RefCell<Option<crate::bsp::LightGrid>> = const {RefCell::new(None)};
     static CROQUET: RefCell<Vec<Light>> = const {RefCell::new(Vec::new())};
+}
+/// Installs the loaded map's lightgrid for model shading.
+pub fn set_grid(grid: crate::bsp::LightGrid) {
+    GRID.with(|g| *g.borrow_mut() = Some(grid));
+}
+/// Native entity lighting (alice.exe FUN_004a6180): ambient plus the directed term for a world point.
+pub fn grid_light(point: Vec3) -> Option<crate::bsp::GridLight> {
+    GRID.with(|g| g.borrow().as_ref().and_then(|g| g.sample(point)))
 }
 pub fn select(mut lights: Vec<Light>, eye: Vec3, world: &World) {
     lights.retain(|l| {

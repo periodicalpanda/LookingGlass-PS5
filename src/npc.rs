@@ -4478,6 +4478,7 @@ mod tests {
             entities,
             models: vec![],
             fogs: vec![],
+            lightgrid: Default::default(),
             shaders: vec![],
             vertices: vec![],
             indices: vec![],
