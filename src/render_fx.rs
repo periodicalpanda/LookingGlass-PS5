@@ -32,6 +32,8 @@ pub struct Pass {
     pub model: bool,
     pub appearance: Appearance,
     pub filter_fade: f32,
+    /// Additive blending is order independent, so runs of it may be regrouped by style.
+    pub additive: bool,
 }
 struct Group {
     passes: Vec<Pass>,
@@ -260,6 +262,33 @@ pub fn finish() -> (usize, usize) {
         }
     }
     order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    // Additive triangles commute, so inside a stretch of them sharing no other blend, draw
+    // calls are regrouped by material and texture (stable, so depth order survives per style).
+    {
+        let additive = |g: usize| groups[g].passes.len() == 1 && groups[g].passes[0].additive;
+        let key = |g: usize| {
+            let p = &groups[g].passes[0];
+            (Rc::as_ptr(&p.material) as usize, p.mesh.texture.as_ref().map_or(0, |t| {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                t.raw_miniquad_id().hash(&mut h);
+                h.finish()
+            }))
+        };
+        let mut start = 0;
+        while start < order.len() {
+            if !additive(order[start].1) {
+                start += 1;
+                continue;
+            }
+            let mut end = start + 1;
+            while end < order.len() && additive(order[end].1) {
+                end += 1;
+            }
+            order[start..end].sort_by_cached_key(|o| key(o.1));
+            start = end;
+        }
+    }
     drop(sort_span);
     let mut run_count = 0usize;
     let runs_span = crate::frame_profile::span("fx_runs");
@@ -306,6 +335,7 @@ pub fn finish() -> (usize, usize) {
                         model: p.model,
                         appearance: p.appearance,
                         filter_fade: p.filter_fade,
+                        additive: p.additive,
                     },
                     None,
                 );
@@ -400,6 +430,7 @@ fn pass_at(
         model,
         appearance,
         filter_fade: 0.,
+        additive: matches!(stage.blend, Blend::Add | Blend::AlphaAdd | Blend::ColorAdd),
     })
 }
 pub fn effect(mesh: &Mesh, blend: Blend) {
