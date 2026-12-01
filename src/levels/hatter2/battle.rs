@@ -239,12 +239,12 @@ impl Boss {
             if let Some((victim, f)) = hit {
                 s.at = s.at.lerp(next, f);
                 s.ended = Some(s.age);
-                out.strike(
-                    victim,
-                    if s.syringe { 20. } else { 10. },
-                    Vec3::ZERO,
-                    combat::DamageKind::Other,
-                );
+                if s.syringe {
+                    // prj_syringe.tik: meansofdeath poison, so Alice gets the DrugFade view.
+                    out.strike_poison(victim, 20., Vec3::ZERO);
+                } else {
+                    out.strike(victim, 10., Vec3::ZERO, combat::DamageKind::Other);
+                }
             } else if wall.start_solid
                 || wall.fraction < 1.
                 || s.age >= if s.syringe { 5. } else { 3. }

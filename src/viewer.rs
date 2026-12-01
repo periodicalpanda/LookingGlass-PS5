@@ -638,6 +638,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         stats.weapon_summary()
     );
     let mut hud = Hud::load(&mut assets)?;
+    let mut drug = crate::drugview::DrugView::load(&mut assets)?;
     if options.hud_preview {
         hud.announce("HUD preview / sample resources and all toys");
     }
@@ -2564,6 +2565,13 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             }
         }
         stats.damage(feedback.damage);
+        if feedback.poison && feedback.damage > 0. && stats.alive() {
+            drug.start();
+        }
+        if !stats.alive() {
+            drug.clear();
+        }
+        drug.update(if paused { 0. } else { dt });
         if feedback.will_drain > 0. {
             stats.spend_will(feedback.will_drain.min(stats.will()));
         }
@@ -3040,7 +3048,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 .as_ref()
                 .and_then(|b| b.scene_fovy(screen_width() / screen_height()))
                 .or_else(|| interactions.levels.iter().find_map(|s| s.ctl.scene_fovy(screen_width() / screen_height())))
-                .unwrap_or(75.0f32.to_radians()),
+                .unwrap_or(75.0f32.to_radians())
+                * drug.fov_scale(),
             z_near: 2.,
             z_far: 30000.,
             ..Default::default()
@@ -3404,6 +3413,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         }
         if (!show_details || inventory_menu) && !interactions.scripted() {
             hud.draw(&stats, &catalog, inventory_menu, &input, &preferences);
+            drug.draw();
             if !paused && !inventory_menu && !console_input && stats.alive() {
                 hud.draw_notice();
             }
