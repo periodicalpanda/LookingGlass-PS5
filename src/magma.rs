@@ -595,7 +595,8 @@ impl Magma {
         let sight = b.center + Vec3::Z * 40. * self.scale;
         let trace = world.sweep(sight, aim, Vec3::splat(0.5));
         let visible = !notarget && distance < 800. && !trace.start_solid && trace.fraction >= 1.;
-        if visible && matches!(self.phase, Phase::Idle | Phase::Walk | Phase::Alert) {
+        let routed = self.phase == Phase::Walk && !self.route.is_empty();
+        if visible && !routed && matches!(self.phase, Phase::Idle | Phase::Walk | Phase::Alert) {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
@@ -671,21 +672,32 @@ impl Magma {
                         self.time = 0.;
                     }
                 } else {
-                    let motion = delta.with_z(0.).normalize_or_zero()
-                        * data.speed(MODEL, self.clip()).min(320.)
-                        * self.scale
-                        * DT;
+                    let speed = data.speed(MODEL, self.clip()).min(320.) * self.scale * DT;
                     let half = self.target(0).half;
+                    // Native walks forward along its facing and turns toward its Chase goal at a
+                    // limited rate, so it never steps backwards or sideways while it turns.
+                    let turn = |yaw: &mut f32, heading: Vec3| -> f32 {
+                        let want = heading.y.atan2(heading.x);
+                        let err = (want - *yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                            - std::f32::consts::PI;
+                        *yaw = (*yaw + err.clamp(-2.5 * DT, 2.5 * DT)).rem_euclid(std::f32::consts::TAU);
+                        err - err.clamp(-2.5 * DT, 2.5 * DT)
+                    };
+                    let direct = delta.with_z(0.).normalize_or_zero();
+                    let forward = |yaw: f32, heading: Vec3| {
+                        let f = vec3(yaw.cos(), yaw.sin(), 0.);
+                        f * speed * f.dot(heading).max(0.)
+                    };
+                    let motion = forward(self.yaw, direct);
                     let mut next = combat::walk_body_liquids(world, self.feet, motion, half, 8);
                     // Native Chase follows its Path until the path ends: once a PathNode route is
-                    // started it is walked to its last node, never alternated with direct steps
-                    // (that made him step toward and away from the target tick by tick).
+                    // started it is walked to its last node, never alternated with direct steps.
                     if self.route.is_empty() {
                         if next == self.feet && in_lava(world, self.feet, self.scale) {
                             // Pit walls are taller than a stair: climb out of the lava directly.
                             next = combat::walk_body_lift(world, self.feet, motion, half, 8, 64., false);
                         }
-                        if next == self.feet {
+                        if next == self.feet && motion != Vec3::ZERO {
                             // Still blocked: start a route toward the enemy.
                             self.route_age = 0.;
                             let _ = self.route_toward(aim - Vec3::Z * 40. * self.scale);
@@ -695,10 +707,10 @@ impl Magma {
                         if let Some(way) = self.route_toward(aim - Vec3::Z * 40. * self.scale) {
                             let toward = (way - self.feet).with_z(0.).normalize_or_zero();
                             if toward != Vec3::ZERO {
-                                self.yaw = toward.y.atan2(toward.x);
-                                let step = toward * motion.length();
+                                turn(&mut self.yaw, toward);
+                                let step = forward(self.yaw, toward);
                                 next = combat::walk_body_liquids(world, self.feet, step, half, 8);
-                                if next == self.feet {
+                                if next == self.feet && step != Vec3::ZERO {
                                     next = combat::walk_body_lift(world, self.feet, step, half, 8, 64., false);
                                 }
                             }
