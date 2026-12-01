@@ -2561,7 +2561,12 @@ impl Npcs {
             } else {
                 None
             },
-            snark_props: snark_art::Projectiles::load(assets, &actors, &specs)?,
+            snark_props: {
+                if actors.iter().any(|a| a.spawn.model == "c_boojum") {
+                    crate::boojum::Fx::install(assets, &specs)?;
+                }
+                snark_art::Projectiles::load(assets, &actors, &specs)?
+            },
             card_props: card_art::Projectiles::load(assets, &actors, &specs)?,
             clock_art: BTreeMap::new(),
             clock_prop: if actors.iter().any(|a| a.clock.is_some()) {

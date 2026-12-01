@@ -4,6 +4,8 @@ use crate::{boojum, ladybug};
 
 pub const BOOJUM_CLIPS: &[&str] = &[
     "fly",
+    "idle_base",
+    "idle_to_fly",
     "attack_scream",
     "pain1",
     "death_part01",
@@ -760,6 +762,15 @@ impl Resident {
         }
     }
 }
+fn mouth_tag(data: &Data, i: usize) -> Transform {
+    let clip = &data.clips["attack_scream"];
+    crate::clockwork::Rig::tag(
+        data,
+        "attack_scream",
+        clip.frame_time * crate::boojum::FX_FRAMES[i],
+        "tag_emitter_mouth",
+    )
+}
 pub(super) fn boo_timing(data: &Data) -> boojum::Timing {
     boojum::Timing {
         frame: data.clips["attack_scream"].frame_time,
@@ -768,16 +779,8 @@ pub(super) fn boo_timing(data: &Data) -> boojum::Timing {
         death: data.clips["death_part01"].duration(),
         fly: data.clips["fly"].duration(),
         start: data.clips["idle_to_fly"].duration(),
-        mouth: std::array::from_fn(|i| {
-            let clip = &data.clips["attack_scream"];
-            crate::clockwork::Rig::tag(
-                data,
-                "attack_scream",
-                clip.frame_time * (16. + 2. * i as f32),
-                "tag_emitter_mouth",
-            )
-            .translation
-        }),
+        mouth: std::array::from_fn(|i| mouth_tag(data, i).translation),
+        mouth_rot: std::array::from_fn(|i| mouth_tag(data, i).rotation),
     }
 }
 

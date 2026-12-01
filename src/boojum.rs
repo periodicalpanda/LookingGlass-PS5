@@ -3,7 +3,7 @@ use crate::{
     assets::Assets,
     collision::World,
     combat::{self, Feedback, Target},
-    skeletal::{Animation, Definition, Skeleton},
+    skeletal::{Animation, Definition, Skeleton, Transform},
 };
 use anyhow::Result;
 use macroquad::prelude::*;
@@ -14,6 +14,43 @@ pub enum State {
     Scream,
     Pain,
     Dead,
+}
+/// Client-side `fx_cone` / `fx_wave` entity spawned by `tagspawn` at the mouth tag.
+#[derive(Clone)]
+struct Cone {
+    origin: Vec3,
+    rotation: Quat,
+    velocity: Vec3,
+    age: f32,
+    alpha: f32,
+    scale: f32,
+    rate: f32,
+    wave: bool,
+}
+/// attack_scream client frames: five cones + one cone at 16..26, the wave at 30.
+pub const FX_FRAMES: [f32; 7] = [16., 18., 20., 22., 24., 26., 30.];
+pub struct Fx {
+    cone: crate::weapons::Prop,
+    wave: crate::weapons::Prop,
+}
+thread_local! {
+    static FX: std::cell::RefCell<Option<Fx>> = const { std::cell::RefCell::new(None) };
+}
+impl Fx {
+    pub fn install(
+        assets: &mut Assets,
+        specs: &std::collections::BTreeMap<String, crate::texture::MaterialSpec>,
+    ) -> Result<()> {
+        if FX.with(|f| f.borrow().is_some()) {
+            return Ok(());
+        }
+        let fx = Fx {
+            cone: crate::weapons::Prop::load_animation(assets, "fx_cone", "idle1", specs)?,
+            wave: crate::weapons::Prop::load_animation(assets, "fx_wave", "idle", specs)?,
+        };
+        FX.with(|f| *f.borrow_mut() = Some(fx));
+        Ok(())
+    }
 }
 /// Behaviour mode while the `fly` clip plays (c_boojum.st states).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -75,12 +112,15 @@ pub struct Timing {
     pub fly: f32,
     pub start: f32,
     /// `tag_emitter_mouth` (model space) at each scream frame 16,18..26; zero = unknown.
-    pub mouth: [Vec3; 6],
+    pub mouth: [Vec3; 7],
+    pub mouth_rot: [Quat; 7],
 }
 impl Timing {
     pub fn load(assets: &mut Assets) -> Result<Self> {
         let d = Definition::load(assets, "models/c_boojum.tik")?;
         let skeleton = Skeleton::parse(&assets.read(&format!("{}/{}", d.path, d.model))?)?;
+        let specs = crate::texture::read_materials(assets)?;
+        Fx::install(assets, &specs)?;
         let mut read = |n: &str| {
             Animation::parse(
                 &assets.read(&format!("{}/{}", d.path, d.animations[n]))?,
@@ -95,7 +135,8 @@ impl Timing {
             death: read("death_part01")?.duration(),
             fly: read("fly")?.duration(),
             start: read("idle_to_fly")?.duration(),
-            mouth: [Vec3::ZERO; 6],
+            mouth: [Vec3::ZERO; 7],
+            mouth_rot: [Quat::IDENTITY; 7],
         })
     }
 }
@@ -150,6 +191,10 @@ pub struct Boojum {
     rng: u32,
     #[serde(default)]
     flight: Flight,
+    #[serde(skip)]
+    cones: Vec<Cone>,
+    #[serde(skip)]
+    next_fx: usize,
     next_shot: usize,
     accumulator: f64,
     fall: f32,
@@ -211,6 +256,8 @@ impl Boojum {
             mode_time: 0.,
             rng: seed(),
             flight: Flight::default(),
+            cones: Vec::new(),
+            next_fx: 0,
             next_shot: 0,
             accumulator: 0.,
             fall: 0.,
@@ -227,6 +274,7 @@ impl Boojum {
         self.state = s;
         self.time = 0.;
         self.next_shot = 0;
+        self.next_fx = 0;
         self.flight.speed = 0.;
     }
     /// Enter a c_boojum.st fly-clip state; the legs animation restarts.
@@ -304,6 +352,10 @@ impl Boojum {
     }
     fn step(&mut self, dt: f32, world: &World, eye: Vec3, timing: Timing, out: &mut Feedback) {
         self.electric = (self.electric - dt).max(0.);
+        for c in &mut self.cones {
+            c.age += dt;
+        }
+        self.cones.retain(|c| c.age < 1.);
         self.feet += self.recoil.step(dt, world, self.target(0));
         self.time += dt;
         self.wait = (self.wait - dt).max(0.);
@@ -476,6 +528,36 @@ impl Boojum {
         }
         match self.state {
             State::Scream => {
+                // c_boojum.tik client block: tagspawn fx_cone at 16..26, fx_wave at 30.
+                while self.next_fx < 7 && self.time >= timing.frame * FX_FRAMES[self.next_fx] {
+                    let i = self.next_fx;
+                    let rot = self.rotation() * timing.mouth_rot[i];
+                    let origin = self.feet + self.rotation() * timing.mouth[i];
+                    let (speed, spread, alpha, rate, scale, wave) = if i == 6 {
+                        (900., 0., 0.5, 4., 3., true)
+                    } else {
+                        (
+                            [400., 450., 500., 550., 600., 650.][i],
+                            if i < 2 { 30. } else { 50. },
+                            0.04 + 0.02 * i as f32,
+                            if i == 5 { 4.5 } else { 4. },
+                            1.,
+                            false,
+                        )
+                    };
+                    let lateral = vec3(0., (self.rand() * 2. - 1.) * spread, (self.rand() * 2. - 1.) * spread);
+                    self.cones.push(Cone {
+                        origin,
+                        rotation: rot,
+                        velocity: rot * (vec3(speed, 0., 0.) + lateral),
+                        age: 0.,
+                        alpha,
+                        scale,
+                        rate,
+                        wave,
+                    });
+                    self.next_fx += 1;
+                }
                 // Reviewed source model events: five small screams, then one wave.
                 while self.next_shot < 6
                     && self.time >= timing.frame * (16. + 2. * self.next_shot as f32)
@@ -666,55 +748,24 @@ impl Boojum {
             self.blocked = true;
         }
     }
-    /// The original spawns `fx_cone` (alpha .04-.14) and one `fx_wave` (alpha .5) at the mouth:
-    /// translucent shockwave cones with a gradient alpha that grow by 4 scale/s and fade
-    /// over 1 s (c_boojum.tik attack_scream), not wire rings.
+    /// Native client entities: `fx_cone` (alpha .04-.14) per scream and one `fx_wave`
+    /// (alpha .5); each flies along its tag-relative velocity, grows `scale + rate*age`
+    /// and fades over its 1 s life. The server projectiles themselves are hidden.
     pub fn draw_waves(&self) {
-        thread_local! {
-            static WHITE: Texture2D = Texture2D::from_rgba8(1, 1, &[255; 4]);
-        }
-        let white = WHITE.with(|t| t.clone());
-        for w in &self.waves {
-            let big = w.speed > 700.;
-            let right = w.direction.cross(Vec3::Z).try_normalize().unwrap_or(Vec3::X);
-            let up = right.cross(w.direction).normalize_or_zero();
-            let scale = 0.66 * (if big { 3. } else { 1. } + 4. * w.age);
-            let base = if big { 0.5 } else { 0.1 };
-            let fade = (1. - w.age).clamp(0., 1.);
-            let (length, radius) = (30. * scale, 22. * scale);
-            let mut vertices = Vec::new();
-            let mut indices = Vec::new();
-            const SIDES: usize = 20;
-            const RINGS: usize = 4;
-            for ring in 0..=RINGS {
-                let t = ring as f32 / RINGS as f32;
-                // Opaque at the mouth-side tip, transparent toward the flared rim.
-                let alpha = base * fade * (1. - t * 0.85);
-                let color: [u8; 4] = Color::new(0.85, 0.9, 1., alpha).into();
-                for i in 0..SIDES {
-                    let a = i as f32 * std::f32::consts::TAU / SIDES as f32;
-                    vertices.push(Vertex {
-                        position: w.position
-                            + w.direction * (t * length)
-                            + (right * a.cos() + up * a.sin()) * (radius * t),
-                        uv: vec2(i as f32 / SIDES as f32, t),
-                        normal: Vec4::ZERO,
-                        color,
-                    });
+        FX.with(|f| {
+            let mut f = f.borrow_mut();
+            let Some(fx) = f.as_mut() else { return };
+            for c in &self.cones {
+                let pose = Transform {
+                    translation: c.origin + c.velocity * c.age,
+                    rotation: c.rotation,
+                };
+                let prop = if c.wave { &mut fx.wave } else { &mut fx.cone };
+                for mesh in prop.meshes_at(pose, c.scale + c.rate * c.age, true, c.age, true) {
+                    crate::render_fx::skin_effect(mesh, c.age, c.alpha * (1. - c.age));
                 }
             }
-            for ring in 0..RINGS {
-                for i in 0..SIDES {
-                    let (a, b) = (ring * SIDES + i, ring * SIDES + (i + 1) % SIDES);
-                    let (c, d) = (a + SIDES, b + SIDES);
-                    indices.extend([a, b, c, b, d, c].map(|v| v as u16));
-                }
-            }
-            crate::render_fx::effect(
-                &Mesh { vertices, indices, texture: Some(white.clone()) },
-                crate::materials::Blend::Alpha,
-            );
-        }
+        });
     }
 }
 #[cfg(test)]
@@ -747,7 +798,8 @@ mod tests {
             death: 0.7,
             fly: 1.,
             start: 1.,
-            mouth: [Vec3::ZERO; 6],
+            mouth: [Vec3::ZERO; 7],
+            mouth_rot: [Quat::IDENTITY; 7],
         }
     }
     #[test]
