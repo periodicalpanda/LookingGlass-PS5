@@ -77,13 +77,15 @@ pub fn fragment(source: &str) -> String {
     // Additive lights as the original projected-light pass computes them
     // (alice.exe FUN_0048ce10): colour scaled by 1-|plane distance|/radius, times the
     // gfx/2d/proj_lobe radial ramp whose edge sits at two thirds of the radius in the
-    // surface plane. A surface without a known normal falls back to the spherical ramp.
+    // surface plane. A surface without a known normal (a model drawn with the world shader) takes no
+    // projected light: the native pass needs the vertex normal, and a spherical stand-in
+    // washed tables and bug-lamp bulbs flat.
     s += "vec3 additiveLight(vec3 position, vec3 n){vec3 light=vec3(0.0);vec3 d;float r;float h;float rho;float k;\n";
     for i in 0..8 {
         s+=&format!(
             "if(FxColor{i}.w>1.5){{d=FxLight{i}.xyz-position;r=max(FxLight{i}.w,0.001);\
 if(dot(n,n)>0.5){{h=dot(d,n);rho=length(d-n*h);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0)*0.984;}}\
-else{{k=max(0.0,1.0-length(d)/r);}}\
+else{{k=0.0;}}\
 light+=FxColor{i}.rgb*k;}}\n");
     }
     s += "return light;}\n";

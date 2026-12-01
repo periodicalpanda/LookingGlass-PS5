@@ -171,7 +171,7 @@ fn parse(text: &str) -> Vec<Spec> {
                             vec3(r, g, b).clamp(Vec3::ZERO, Vec3::splat(2.)),
                             radius,
                             t.iter().any(|s| s == "onlylightents"),
-                            radius <= 1. || n(5).is_some_and(|v| (v as i32) & 3 != 0),
+                            radius <= 1.,
                             t.iter().any(|s| s == "additive"),
                         ));
                     }
