@@ -591,6 +591,10 @@ impl World {
         })
     }
 
+    /// Drop all slick floors: only Icy Reception and the centipede slide tunnels use them.
+    pub fn clear_slick(&mut self) {
+        self.slick.clear();
+    }
     /// Whether the ground under Alice's feet is slick. The native ground trace records the
     /// surface flags it lands on (Entity::CheckGround) and SURF_SLICK (0x2) on the shader makes
     /// the floor slippery: the Icy Reception ice, ice walls, and the bone and rock beside them.
