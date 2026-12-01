@@ -57,7 +57,7 @@ pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f
         let old = p.get();
         p.set(std::array::from_fn(|i| old[i] * 0.9 + l[i] * 0.1));
     });
-    let parts = ["a_alice", "a_ashadow", "a_npcs", "a_blood", "a_power", "level_art_draw", "figure_shadows"];
+    let parts = ["a_alice", "a_ashadow", "a_npcs", "a_blood", "a_power", "level_art_draw", "fx_finish"];
     ACTORS.with(|p| {
         let old = p.get();
         p.set(std::array::from_fn(|i| old[i] * 0.9 + spans.get(parts[i]).copied().unwrap_or(0.) as f32 * 0.1));
@@ -321,7 +321,7 @@ impl Hud {
                 format!("camera {:.1}  predraw {:.1}  scene {:.1}  actors {:.1}  ui {:.1}", l[6], l[7], l[8], l[9], l[10]),
                 {
                     let a = ACTORS.with(std::cell::Cell::get);
-                    format!("alice {:.1}  ashadow {:.1}  npcs {:.1}  blood {:.1}  power {:.1}  art {:.1}  shadows {:.1}", a[0], a[1], a[2], a[3], a[4], a[5], a[6])
+                    format!("alice {:.1}  ashadow {:.1}  npcs {:.1}  blood {:.1}  power {:.1}  art {:.1}  fxdraw {:.1}", a[0], a[1], a[2], a[3], a[4], a[5], a[6])
                 },
             ];
             let hitches = crate::frame_profile::recent_hitches();

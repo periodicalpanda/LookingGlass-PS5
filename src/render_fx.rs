@@ -138,10 +138,23 @@ fn same_style(a: &Pass, b: &Pass) -> bool {
 fn outside(points: [Vec4; 3]) -> bool {
     (0..3).any(|axis| points.iter().all(|p| p[axis] < -p.w) || points.iter().all(|p| p[axis] > p.w))
 }
+type AppliedKey = (usize, bool, bool, f32, f32, Vec4, f32, bool, Appearance, f32);
+thread_local! {
+    /// Uniform state last written by `finish`; consecutive runs on one material that differ only
+    /// by texture skip the ~15 redundant uniform writes.
+    static APPLIED: RefCell<Option<AppliedKey>> = const { RefCell::new(None) };
+}
 fn draw_pass(p: &Pass, indices: Option<&[u16]>) {
+    let key: AppliedKey = (
+        Rc::as_ptr(&p.material) as usize, p.lit, p.clamp, p.cutout, p.cutout_reference, p.gain,
+        p.fog, p.model, p.appearance, p.filter_fade,
+    );
+    let unchanged = APPLIED.with(|a| a.borrow().as_ref() == Some(&key));
+    APPLIED.with(|a| *a.borrow_mut() = Some(key));
     FRAME.with(|f| {
         let f = f.borrow();
         let m = &p.material;
+        if !unchanged {
         f.atmosphere.apply(m, f.camera);
         m.set_uniform("Fullbright", if f.fullbright { 1_f32 } else { 0. });
         m.set_uniform("Lit", if p.lit { 1_f32 } else { 0. });
@@ -162,6 +175,7 @@ fn draw_pass(p: &Pass, indices: Option<&[u16]>) {
             ),
         );
         crate::lighting::apply(m, p.model, !f.fullbright && p.lit);
+        }
         gl_use_material(m);
         if let Some(indices) = indices {
             // Interleaved surfaces can contribute just one triangle per run.
@@ -185,9 +199,11 @@ pub fn submit(passes: Vec<Pass>, transparent: bool) {
         return;
     }
     if !transparent {
+        APPLIED.with(|a| *a.borrow_mut() = None);
         for p in &passes {
             draw_pass(p, None);
         }
+        APPLIED.with(|a| *a.borrow_mut() = None);
         FRAME.with(|f| {
             f.borrow_mut()
                 .retained
@@ -207,6 +223,8 @@ pub fn submit(passes: Vec<Pass>, transparent: bool) {
     });
 }
 pub fn finish() -> (usize, usize) {
+    let _span = crate::frame_profile::span("fx_finish");
+    APPLIED.with(|a| *a.borrow_mut() = None);
     let (groups, camera, direction, dropped, projection) = FRAME.with(|f| {
         let mut f = f.borrow_mut();
         (
