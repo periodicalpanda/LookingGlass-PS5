@@ -349,6 +349,14 @@ impl LevelController for Encounter {
         }
         self.rebuild(map)?;
         w.set_dynamic(fixed.iter().cloned().chain(self.shapes.clone()).collect());
+        w.set_bodies(
+            self.saved
+                .pieces
+                .iter()
+                .filter(|(_, p)| p.active && p.health > 0.)
+                .map(|(id, p)| p.target(BASE + 100 + *id))
+                .collect(),
+        );
         Ok(())
     }
     fn combat(&mut self, c: &mut Combat<'_>) -> Feedback {

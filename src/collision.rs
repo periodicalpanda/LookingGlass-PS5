@@ -449,6 +449,9 @@ pub struct World {
     dynamic: Vec<Collider>,
     settled_supports: Vec<Collider>,
     weapon_obstacles: Vec<(usize, Collider)>,
+    /// Live actor bodies. Only Alice's own movement (`body_trace`) is blocked by them: native
+    /// actors trace with a mask that excludes bodies, Alice's includes them.
+    bodies: Vec<Collider>,
     /// Upward-facing icy floor triangles (shader name contains "ice"); walking on them slides.
     ice: Vec<[Vec3; 3]>,
     camera_obstacles: Vec<Collider>,
@@ -567,6 +570,7 @@ impl World {
             dynamic: Vec::new(),
             settled_supports: Vec::new(),
             weapon_obstacles: Vec::new(),
+            bodies: Vec::new(),
             ice,
             camera_obstacles: Vec::new(),
             liquids,
@@ -672,6 +676,7 @@ impl World {
         self.traversal.actor_pushes.clone_from(&other.traversal.actor_pushes);
         self.settled_supports.clone_from(&other.settled_supports);
         self.weapon_obstacles.clone_from(&other.weapon_obstacles);
+        self.bodies.clone_from(&other.bodies);
         self.dynamic_liquids.clone_from(&other.dynamic_liquids);
     }
     pub fn dynamic_clone(&self) -> Vec<Collider> {
@@ -717,8 +722,30 @@ impl World {
     pub fn liquid_count(&self) -> usize {
         self.liquids.len()
     }
+    /// Publish the live actor bodies that block Alice (each frame, by the owning level).
+    pub fn set_bodies(&mut self, bodies: Vec<crate::combat::Target>) {
+        self.bodies = bodies
+            .into_iter()
+            .map(|t| {
+                Collider::from_hulls(Self::fixture(&[(t.center - t.half, t.center + t.half)]).hulls)
+            })
+            .collect();
+    }
     pub fn body_trace(&self, feet: Vec3, end: Vec3) -> Trace {
-        self.sweep(feet + PLAYER_CENTER, end + PLAYER_CENTER, PLAYER_HALF)
+        let (start, end) = (feet + PLAYER_CENTER, end + PLAYER_CENTER);
+        let mut result = self.sweep(start, end, PLAYER_HALF);
+        for body in &self.bodies {
+            // An actor that walked into Alice must not trap her: she may leave it.
+            if body.trace(start, start, PLAYER_HALF).start_solid {
+                continue;
+            }
+            let t = body.trace(start, end, PLAYER_HALF);
+            if t.fraction < result.fraction {
+                result.fraction = t.fraction;
+                result.normal = t.normal;
+            }
+        }
+        result
     }
     pub fn body_clear(&self, feet: Vec3) -> bool {
         !self.body_trace(feet, feet).start_solid
@@ -822,6 +849,7 @@ impl World {
             dynamic: Vec::new(),
             settled_supports: Vec::new(),
             weapon_obstacles: Vec::new(),
+            bodies: Vec::new(),
             ice: Vec::new(),
             camera_obstacles: Vec::new(),
             liquids: Vec::new(),
@@ -964,6 +992,24 @@ fn triangle_hull(a: Vec3, b: Vec3, c: Vec3) -> Option<Hull> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn actor_bodies_block_alice_but_never_trap_her() {
+        use super::*;
+        let mut w = World::fixture(&[(vec3(-500., -500., -10.), vec3(500., 500., 0.))]);
+        let body = crate::combat::Target {
+            id: 1,
+            center: vec3(100., 0., 32.),
+            half: vec3(24., 24., 32.),
+        };
+        w.set_bodies(vec![body]);
+        let t = w.body_trace(Vec3::ZERO, vec3(200., 0., 0.));
+        assert!(t.fraction < 0.5, "Alice walked through a piece: {}", t.fraction);
+        // Overlapping already: she can walk out.
+        let t = w.body_trace(vec3(100., 0., 0.), vec3(200., 0., 0.));
+        assert!(t.fraction >= 1.);
+        // Actor sweeps are unaffected.
+        assert!(w.sweep(Vec3::Z * 30., vec3(200., 0., 30.), vec3(16., 16., 16.)).fraction >= 1.);
+    }
     #[test]
     fn trigger_probe_is_inside_a_brush_in_a_disconnected_volume() {
         let world = super::World::fixture(&[
