@@ -1069,6 +1069,20 @@ pub(crate) fn walk_body_lift(
     step: f32,
     corners: bool,
 ) -> Vec3 {
+    walk_body_slope(world, feet, delta, half, allowed, step, corners, 0.65)
+}
+/// As `walk_body_lift`, with the steepest walkable ground normal chosen by the caller.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn walk_body_slope(
+    world: &World,
+    feet: Vec3,
+    delta: Vec3,
+    half: Vec3,
+    allowed: i32,
+    step: f32,
+    corners: bool,
+    min_normal: f32,
+) -> Vec3 {
     let lift = Vec3::Z * step;
     let center = feet + Vec3::Z * (half.z + 0.1);
     let up = world.sweep(center, center + lift, half);
@@ -1084,7 +1098,7 @@ pub(crate) fn walk_body_lift(
     // 30..64 of the feet, so a pit rim under 30 high was never found and the body stayed put.
     let drop = Vec3::Z * (step + 18.);
     let down = world.sweep(raised + delta, raised + delta - drop, half);
-    if down.start_solid || down.fraction >= 1. || down.normal.z < 0.65 {
+    if down.start_solid || down.fraction >= 1. || down.normal.z < min_normal {
         return feet;
     }
     let next = (raised + delta).lerp(raised + delta - drop, down.fraction) - Vec3::Z * half.z;
@@ -1096,7 +1110,7 @@ pub(crate) fn walk_body_lift(
         for y in [-half.y + 1., half.y - 1.] {
             let p = next + vec3(x, y, 2.);
             let support = world.sweep(p, p - Vec3::Z * 36., Vec3::ZERO);
-            if support.start_solid || support.fraction >= 1. || support.normal.z < 0.65 {
+            if support.start_solid || support.fraction >= 1. || support.normal.z < min_normal {
                 return feet;
             }
         }

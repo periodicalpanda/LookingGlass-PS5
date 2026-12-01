@@ -689,7 +689,7 @@ impl Magma {
                         f * speed * f.dot(heading).max(0.)
                     };
                     let motion = forward(self.yaw, direct);
-                    let mut next = combat::walk_body_liquids(world, self.feet, motion, half, 8);
+                    let mut next = combat::walk_body_slope(world, self.feet, motion, half, 8, 16., true, 0.5);
                     // Native Chase follows its Path until the path ends: once a PathNode route is
                     // started it is walked to its last node, never alternated with direct steps.
                     if self.route.is_empty() {
@@ -709,7 +709,7 @@ impl Magma {
                             if toward != Vec3::ZERO {
                                 turn(&mut self.yaw, toward);
                                 let step = forward(self.yaw, toward);
-                                next = combat::walk_body_liquids(world, self.feet, step, half, 8);
+                                next = combat::walk_body_slope(world, self.feet, step, half, 8, 16., true, 0.5);
                                 if next == self.feet && step != Vec3::ZERO {
                                     next = combat::walk_body_lift(world, self.feet, step, half, 8, 64., false);
                                 }
