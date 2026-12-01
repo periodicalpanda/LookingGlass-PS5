@@ -235,6 +235,7 @@ pub fn finish() -> (usize, usize) {
             f.projection,
         )
     });
+    let sort_span = crate::frame_profile::span("fx_sort");
     // Sorting triangles rather than whole objects fixes effects on opposite sides
     // of one water surface. All layers of a triangle stay in authored order.
     let mut order = Vec::new();
@@ -259,6 +260,9 @@ pub fn finish() -> (usize, usize) {
         }
     }
     order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    drop(sort_span);
+    crate::hud::set_fx(order.len(), groups.len());
+    let runs_span = crate::frame_profile::span("fx_runs");
     crate::render::depth_read_only(|| {
         let mut start = 0;
         while start < order.len() {
@@ -320,8 +324,12 @@ pub fn finish() -> (usize, usize) {
             start = end;
         }
     });
-    unsafe {
-        get_internal_gl().flush();
+    drop(runs_span);
+    {
+        let _flush = crate::frame_profile::span("fx_flush");
+        unsafe {
+            get_internal_gl().flush();
+        }
     }
     FRAME.with(|f| {
         let mut f = f.borrow_mut();
