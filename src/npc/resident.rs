@@ -763,6 +763,16 @@ pub(super) fn boo_timing(data: &Data) -> boojum::Timing {
         attack: data.clips["attack_scream"].duration(),
         pain: data.clips["pain1"].duration(),
         death: data.clips["death_part01"].duration(),
+        mouth: std::array::from_fn(|i| {
+            let clip = &data.clips["attack_scream"];
+            crate::clockwork::Rig::tag(
+                data,
+                "attack_scream",
+                clip.frame_time * (16. + 2. * i as f32),
+                "tag_emitter_mouth",
+            )
+            .translation
+        }),
     }
 }
 

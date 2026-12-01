@@ -21,6 +21,8 @@ pub struct Timing {
     pub attack: f32,
     pub pain: f32,
     pub death: f32,
+    /// `tag_emitter_mouth` (model space) at each scream frame 16,18..26; zero = unknown.
+    pub mouth: [Vec3; 6],
 }
 impl Timing {
     pub fn load(assets: &mut Assets) -> Result<Self> {
@@ -38,6 +40,7 @@ impl Timing {
             attack: attack.duration(),
             pain: read("pain1")?.duration(),
             death: read("death_part01")?.duration(),
+            mouth: [Vec3::ZERO; 6],
         })
     }
 }
@@ -48,6 +51,9 @@ pub struct Wave {
     pub age: f32,
     speed: f32,
     damage: f32,
+    /// Projectile `seeker` degrees per 0.1 s (fx_boojum_wave.tik: 2); 0 for the scream shots.
+    #[serde(default)]
+    seeker: f32,
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Boojum {
@@ -200,6 +206,25 @@ impl Boojum {
         self.wait = (self.wait - dt).max(0.);
         let player = self.opponents.bodies(eye);
         self.waves.retain_mut(|w| {
+            // FUN_100fb4c0: every 0.1 s turn yaw and pitch toward the enemy origin by at most
+            // `seeker` degrees, then rebuild the velocity at projectile speed.
+            if w.seeker > 0. && (w.age * 10.).floor() < ((w.age + dt) * 10.).floor() {
+                if let Some(t) = player.first() {
+                    let want = t.center - Vec3::Z * t.half.z - w.position;
+                    let angles = |v: Vec3| (v.y.atan2(v.x), v.z.atan2(v.truncate().length()));
+                    let (wy, wp) = angles(want);
+                    let (cy, cp) = angles(w.direction);
+                    let wrap = |d: f32| {
+                        (d + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                            - std::f32::consts::PI
+                    };
+                    let step = w.seeker.to_radians();
+                    let yaw = cy + wrap(wy - cy).clamp(-step, step);
+                    let pitch = cp + wrap(wp - cp).clamp(-step, step);
+                    w.direction =
+                        vec3(yaw.cos() * pitch.cos(), yaw.sin() * pitch.cos(), pitch.sin());
+                }
+            }
             let next = w.position + w.direction * w.speed * dt;
             let ctx = combat::Context {
                 world,
@@ -266,13 +291,20 @@ impl Boojum {
                     && self.time >= timing.frame * (16. + 2. * self.next_shot as f32)
                 {
                     let big = self.next_shot == 5;
-                    let muzzle = center + Vec3::Z * 15.;
+                    let local = timing.mouth[self.next_shot as usize];
+                    // Native: projectile origin is the animated tag_emitter_mouth.
+                    let muzzle = if local == Vec3::ZERO {
+                        center + Vec3::Z * 15.
+                    } else {
+                        self.feet + Quat::from_rotation_z(self.yaw) * local
+                    };
                     self.waves.push(Wave {
                         position: muzzle,
                         direction: (eye - muzzle).normalize_or_zero(),
                         age: 0.,
                         speed: if big { 900. } else { 600. },
                         damage: if big { 7. } else { 2. },
+                        seeker: if big { 2. } else { 0. },
                     });
                     self.next_shot += 1;
                     self.shots += 1;
@@ -410,6 +442,7 @@ mod tests {
             attack: 1.8,
             pain: 0.4,
             death: 0.7,
+            mouth: [Vec3::ZERO; 6],
         }
     }
     #[test]
