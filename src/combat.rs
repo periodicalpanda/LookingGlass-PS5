@@ -239,6 +239,8 @@ pub struct PlayerFeedback {
 #[derive(Default)]
 pub struct Feedback {
     pub players: [PlayerFeedback; 2],
+    /// Alice took MOD poison damage this tick (starts the DrugFade view effect).
+    pub poison: bool,
     pub will_drain: f32,
     pub cue_sounds: Vec<(String, Vec3)>,
     pub damage: f32,
@@ -272,6 +274,7 @@ impl Feedback {
             a.impulse += b.impulse;
             a.will_drain += b.will_drain;
         }
+        self.poison |= other.poison;
         self.damage += other.damage;
         self.impulse += other.impulse;
         self.will_drain += other.will_drain;
@@ -301,6 +304,11 @@ impl Feedback {
     }
     pub fn launch(&mut self, id: usize, from: Vec3, velocity: Vec3) {
         if id == crate::dice::ALICE { self.launch = Some((from, velocity)) } else { self.strike(id, 0., velocity, DamageKind::Other) }
+    }
+    /// A MOD poison hit: ordinary damage, and on Alice the DrugFade view effect.
+    pub fn strike_poison(&mut self, id: usize, damage: f32, impulse: Vec3) {
+        self.strike(id, damage, impulse, DamageKind::Other);
+        self.poison |= id != crate::dice::SUMMON;
     }
     pub fn strike(&mut self, id: usize, damage: f32, impulse: Vec3, kind: DamageKind) {
         if let Some(slot) = player_slot(id) {

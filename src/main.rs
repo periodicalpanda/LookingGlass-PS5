@@ -31,6 +31,7 @@ mod coop;
 mod decorations;
 mod dice;
 mod dismember;
+mod drugview;
 mod duchess;
 mod duchess_check;
 mod electric;

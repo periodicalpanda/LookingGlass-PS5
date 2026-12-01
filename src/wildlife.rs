@@ -528,6 +528,7 @@ impl Creature {
         height: f32,
         damage: f32,
         once: bool,
+        poison: bool,
         out: &mut Feedback,
     ) {
         let start = self.target(0).center;
@@ -545,7 +546,11 @@ impl Creature {
             let bit = if id == crate::dice::SUMMON { 2 } else { 1 };
             if !once || self.contacts & bit == 0 {
                 self.contacts |= bit;
-                out.strike(id, damage, forward * 35., DamageKind::Other);
+                if poison {
+                    out.strike_poison(id, damage, forward * 35.);
+                } else {
+                    out.strike(id, damage, forward * 35., DamageKind::Other);
+                }
             }
         }
     }
@@ -794,6 +799,7 @@ impl Creature {
                             if self.kind.spider() { 2. } else { 32. },
                             damage,
                             true,
+                            self.kind.spider(),
                             out,
                         );
                     }
@@ -817,7 +823,7 @@ impl Creature {
                     for (i, cue) in cues.iter().enumerate() {
                         if self.cues & (1 << i) == 0 && self.time >= *cue as f32 * frame {
                             self.cues |= 1 << i;
-                            self.strike(world, eye, 270., 8., 4., 10., true, out);
+                            self.strike(world, eye, 270., 8., 4., 10., true, false, out);
                         }
                     }
                 } else if self.kind == Kind::Phantom {
@@ -890,10 +896,10 @@ impl Creature {
             }
             Phase::Land => {
                 if self.kind.spider() {
-                    self.strike(world, eye, 110., 4., 2., 10., true, out);
+                    self.strike(world, eye, 110., 4., 2., 10., true, true, out);
                 } else if self.cues == 0 && self.time >= 2. * frame {
                     self.cues = 1;
-                    self.strike(world, eye, 130., 24., 32., 20., true, out);
+                    self.strike(world, eye, 130., 24., 32., 20., true, false, out);
                 }
                 if self.time >= duration {
                     self.set(Phase::Recover);
