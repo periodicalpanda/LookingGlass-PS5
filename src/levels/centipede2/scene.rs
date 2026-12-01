@@ -18,6 +18,29 @@ impl Centipede {
     }
     /// ant_trigger1 enables at the shove; the original's stand-in Alice then slides down the
     /// tunnel under the level's own push volumes until the script warps her to the handoff.
+    /// Scripted walkers in the original stand on whatever is under them (the lighter planks,
+    /// then the dirt); the lerped poses carry only the authored node height.
+    fn snap_walkers(&mut self, w: &World) {
+        let floor = |at: Vec3| {
+            let t = w.sweep(at + Vec3::Z * 40., at - Vec3::Z * 80., Vec3::new(6., 6., 1.));
+            (!t.start_solid && t.fraction < 1.).then(|| (at.z + 40. - 120. * t.fraction - 1.) - at.z)
+        };
+        let mut snap = std::collections::BTreeMap::new();
+        if self.saved.time < self.slide_start() {
+            if let Some((_, _, _, p, _)) = self.alice_performance_raw() {
+                if let Some(dz) = floor(p.translation) {
+                    snap.insert("alice".to_string(), dz.clamp(-24., 24.));
+                }
+            }
+        }
+        for (name, base) in &self.data.ants {
+            let (.., p) = self.ant_performance_raw(name, *base);
+            if let Some(dz) = floor(p.translation) {
+                snap.insert(name.clone(), dz.clamp(-24., 24.));
+            }
+        }
+        self.snap = snap;
+    }
     fn step_fake(&mut self, w: &World) {
         let elapsed = self.saved.time - self.slide_start();
         if elapsed < 0. {
@@ -47,13 +70,14 @@ impl Centipede {
         if self.saved.phase == Phase::Slide
             || self.saved.phase == Phase::Intro && self.saved.time >= self.slide_start()
         {
-            crate::movement::set_min_ground_z(0.7);
+            crate::movement::set_min_ground_z(0.98);
         } else {
             crate::movement::reset_min_ground_z();
         }
         match self.saved.phase {
             Phase::Intro => {
                 self.step_fake(w);
+                self.snap_walkers(w);
                 if self.saved.time >= self.slide_start() + 3.5 {
                     self.finish_intro(w, p)?;
                 }
@@ -140,6 +164,13 @@ impl Centipede {
             .collect()
     }
     pub fn alice_performance(&self) -> Option<(&'static str, f32, bool, Transform, f32)> {
+        let mut out = self.alice_performance_raw();
+        if let (Some(o), Some(dz)) = (&mut out, self.snap.get("alice")) {
+            o.3.translation.z += dz;
+        }
+        out
+    }
+    fn alice_performance_raw(&self) -> Option<(&'static str, f32, bool, Transform, f32)> {
         let t = self.saved.time;
         match self.saved.phase {
             Phase::Intro => {
@@ -223,6 +254,17 @@ impl Centipede {
         }
     }
     pub fn ant_performance(
+        &self,
+        name: &str,
+        base: Transform,
+    ) -> (&'static str, f32, bool, Transform) {
+        let mut out = self.ant_performance_raw(name, base);
+        if let Some(dz) = self.snap.get(name) {
+            out.3.translation.z += dz;
+        }
+        out
+    }
+    fn ant_performance_raw(
         &self,
         name: &str,
         base: Transform,

@@ -71,7 +71,7 @@ fn leg_swing(leg: f32, view: f32, swinging: bool, player: &Player, dt: f32) -> (
     }
     (leg, swinging)
 }
-pub(crate) const CLIPS: [&str; 45] = [
+pub(crate) const CLIPS: [&str; 46] = [
     "idle_base_01",
     "walk_nowep",
     "run_nowep",
@@ -122,6 +122,8 @@ pub(crate) const CLIPS: [&str; 45] = [
     "rope_swing_backward",
     // alice_torso.st HANG_PAIN: `hang_pain` is ledge_pain.ska.
     "ledge_pain",
+    // alice_legs.st SLIDING (ENV_SLIDING ground): `slide` is slide.ska.
+    "slide",
 ];
 const DEATH_FAINT: usize = 16;
 const DEATH_HIDEOUS: usize = 32;
@@ -129,6 +131,7 @@ const DEATH_FORWARD: usize = 33;
 const DEATH_HARD: usize = 34;
 const DEATH_KNOCKBACK: usize = 35;
 const HELD: usize = 36;
+const SLIDE: usize = 45;
 
 /// The original `global/alice_torso.st` DEATH state: the first entry whose
 /// conditions hold (each CHANCE rolled in order) picks Alice's ground death.
@@ -210,6 +213,7 @@ enum Motion {
     Hang,
     PullUp,
     Held,
+    Slide,
 }
 impl Motion {
     fn index(self) -> usize {
@@ -229,6 +233,7 @@ impl Motion {
                 | Self::Airship
                 | Self::Hang
                 | Self::Held
+                | Self::Slide
         )
     }
 }
@@ -375,6 +380,8 @@ impl Animator {
             Motion::Death
         } else if player.held {
             Motion::Held
+        } else if player.sliding && player.script_motion == 0 {
+            Motion::Slide
         } else if player.script_motion > 0 {
             match player.script_motion {
                 1 => Motion::Rope,
@@ -428,6 +435,7 @@ impl Animator {
         }
         let index = match self.motion {
             Motion::Held => HELD,
+            Motion::Slide => SLIDE,
             Motion::Hang | Motion::PullUp => match (&player.ledge, self.hang_pain) {
                 (Some(_), Some(_)) if self.motion == Motion::Hang => 44,
                 (h, _) => h.as_ref().map_or(26, |h| h.clip()),

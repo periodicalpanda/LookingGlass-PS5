@@ -104,6 +104,7 @@ struct Centipede {
     arena_trigger: Collider,
     /// The cutscene's stand-in Alice, launched by ant_trigger1 and left to slide on her own.
     fake: Option<(Player, f32)>,
+    snap: std::collections::BTreeMap<String, f32>,
 }
 impl Centipede {
     fn load(a: &mut Assets, map: &Bsp) -> Result<Self> {
@@ -137,6 +138,7 @@ impl Centipede {
             alive: true,
             arena_trigger: coop::arena_trigger(map)?,
             fake: None,
+            snap: Default::default(),
         };
         o.rebuild(map)?;
         Ok(o)
@@ -216,6 +218,8 @@ impl LevelController for Centipede {
     }
     fn prepare_player(&mut self, s: &mut Stats, p: &mut Player) {
         self.alive = s.alive();
+        // Tunnel floors carry the ENV_SLIDING surface flag (bit 0x2): legs play `slide`.
+        p.sliding = self.saved.phase == Phase::Slide && p.ground_normal.z < 0.98;
         s.minimum_sanity = if self.saved.phase == Phase::Slide {
             30.
         } else {

@@ -61,6 +61,11 @@ pub(super) struct Battle {
     pub larva_ids: Vec<u32>,
     #[serde(default)]
     pub larva_serial: u32,
+    /// Sidestep heading while the direct approach is blocked (Chase's ChooseRandomDirection fan).
+    #[serde(default)]
+    pub detour: f32,
+    #[serde(default)]
+    pub detour_until: f32,
     pub shots: Vec<Shot>,
     pub random: u32,
     pub accumulator: f64,
@@ -103,6 +108,8 @@ impl Battle {
             larvae: vec![],
             larva_ids: vec![],
             larva_serial: 0,
+            detour: 0.,
+            detour_until: 0.,
             shots: vec![],
             random: 0xc312f2,
             accumulator: 0.,
@@ -463,17 +470,41 @@ impl Battle {
     }
     fn move_toward(&mut self, w: &World, delta: Vec3, speed: f32, slide: bool) -> bool {
         let dir = delta.with_z(0.).normalize_or_zero();
-        for angle in if slide { &[0., 0.65, -0.65, 1.1, -1.1][..] } else { &[0.][..] } {
-            let angle = *angle;
+        let mut go = |this: &mut Self, angle: f32| {
             let at = combat::walk_body(
                 w,
-                self.pose.translation,
+                this.pose.translation,
                 Quat::from_rotation_z(angle) * dir * speed.clamp(0., 600.) * STEP,
                 vec3(96., 96., 96.),
             );
-            if at.distance_squared(self.pose.translation) > 0.0001 {
-                self.pose.translation = at;
+            let moved = at.distance_squared(this.pose.translation) > 0.0001;
+            if moved {
+                this.pose.translation = at;
+            }
+            moved
+        };
+        // Chase steers with a 360 degree fan in 45 degree steps (the original's
+        // ChooseRandomDirection, fgamex86 0x1002c2d0) once the straight line is blocked;
+        // a chosen sidestep is kept briefly so the walk does not jitter at the obstacle.
+        if slide && self.clock < self.detour_until && go(self, self.detour) {
+            return true;
+        }
+        for angle in if slide { &[0., 0.65, -0.65, 1.1, -1.1][..] } else { &[0.][..] } {
+            if go(self, *angle) {
                 return true;
+            }
+        }
+        if slide {
+            let first = if self.roll(50) { 1. } else { -1. };
+            for k in [2., 3., 4.] {
+                for sign in [first, -first] {
+                    let angle = sign * k * std::f32::consts::FRAC_PI_4;
+                    if go(self, angle) {
+                        self.detour = angle;
+                        self.detour_until = self.clock + 0.75;
+                        return true;
+                    }
+                }
             }
         }
         false

@@ -92,6 +92,9 @@ pub struct Player {
     ledge_cooldown: f32,
     #[serde(skip)]
     pub tea: bool,
+    /// Standing on an ENV_SLIDING surface: the legs play `slide` and she cannot walk.
+    #[serde(skip)]
+    pub sliding: bool,
     #[serde(default)]
     pub breath: crate::water::Breath,
     #[serde(default)]
@@ -186,6 +189,7 @@ impl Player {
             ledge: None,
             ledge_cooldown: 0.,
             tea: false,
+            sliding: false,
             breath: Default::default(),
             rope: None,
             rope_cooldown: 0.,
