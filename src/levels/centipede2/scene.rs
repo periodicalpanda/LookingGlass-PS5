@@ -371,20 +371,33 @@ impl Centipede {
     }
     pub fn boss_lights(&self) -> Vec<crate::lighting::Light> {
         let b = &self.saved.battle;
+        let mut lights = Vec::new();
         if self.saved.phase == Phase::Fight
             && (b.action == battle::Action::Ready || b.weak(&self.data))
         {
-            vec![crate::lighting::Light {
+            lights.push(crate::lighting::Light {
                 position: b.tag(&self.data, "tag_target").translation,
                 color: vec3(1., 0.2, 0.2),
                 radius: 250.,
                 only_models: false,
                 additive: false,
                 flare: false,
-            }]
-        } else {
-            vec![]
+            });
         }
+        // c_larva.tik: every live larva carries a dim red dlight just above its feet.
+        if self.saved.phase == Phase::Fight {
+            for l in b.larvae.iter().filter(|l| l.health > 0.) {
+                lights.push(crate::lighting::Light {
+                    position: l.feet + Vec3::Z * 10.,
+                    color: vec3(0.25, 0., 0.),
+                    radius: 50.,
+                    only_models: false,
+                    additive: false,
+                    flare: false,
+                });
+            }
+        }
+        lights
     }
     pub fn scene_sounds(
         &self,
