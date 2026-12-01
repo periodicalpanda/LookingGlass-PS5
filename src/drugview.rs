@@ -4,7 +4,24 @@
 //! four seconds later, `drugview 0` with a short black reveal. It cannot restart while active.
 use crate::{assets::Assets, texture};
 use anyhow::Result;
+use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams};
 use macroquad::prelude::*;
+
+// Engine overlay quad (alice.exe FUN_0045a3c0, fade style 2) draws the `drugfade` shader
+// (special.shader): layer 1 blendfunc GL_DST_COLOR GL_SRC_COLOR, i.e. 2*src*dst, with
+// tcMod turb sin 0.1 0.05 0.1 0.08 and tcMod rotate 8; layer 2 `drugfade2` blendfunc GL_ZERO
+// GL_SRC_ALPHA, i.e. dst*alpha (the vignette).
+const VERTEX: &str = "#version 100
+attribute vec3 position; attribute vec2 texcoord; attribute vec4 color0;
+varying lowp vec2 uv; varying lowp vec4 color;
+uniform mat4 Model; uniform mat4 Projection;
+void main() { gl_Position = Projection * Model * vec4(position, 1); color = color0 / 255.0; uv = texcoord; }";
+const SWIRL: &str = "#version 100
+precision lowp float; varying vec2 uv; varying vec4 color; uniform sampler2D Texture; uniform vec2 Shift;
+void main() { vec3 t = texture2D(Texture, uv + Shift).rgb; gl_FragColor = vec4(mix(vec3(0.5), t, color.a), 1.0); }";
+const VIGNETTE: &str = "#version 100
+precision lowp float; varying vec2 uv; varying vec4 color; uniform sampler2D Texture;
+void main() { float a = texture2D(Texture, uv).a; gl_FragColor = vec4(1.0, 1.0, 1.0, mix(1.0, a, color.a)); }";
 
 const BLINK: f32 = 0.15; // cam_fadeout 0.15 black
 const ON: f32 = 0.1; // wait 0.1, drugview 1, cam_fadein 0.6
@@ -17,12 +34,45 @@ const END: f32 = 4.8;
 pub struct DrugView {
     time: Option<f32>,
     swirl: Option<Texture2D>,
+    vignette: Option<Texture2D>,
+    swirl_material: Option<Material>,
+    vignette_material: Option<Material>,
+}
+fn overlay_material(fragment: &str, uniforms: Vec<UniformDesc>, blend: BlendState) -> Option<Material> {
+    load_material(
+        ShaderSource::Glsl { vertex: VERTEX, fragment },
+        MaterialParams {
+            uniforms,
+            pipeline_params: PipelineParams { color_blend: Some(blend), ..Default::default() },
+            ..Default::default()
+        },
+    )
+    .ok()
 }
 impl DrugView {
     pub fn load(assets: &mut Assets) -> Result<Self> {
         Ok(Self {
             time: None,
             swirl: crate::ui::load_texture(assets, "textures/special/drugfade").ok(),
+            vignette: crate::ui::load_texture(assets, "textures/special/drugfade2").ok(),
+            swirl_material: overlay_material(
+                SWIRL,
+                vec![UniformDesc::new("Shift", UniformType::Float2)],
+                BlendState::new(
+                    Equation::Add,
+                    BlendFactor::Value(BlendValue::DestinationColor),
+                    BlendFactor::Value(BlendValue::SourceColor),
+                ),
+            ),
+            vignette_material: overlay_material(
+                VIGNETTE,
+                vec![],
+                BlendState::new(
+                    Equation::Add,
+                    BlendFactor::Zero,
+                    BlendFactor::Value(BlendValue::SourceAlpha),
+                ),
+            ),
         })
     }
     /// `fadeisactive() == 0` gates the thread, so a hit during the effect does nothing.
@@ -78,20 +128,37 @@ impl DrugView {
         let (w, h) = (screen_width(), screen_height());
         let a = Self::strength(t);
         if a > 0. {
-            if let Some(tex) = &self.swirl {
-                // tcMod rotate 8 (deg/s), stretched past the screen so the corners stay covered.
+            let tint = Color::new(1., 1., 1., a.min(1.));
+            if let (Some(tex), Some(m)) = (&self.swirl, &self.swirl_material) {
+                // tcMod turb sin base .1 amp .05 phase .1 freq .08, then rotate 8 deg/s; stretched
+                // past the screen so the corners stay covered.
+                let shift = 0.1 + 0.05 * ((0.1 + 0.08 * t) * std::f32::consts::TAU).sin();
+                m.set_uniform("Shift", vec2(shift, shift));
+                gl_use_material(m);
                 let side = w.hypot(h);
                 draw_texture_ex(
                     tex,
                     w / 2. - side / 2.,
                     h / 2. - side / 2.,
-                    Color::new(1., 1., 1., (a * 0.9).min(0.9)),
+                    tint,
                     DrawTextureParams {
                         dest_size: Some(vec2(side, side)),
                         rotation: (8. * t).to_radians(),
                         ..Default::default()
                     },
                 );
+                gl_use_default_material();
+            }
+            if let (Some(tex), Some(m)) = (&self.vignette, &self.vignette_material) {
+                gl_use_material(m);
+                draw_texture_ex(
+                    tex,
+                    0.,
+                    0.,
+                    tint,
+                    DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() },
+                );
+                gl_use_default_material();
             }
         }
         let black = self.black();
