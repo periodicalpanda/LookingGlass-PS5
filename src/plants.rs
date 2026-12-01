@@ -361,7 +361,9 @@ impl Plant {
         );
         let delta = aim - body.center;
         let distance = delta.truncate().length();
-        // c_evilmushroom.st RANGE n is FUN_10006f90 with no z window: a full 3D distance.
+        // Native RANGE n is FUN_10006f90, a 3D distance between entity origins. Mushroom origins sit
+        // well below the floor Alice walks on, so only the close grab/digest checks use it; the
+        // wake and suck gates stay horizontal (a 3D 416 made the suck never start).
         let range = delta.length();
         let visible = !notarget && delta.length_squared() < 1000_f32.powi(2) && {
             let trace = world.sweep(body.center, aim, Vec3::splat(0.5));
@@ -381,7 +383,7 @@ impl Plant {
                 if visible
                     && match self.kind {
                         Kind::Rose => (100. ..768.).contains(&distance),
-                        Kind::Mushroom => range < 256.,
+                        Kind::Mushroom => distance < 256.,
                     }
                 {
                     self.set(if self.kind == Kind::Rose {
@@ -414,7 +416,7 @@ impl Plant {
                     }
                 } else if visible && range < 100. {
                     Some(Phase::Grab)
-                } else if visible && range < 416. && self.random() & 1 == 0 {
+                } else if visible && distance < 416. && self.random() & 1 == 0 {
                     Some(Phase::Suck)
                 } else if visible && ready_done {
                     Some(Phase::Spit)
@@ -488,7 +490,7 @@ impl Plant {
                 // distance from the mushroom's origin to the victim's centre.
                 let to = self.feet - aim;
                 let length = to.length();
-                if !visible || length >= 416. && range >= 416. {
+                if !visible || length >= 416. && distance >= 416. {
                     self.set(Phase::Ready);
                 } else if range < 100. {
                     self.set(Phase::Grab);
