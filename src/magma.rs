@@ -675,7 +675,9 @@ impl Magma {
                     let speed = data.speed(MODEL, self.clip()).min(320.) * self.scale * DT;
                     let half = self.target(0).half;
                     // Native walks forward along its facing and turns toward its Chase goal at a
-                    // limited rate, so it never steps backwards or sideways while it turns.
+                    // limited rate, so it never steps backwards or sideways while it turns. Natively the walk
+                    // never stops for the turn (heading stays within ~25 degrees of facing in a CE log),
+                    // so a misaligned body keeps walking forward on an arc at reduced speed.
                     let turn = |yaw: &mut f32, heading: Vec3| -> f32 {
                         let want = heading.y.atan2(heading.x);
                         let err = (want - *yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
@@ -686,7 +688,7 @@ impl Magma {
                     let direct = delta.with_z(0.).normalize_or_zero();
                     let forward = |yaw: f32, heading: Vec3| {
                         let f = vec3(yaw.cos(), yaw.sin(), 0.);
-                        f * speed * f.dot(heading).max(0.)
+                        f * speed * f.dot(heading).max(0.35)
                     };
                     let motion = forward(self.yaw, direct);
                     let mut next = combat::walk_body_slope(world, self.feet, motion, half, 8, 16., true, 0.5);
