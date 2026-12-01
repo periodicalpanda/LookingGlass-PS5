@@ -4487,6 +4487,7 @@ mod tests {
             world_surfaces: 0..0,
             planes: vec![],
             side_planes: vec![],
+            side_shaders: vec![],
             brushes: vec![],
             world_brushes: 0..0,
             world_min: Vec3::ZERO,

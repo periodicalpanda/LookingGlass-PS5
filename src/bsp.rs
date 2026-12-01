@@ -140,6 +140,8 @@ pub struct Bsp {
     pub world_surfaces: std::ops::Range<usize>,
     pub planes: Vec<Plane>,
     pub side_planes: Vec<usize>,
+    /// Shader index of each brush side, parallel to `side_planes` (carries the side's surface flags).
+    pub side_shaders: Vec<usize>,
     pub brushes: Vec<MapBrush>,
     pub world_brushes: std::ops::Range<usize>,
     pub world_min: Vec3,
@@ -291,14 +293,17 @@ impl Bsp {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let side_planes = records(lumps[10], 8)?
+        let sides = records(lumps[10], 8)?
             .map(|s| {
                 let plane = count(s, 0)?;
                 ensure!(plane < planes.len(), "Invalid brush side plane");
-                ensure!(count(s, 4)? < shaders.len(), "Invalid brush side material");
-                Ok(plane)
+                let shader = count(s, 4)?;
+                ensure!(shader < shaders.len(), "Invalid brush side material");
+                Ok((plane, shader))
             })
             .collect::<Result<Vec<_>>>()?;
+        let side_planes = sides.iter().map(|s| s.0).collect::<Vec<_>>();
+        let side_shaders = sides.iter().map(|s| s.1).collect::<Vec<_>>();
         let brushes = records(lumps[11], 12)?
             .map(|s| {
                 let shader = count(s, 8)?;
@@ -370,6 +375,7 @@ impl Bsp {
             world_surfaces,
             planes,
             side_planes,
+            side_shaders,
             brushes,
             world_brushes,
             world_min,

@@ -520,7 +520,13 @@ impl World {
                 liquids.push((contents & LIQUID_MASK, hull.clone()));
             }
             if contents & mask != 0 {
-                if map.shaders[brush.shader].flags & SURF_SLICK != 0 {
+                // The native ground trace reports the flags of the brush side it lands on, so an
+                // upward-facing side whose own shader is slick makes the brush slick.
+                let slick_floor = brush.sides.clone().any(|i| {
+                    map.planes[map.side_planes[i]].normal.z >= 0.7
+                        && map.shaders[map.side_shaders[i]].flags & SURF_SLICK != 0
+                });
+                if slick_floor {
                     slick.push(hull.clone());
                 }
                 hulls.push(hull);
