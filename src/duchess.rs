@@ -148,6 +148,9 @@ pub struct State {
     detour: f32,
     #[serde(default)]
     stuck: u32,
+    /// Native Phase goal: the farthest dodge node, chosen when the dodge starts.
+    #[serde(default)]
+    dodge_goal: Option<Vec3>,
     #[serde(default)]
     clear_time: f32,
 }
@@ -272,6 +275,8 @@ pub struct Duchess {
     /// info_pathnode origins: the original's Chase behavior paths over this graph (PathNode/Path)
     /// when the enemy is not directly reachable, instead of feeling around obstacles.
     nodes: Vec<Vec3>,
+    /// `info_pathnode`s with spawnflag 4: the native dodge goals.
+    dodge_nodes: Vec<Vec3>,
     links: Option<Vec<Vec<usize>>>,
     /// The map's authored PathNode links; kept only where the Duchess's body can really walk them.
     native: Option<Vec<Vec<usize>>>,
@@ -488,6 +493,7 @@ impl Duchess {
                 detour: 0.,
                 stuck: 0,
                 clear_time: 0.,
+                dodge_goal: None,
             },
             timing,
             objects,
@@ -499,6 +505,17 @@ impl Duchess {
                 .entities
                 .iter()
                 .filter(|e| e.get("classname").is_some_and(|c| c == "info_pathnode"))
+                .filter_map(|e| e.get("origin").and_then(|v| crate::interaction::vector(v)))
+                .collect(),
+            dodge_nodes: map
+                .entities
+                .iter()
+                .filter(|e| e.get("classname").is_some_and(|c| c == "info_pathnode"))
+                .filter(|e| {
+                    e.get("spawnflags")
+                        .and_then(|v| v.trim().parse::<u32>().ok())
+                        .is_some_and(|f| f & 4 != 0)
+                })
                 .filter_map(|e| e.get("origin").and_then(|v| crate::interaction::vector(v)))
                 .collect(),
             links: None,
@@ -679,6 +696,13 @@ impl Duchess {
         {
             self.action(Action::Phase);
             self.state.dodges += 1;
+            // Native Phase: the farthest available flag-4 path node from the Duchess.
+            let from = self.state.feet;
+            self.state.dodge_goal = self
+                .dodge_nodes
+                .iter()
+                .copied()
+                .max_by(|a, b| a.distance_squared(from).total_cmp(&b.distance_squared(from)));
         }
     }
     pub fn group_offset(&self, g: usize) -> Vec3 {
@@ -1192,12 +1216,19 @@ impl Duchess {
                 }
             }
             Action::Phase => {
-                let side = vec2(-delta.y, delta.x).normalize_or_zero()
-                    * if self.state.dodges % 2 == 0 { 1. } else { -1. };
-                self.walk(world, side, PHASE_SPEED);
-                if self.state.clock >= PHASE_TIME {
-                    self.action(Action::Chase);
-                    self.state.wait = 0.3;
+                // Native run_away root motion straight at the goal, no collision; done within 96.
+                let goal = self.state.dodge_goal;
+                match goal.filter(|g| g.distance(self.state.feet) >= 96.) {
+                    Some(g) => {
+                        let to = g - self.state.feet;
+                        self.state.yaw = to.y.atan2(to.x);
+                        self.state.feet += to.normalize_or_zero() * (PHASE_SPEED * STEP).min(to.length());
+                    }
+                    None => {
+                        self.state.dodge_goal = None;
+                        self.action(Action::Chase);
+                        self.state.wait = 0.;
+                    }
                 }
             }
             Action::Pepper | Action::Pig => {
@@ -1509,9 +1540,8 @@ struct Decoration {
     scale: f32,
     prop: crate::weapons::Prop,
 }
-/// Dodge slide speed and length; the planned travel left sets the native 96-unit trail gate.
-const PHASE_SPEED: f32 = 340.;
-const PHASE_TIME: f32 = 0.85;
+/// Native run_away root motion: 299.2 units over the 0.55 s clip.
+const PHASE_SPEED: f32 = 299.2 / 0.55;
 #[derive(Clone, Copy)]
 struct TrailPose {
     at: f32,
@@ -1561,9 +1591,6 @@ impl PhaseTrail {
             }
         } else {
             self.poses.push_back(now);
-        }
-        while self.poses.len() > 10 {
-            self.poses.pop_front();
         }
         self.previous = Some(now);
     }
@@ -1926,11 +1953,9 @@ impl Art {
         atmosphere: &crate::environment::Atmosphere,
     ) {
         let active = matches!(d.state.stage, Stage::Fighting | Stage::Dying);
-        // Native Phase (FUN_100443d0) only drops a trail copy while the Duchess is at least 96
-        // units from her move goal; the dodge's last stretch leaves no new silhouettes.
-        let phase = active
-            && d.state.action == Action::Phase
-            && PHASE_SPEED * (PHASE_TIME - d.state.clock) >= 96.;
+        // Native Phase (FUN_100443d0) drops a copy every 0.1 s while it runs, first on tick one;
+        // it ends within 96 units of the goal, so no extra gate is needed.
+        let phase = active && d.state.action == Action::Phase;
         let pose = Transform {
             translation: d.state.feet,
             rotation: Quat::from_rotation_z(d.state.yaw),
@@ -2291,6 +2316,7 @@ mod tests {
                 detour: 0.,
                 stuck: 0,
                 clear_time: 0.,
+                dodge_goal: None,
             },
             timing: Timing {
                 intro_tracks: vec![],
@@ -2304,6 +2330,7 @@ mod tests {
             pickup_id: "potears3:21".into(),
             essence_origins: [vec3(1000., 1000., 0.); 4],
             nodes: Vec::new(),
+            dodge_nodes: Vec::new(),
             links: None,
             native: None,
             route: Vec::new(),
