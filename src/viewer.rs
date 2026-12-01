@@ -551,7 +551,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
     let mut weapon_buttons = crate::weapon_rules::Buttons::default();
     weapon_buttons.block();
     preferences.display();
-    escape_menu.backdrop();
+    escape_menu.launch_backdrop();
     ui.toast("Opening Wonderland...", screen_height() - 70.);
     next_frame().await;
     let saves_enabled = !(options.npc_preview

@@ -1876,6 +1876,21 @@ impl Menu {
     /// The world loop does not advance while this modal loop is running.
     /// The original console title screen: art covering the window and a "Press START" prompt.
     /// Returns false when the player quit. Does nothing without the art.
+    fn draw_title(title: &Texture2D) {
+        let (w, h) = (screen_width(), screen_height());
+        clear_background(BLACK);
+        let scale = (w / 1280.).max(h / 720.);
+        let size = vec2(1280., 720.) * scale;
+        draw_texture_ex(title, (w - size.x) * 0.5, (h - size.y) * 0.5, WHITE,
+            DrawTextureParams { dest_size: Some(size), ..Default::default() });
+    }
+    /// First launch frame: the American McGee's Alice title art, not the main-menu backdrop.
+    pub fn launch_backdrop(&mut self) {
+        match &self.title {
+            Some(title) => Self::draw_title(title),
+            None => self.backdrop(),
+        }
+    }
     pub async fn title_screen(&mut self, prefs: &Preferences, audio: &mut audio::Audio, input: &mut crate::input::Input) -> bool {
         let Some(title) = self.title.clone() else { return true };
         show_mouse(false);
@@ -1888,11 +1903,7 @@ impl Menu {
             input.update(prefs, focused);
             audio.update(0., Vec3::ZERO, 0., true, true);
             let (w, h) = (screen_width(), screen_height());
-            clear_background(BLACK);
-            let scale = (w / 1280.).max(h / 720.);
-            let size = vec2(1280., 720.) * scale;
-            draw_texture_ex(&title, (w - size.x) * 0.5, (h - size.y) * 0.5, WHITE,
-                DrawTextureParams { dest_size: Some(size), ..Default::default() });
+            Self::draw_title(&title);
             let canvas = Canvas::new(w, h);
             let pulse = 0.75 + 0.25 * ((get_time() * 2.).sin() as f32);
             self.ui.font.draw(canvas, &crate::input::pad_text(if input.using_pad { "Press Start" } else { "Press Enter" }),
