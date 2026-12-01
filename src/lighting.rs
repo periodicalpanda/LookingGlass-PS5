@@ -237,14 +237,15 @@ pub fn flares(eye: Vec3, direction: Vec3) {
         for l in lights.borrow().iter().filter(|l| l.flare) {
             let right = direction.cross(Vec3::Z).try_normalize().unwrap_or(Vec3::X);
             let up = right.cross(direction).normalize_or_zero();
-            let r = (if l.radius > 1. { l.radius * 0.3 } else { l.radius }).clamp(8., 48.);
-            let color: [u8; 4] = Color::new(
-                l.color.x,
-                l.color.y,
-                l.color.z,
-                (eye.distance(l.position) / 32.).min(1.),
-            )
-            .into();
+            // alice.exe FUN_004a0960 draws each flagged dlight (flags & 3) as a screen-space
+            // quad of constant half-size (FUN_004a0680, r_flare size cvar), tinted by the
+            // light colour. The cvar value is not recovered: ~0.032 of the view distance
+            // matches the recorded native halo.
+            let distance = eye.distance(l.position);
+            let r = if l.radius > 1. { distance * 0.032 } else { l.radius }.clamp(8., 4000.);
+            let peak = l.color.max_element().max(0.001);
+            let tint = if l.radius > 1. { l.color / peak * 0.85 } else { l.color };
+            let color: [u8; 4] = Color::new(tint.x, tint.y, tint.z, (distance / 32.).min(1.)).into();
             let vertices = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)]
                 .into_iter()
                 .map(|(x, y)| Vertex {
