@@ -34,6 +34,22 @@ pub fn set_grid(grid: crate::bsp::LightGrid) {
 pub fn grid_light(point: Vec3) -> Option<crate::bsp::GridLight> {
     GRID.with(|g| g.borrow().as_ref().and_then(|g| g.sample(point)))
 }
+/// Runs `draw` without the dynamic lights positioned within `radius` of `point`: an entity does not
+/// receive the light its own emitter carries (the centipede larva's dim red dlight tints Alice
+/// and the floor, not the larva).
+pub fn without_lights_near<R>(point: Vec3, radius: f32, draw: impl FnOnce() -> R) -> R {
+    let saved = LIGHTS.with(|v| {
+        let mut v = v.borrow_mut();
+        let saved = v.clone();
+        v.retain(|l| l.position.distance(point) > radius);
+        saved
+    });
+    APPLIED.with(|a| a.borrow_mut().clear());
+    let result = draw();
+    LIGHTS.with(|v| *v.borrow_mut() = saved);
+    APPLIED.with(|a| a.borrow_mut().clear());
+    result
+}
 /// Runs `draw` with no map lightgrid (menu scenes that are not placed inside a map).
 pub fn without_grid<R>(draw: impl FnOnce() -> R) -> R {
     let saved = GRID.with(|g| g.borrow_mut().take());
