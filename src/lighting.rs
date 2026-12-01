@@ -242,14 +242,16 @@ pub fn flares(eye: Vec3, direction: Vec3) {
             // light colour. The cvar value is not recovered: ~0.032 of the view distance
             // matches the recorded native halo.
             let distance = eye.distance(l.position);
-            let r = if l.radius > 1. { distance * 0.032 } else { l.radius }.clamp(8., 4000.);
+            let r = if l.radius > 1. { distance * 0.06 } else { l.radius }.clamp(8., 4000.);
             let peak = l.color.max_element().max(0.001);
-            let tint = if l.radius > 1. { l.color / peak * 0.85 } else { l.color };
+            let tint = if l.radius > 1. { (l.color / peak).lerp(Vec3::ONE, 0.3) } else { l.color };
             let color: [u8; 4] = Color::new(tint.x, tint.y, tint.z, (distance / 32.).min(1.)).into();
+            // Native halo reads as a bright core inside a soft glow: a wide and a tight pass.
+            for scale in [1., 0.45] {
             let vertices = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)]
                 .into_iter()
                 .map(|(x, y)| Vertex {
-                    position: l.position + (right * x + up * y) * r,
+                    position: l.position + (right * x + up * y) * r * scale,
                     uv: vec2(x * 0.5 + 0.5, 0.5 - y * 0.5),
                     normal: Vec4::ZERO,
                     color,
@@ -263,6 +265,7 @@ pub fn flares(eye: Vec3, direction: Vec3) {
                 },
                 crate::materials::Blend::Add,
             );
+            }
         }
     });
 }
