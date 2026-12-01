@@ -477,11 +477,17 @@ impl Battle {
     fn move_toward(&mut self, w: &World, delta: Vec3, speed: f32, slide: bool) -> bool {
         let dir = delta.with_z(0.).normalize_or_zero();
         let mut go = |this: &mut Self, angle: f32| {
-            let at = combat::walk_body(
+            // Actor::TryMove (fgamex86 0x10017020): the actor's own bounding box (+-128 x +-128 x
+            // 452 for the Centipede), 31 unit step, ground normal z >= 0.7, no corner support test.
+            let at = combat::walk_body_slope(
                 w,
                 this.pose.translation,
                 Quat::from_rotation_z(angle) * dir * speed.clamp(0., 600.) * STEP,
-                vec3(96., 96., 96.),
+                vec3(128., 128., 226.),
+                0,
+                31.,
+                false,
+                0.7,
             );
             let moved = at.distance_squared(this.pose.translation) > 0.0001;
             if moved {
@@ -511,27 +517,6 @@ impl Battle {
                         self.detour_until = self.clock + 2.;
                         return true;
                     }
-                }
-            }
-        }
-        slide && self.unstick(w)
-    }
-    /// A body that starts inside geometry (a crystal edge, a wedged corner) is refused by every
-    /// walk; push it to the nearest clear spot so the chase can resume instead of freezing.
-    fn unstick(&mut self, w: &World) -> bool {
-        let half = vec3(96., 96., 96.);
-        let at = |p: Vec3| w.sweep(p + Vec3::Z * (half.z + 0.1), p + Vec3::Z * (half.z + 0.1), half).start_solid;
-        let here = self.pose.translation;
-        if !at(here) {
-            return false;
-        }
-        for radius in [16., 32., 48., 64., 96., 128., 160., 192.] {
-            for k in 0..16 {
-                let angle = k as f32 * std::f32::consts::TAU / 16.;
-                let p = here + vec3(angle.cos(), angle.sin(), 0.) * radius;
-                if !at(p) {
-                    self.pose.translation = p;
-                    return true;
                 }
             }
         }
