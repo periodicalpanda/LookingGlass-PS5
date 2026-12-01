@@ -387,6 +387,10 @@ impl LevelController for Encounter {
             p.threatened((c.threatens)(&p.target(BASE + 100 + *id)));
             p.update(c.dt, c.world, c.player.eye(), &self.data, &mut out);
         }
+        crate::chess::Piece::separate(
+            &mut self.saved.pieces.iter_mut().map(|(_, p)| p).collect::<Vec<_>>(),
+            c.world,
+        );
         if self.saved.phase == Phase::Fight {
             self.saved.remainder += f64::from(c.dt.min(0.1));
             while self.saved.remainder + 1e-9 >= 1. / 120. {
