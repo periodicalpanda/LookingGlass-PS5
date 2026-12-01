@@ -542,6 +542,10 @@ impl Realm {
                 }
             }
         }
+        CombatPiece::separate(
+            &mut self.saved.cast.iter_mut().map(|a| &mut a.piece).collect::<Vec<_>>(),
+            world,
+        );
         for h in hits {
             self.cast_hit(h);
         }
