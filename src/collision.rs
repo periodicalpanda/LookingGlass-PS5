@@ -204,6 +204,8 @@ pub struct Collider {
     hulls: std::sync::Arc<Vec<Hull>>,
     bounds: Option<Bounds>,
     lazy: Option<std::sync::Arc<model_shape::Placed>>,
+    /// An upward-facing side of this inline model carries SURF_SLICK (scripted ice platforms).
+    slick: bool,
 }
 /// A brush-entity or moving liquid volume, published by a level controller each frame.
 /// `contents` carries the liquid bits (`LIQUID_MASK`); the volume may move between frames.
@@ -273,6 +275,7 @@ impl Collider {
             hulls: std::sync::Arc::new(hulls),
             bounds,
             lazy: None,
+            slick: false,
         }
     }
     pub fn triangles(triangles: &[[Vec3; 3]], origin: Vec3, rotation: Quat) -> Self {
@@ -301,6 +304,7 @@ impl Collider {
             .get(index)
             .ok_or_else(|| anyhow::anyhow!("Invalid inline model {index}"))?;
         let mut hulls = Vec::new();
+        let mut slick = false;
         for i in model.brushes.clone() {
             let brush = &map.brushes[i];
             if solids_only && map.shaders[brush.shader].contents & PLAYER_MASK == 0 {
@@ -311,8 +315,14 @@ impl Collider {
                 .map(|&p| map.planes[p])
                 .collect::<Vec<_>>();
             hulls.push(Hull::transformed(&planes, origin, rotation)?);
+            slick |= brush.sides.clone().any(|i| {
+                map.planes[map.side_planes[i]].normal.z >= 0.7
+                    && is_slick_shader(&map.shaders[map.side_shaders[i]])
+            });
         }
-        Ok(Self::from_hulls(hulls))
+        let mut collider = Self::from_hulls(hulls);
+        collider.slick = slick;
+        Ok(collider)
     }
     pub fn trace(&self, start: Vec3, end: Vec3, half: Vec3) -> Trace {
         let mut out = Trace::default();
@@ -467,6 +477,8 @@ pub struct World {
     /// Collidable geometry whose shader carries SURF_SLICK (0x2): the native ground trace's
     /// surface flag, which makes the player's floor slippery.
     slick: Vec<Hull>,
+    /// Cleared on maps without ice physics, so stray flags never change Alice's footing.
+    slick_enabled: bool,
     camera_obstacles: Vec<Collider>,
     liquids: Vec<(i32, Hull)>,
     dynamic_liquids: Vec<Liquid>,
@@ -579,6 +591,7 @@ impl World {
             weapon_obstacles: Vec::new(),
             bodies: Vec::new(),
             slick,
+            slick_enabled: true,
             camera_obstacles: Vec::new(),
             liquids,
             dynamic_liquids: Vec::new(),
@@ -594,12 +607,18 @@ impl World {
     /// Drop all slick floors: only Icy Reception and the centipede slide tunnels use them.
     pub fn clear_slick(&mut self) {
         self.slick.clear();
+        self.slick_enabled = false;
     }
     /// Whether the ground under Alice's feet is slick. The native ground trace records the
     /// surface flags it lands on (Entity::CheckGround) and SURF_SLICK (0x2) on the shader makes
     /// the floor slippery: the Icy Reception ice, ice walls, and the bone and rock beside them.
+    /// Scripted inline models (the reflective ice platforms) count through their own flag.
     pub fn on_ice(&self, feet: Vec3) -> bool {
-        if self.slick.is_empty() {
+        if !self.slick_enabled {
+            return false;
+        }
+        let moving = self.dynamic.iter().any(|c| c.slick);
+        if self.slick.is_empty() && !moving {
             return false;
         }
         let start = feet + PLAYER_CENTER + Vec3::Z * 1.;
@@ -607,6 +626,12 @@ impl World {
         let mut slick = Trace::default();
         for hull in &self.slick {
             clip_hull(hull, start, end, PLAYER_HALF, &mut slick);
+        }
+        for c in self.dynamic.iter().filter(|c| c.slick) {
+            let t = c.trace(start, end, PLAYER_HALF);
+            if t.fraction < slick.fraction && !t.start_solid {
+                slick = t;
+            }
         }
         if slick.fraction >= 1. || slick.normal.z < 0.7 {
             return false;
@@ -874,6 +899,7 @@ impl World {
             weapon_obstacles: Vec::new(),
             bodies: Vec::new(),
             slick: Vec::new(),
+            slick_enabled: true,
             camera_obstacles: Vec::new(),
             liquids: Vec::new(),
             dynamic_liquids: Vec::new(),
