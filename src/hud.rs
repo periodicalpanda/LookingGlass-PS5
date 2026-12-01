@@ -32,7 +32,7 @@ pub fn air(breath: &crate::water::Breath, ui: &crate::ui::Ui) {
 }
 
 thread_local! {
-    static FXCOUNT: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+    static FXCOUNT: std::cell::Cell<(usize, usize, usize)> = const { std::cell::Cell::new((0, 0, 0)) };
     static FXTIME: std::cell::Cell<[f32; 3]> = const { std::cell::Cell::new([0.; 3]) };
     static PERF: std::cell::Cell<(f32, usize, usize)> = const { std::cell::Cell::new((0., 0, 0)) };
     static SPLIT: std::cell::Cell<[f32; 5]> = const { std::cell::Cell::new([0.; 5]) };
@@ -75,8 +75,8 @@ pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f
     });
 }
 /// Effect triangles and groups queued for this frame's depth-sorted flush.
-pub fn set_fx(triangles: usize, groups: usize) {
-    FXCOUNT.with(|c| c.set((triangles, groups)));
+pub fn set_fx(triangles: usize, groups: usize, runs: usize) {
+    FXCOUNT.with(|c| c.set((triangles, groups, runs)));
 }
 /// CPU milliseconds spent building the last frame, with its draw-pass and animated-vertex counts.
 pub fn set_perf(cpu_ms: f32, draws: usize, verts: usize) {
@@ -344,8 +344,8 @@ impl Hud {
                     .collect::<Vec<_>>().join("  "))
             };
             let t = FXTIME.with(std::cell::Cell::get);
-            let (tris, groups) = FXCOUNT.with(std::cell::Cell::get);
-            let fx_row = format!("fx sort {:.1}  runs {:.1}  flush {:.1}  tris {tris}  groups {groups}", t[0], t[1], t[2]);
+            let (tris, groups, runs_n) = FXCOUNT.with(std::cell::Cell::get);
+            let fx_row = format!("fx sort {:.1}  runs {:.1}  flush {:.1}  tris {tris}  groups {groups}  draws {runs_n}", t[0], t[1], t[2]);
             let rows = [rows.to_vec(), vec![fx_row, hitch_row]].concat();
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));

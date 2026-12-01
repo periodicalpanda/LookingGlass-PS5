@@ -261,11 +261,12 @@ pub fn finish() -> (usize, usize) {
     }
     order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
     drop(sort_span);
-    crate::hud::set_fx(order.len(), groups.len());
+    let mut run_count = 0usize;
     let runs_span = crate::frame_profile::span("fx_runs");
     crate::render::depth_read_only(|| {
         let mut start = 0;
         while start < order.len() {
+            run_count += 1;
             let group = order[start].1;
             let mut end = start + 1;
             let passes = &groups[group].passes;
@@ -325,6 +326,7 @@ pub fn finish() -> (usize, usize) {
         }
     });
     drop(runs_span);
+    crate::hud::set_fx(order.len(), groups.len(), run_count);
     {
         let _flush = crate::frame_profile::span("fx_flush");
         unsafe {
