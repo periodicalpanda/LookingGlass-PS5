@@ -18,10 +18,10 @@ uniform mat4 Model; uniform mat4 Projection;
 void main() { gl_Position = Projection * Model * vec4(position, 1); color = color0 / 255.0; uv = texcoord; }";
 const SWIRL: &str = "#version 100
 precision lowp float; varying vec2 uv; varying vec4 color; uniform sampler2D Texture; uniform vec2 Shift;
-void main() { vec3 t = texture2D(Texture, uv + Shift).rgb; gl_FragColor = vec4(mix(vec3(0.5), t, color.a), 1.0); }";
+void main() { vec3 t = texture2D(Texture, uv + Shift).rgb; gl_FragColor = vec4(t * color.rgb, 1.0); }";
 const VIGNETTE: &str = "#version 100
 precision lowp float; varying vec2 uv; varying vec4 color; uniform sampler2D Texture;
-void main() { float a = texture2D(Texture, uv).a; gl_FragColor = vec4(1.0, 1.0, 1.0, mix(1.0, a, color.a)); }";
+void main() { float a = texture2D(Texture, uv).a; gl_FragColor = vec4(1.0, 1.0, 1.0, a * color.a); }";
 
 const BLINK: f32 = 0.15; // cam_fadeout 0.15 black
 const ON: f32 = 0.1; // wait 0.1, drugview 1, cam_fadein 0.6
@@ -133,7 +133,8 @@ impl DrugView {
         let (w, h) = (screen_width(), screen_height());
         let a = Self::strength(t);
         if a > 0. {
-            let tint = Color::new(1., 1., 1., a.min(1.));
+            let a = a.min(1.);
+            let tint = Color::new(a, a, a, a); // engine passes the fade colour premultiplied: (1,1,1)*alpha
             if let (Some(tex), Some(m)) = (&self.swirl, &self.swirl_material) {
                 // tcMod turb sin base .1 amp .05 phase .1 freq .08, then rotate 8 deg/s; stretched
                 // past the screen so the corners stay covered.
