@@ -79,6 +79,8 @@ struct Spec {
     color: Vec3,
     random_roll: bool,
     sphere: bool,
+    /// `inwardsphere R`: spawn on a sphere of radius R, facing the centre (velocity x runs inward).
+    inward: Option<f32>,
     start_off: bool,
     /// First `angles` value: a sprite emitted at pitch 90 lies flat (the splash ripple rings).
     angles_pitch: Option<f32>,
@@ -114,6 +116,7 @@ impl Default for Spec {
             color: Vec3::ONE,
             random_roll: false,
             sphere: false,
+            inward: None,
             start_off: false,
             angles_pitch: None,
             flat: false,
@@ -240,6 +243,7 @@ fn parse(text: &str) -> Vec<Spec> {
             }
             "randomroll" => s.random_roll = true,
             "sphere" => s.sphere = true,
+            "inwardsphere" => s.inward = Some(n(1).unwrap_or(0.).clamp(0., 4096.)),
             "startoff" => s.start_off = true,
             "angles" => s.angles_pitch = n(1),
             _ => {}
@@ -994,9 +998,24 @@ impl Steam {
                 if self.puffs.len() >= 4096 {
                     break;
                 }
-                let offset = sampled(e.spec.offset, &mut self.seed)
+                let mut offset = sampled(e.spec.offset, &mut self.seed)
                     + e.rotation * sampled(e.spec.axis_offset, &mut self.seed);
-                let axis = if e.spec.sphere {
+                let mut inward_frame = None;
+                if let Some(radius) = e.spec.inward {
+                    let out = vec3(
+                        random(&mut self.seed) * 2. - 1.,
+                        random(&mut self.seed) * 2. - 1.,
+                        random(&mut self.seed) * 2. - 1.,
+                    )
+                    .normalize_or_zero();
+                    if out != Vec3::ZERO {
+                        offset += out * radius;
+                        inward_frame = Some(Quat::from_rotation_arc(Vec3::X, -out));
+                    }
+                }
+                let axis = if let Some(frame) = inward_frame {
+                    frame * Vec3::X
+                } else if e.spec.sphere {
                     vec3(
                         random(&mut self.seed) * 2. - 1.,
                         random(&mut self.seed) * 2. - 1.,
@@ -1006,7 +1025,8 @@ impl Steam {
                 } else {
                     e.rotation * Vec3::X
                 };
-                let velocity = sampled(e.spec.velocity, &mut self.seed) + axis * e.spec.forward;
+                let local = sampled(e.spec.velocity, &mut self.seed);
+                let velocity = inward_frame.map_or(local, |f| f * local) + axis * e.spec.forward;
                 self.puffs.push(Puff {
                     position: e.origin + offset * e.scale,
                     constraint_center: e.origin + offset,
