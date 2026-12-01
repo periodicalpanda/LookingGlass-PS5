@@ -43,7 +43,7 @@ pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f
         get(&["world_draw"]),
         get(&["npcs", "movers"]),
         get(&["particles", "scene_particles_etc", "level_art_draw", "level_art_effects"]),
-        get(&["lighting_select"]),
+        get(&["lighting_select", "figure_shadows"]),
         0.,
     ];
     v[4] = (cpu_ms - v[..4].iter().sum::<f32>()).max(0.);

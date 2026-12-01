@@ -363,6 +363,7 @@ pub fn queue_figure(feet: Vec3, triangles: Vec<[Vec3; 3]>) {
 }
 /// Draw (and clear) the queued actor shadows: nearest `MAX_FIGURES` to the camera.
 pub fn flush_figures(world: &World, camera: Vec3) {
+    let _span = crate::frame_profile::span("figure_shadows");
     const MAX_FIGURES: usize = 16;
     const MAX_DISTANCE: f32 = 2500.;
     let mut queued = FIGURE_QUEUE.with(|q| std::mem::take(&mut *q.borrow_mut()));
@@ -416,16 +417,23 @@ fn figure_shadow_slot(slot: usize, world: &World, feet: Vec3, triangles: &[[Vec3
         }
         let lo = a.min(b).min(c).floor().max(Vec2::ZERO);
         let hi = a.max(b).max(c).ceil().min(Vec2::splat(n as f32 - 1.));
+        if hi.x < lo.x || hi.y < lo.y {
+            continue;
+        }
+        // Edge functions are linear in the pixel centre, so step them instead of dividing per pixel;
+        // the inside test (all barycentrics >= 0, area > 0) is unchanged.
+        let (step0, step1) = (vec2(b.y - c.y, c.x - b.x), vec2(c.y - a.y, a.x - c.x));
         for y in lo.y as usize..=hi.y as usize {
-            for x in lo.x as usize..=hi.x as usize {
-                let p = vec2(x as f32 + 0.5, y as f32 + 0.5);
-                let w0 = (b - p).perp_dot(c - p) / area;
-                let w1 = (c - p).perp_dot(a - p) / area;
-                let w2 = 1. - w0 - w1;
-                if w0 >= 0. && w1 >= 0. && w2 >= 0. {
-                    let l = &mut layers[y * n + x];
+            let start = vec2(lo.x + 0.5, y as f32 + 0.5);
+            let mut e0 = (b - start).perp_dot(c - start);
+            let mut e1 = (c - start).perp_dot(a - start);
+            let row = &mut layers[y * n..(y + 1) * n];
+            for l in &mut row[lo.x as usize..=hi.x as usize] {
+                if e0 >= 0. && e1 >= 0. && area - e0 - e1 >= 0. {
                     *l = l.saturating_add(1);
                 }
+                e0 += step0.x;
+                e1 += step1.x;
             }
         }
     }
