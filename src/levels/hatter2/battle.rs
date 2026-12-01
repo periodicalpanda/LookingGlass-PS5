@@ -51,6 +51,9 @@ pub(super) struct Boss {
     random: u32,
     pain: f32,
     pain_wait: f32,
+    /// PAIN_YAW pick: 0 pain_right, 1 pain_front, 2 pain_left.
+    #[serde(default)]
+    pain_side: u8,
     /// Seconds since the last 20 Hz actor think (state transitions are only evaluated on thinks).
     #[serde(default)]
     think: f32,
@@ -71,6 +74,7 @@ impl Boss {
             random: 0x4a77e2,
             pain: 0.,
             pain_wait: 0.,
+            pain_side: 1,
             think: 0.,
         }
     }
@@ -110,7 +114,11 @@ impl Boss {
             Action::CupOpen => "attack_saucer_open",
             Action::Cup => "attack_saucer_fire",
             Action::CupClose => "attack_saucer_close",
-            Action::Pain => "pain_front",
+            Action::Pain => match self.pain_side {
+                0 => "pain_right",
+                2 => "pain_left",
+                _ => "pain_front",
+            },
             Action::Stand => "ready_2_stand",
             Action::DeathStart => "death_start",
             Action::Malfunction => "death_malfunction",
@@ -145,6 +153,17 @@ impl Boss {
         if self.pain >= 75. && self.pain_wait == 0. {
             self.pain = 0.;
             self.pain_wait = 1.;
+            // PAIN_YAW (c_madhatter.st): angle of the blow relative to facing, < -35 right,
+            // < 35 front, otherwise left. Unknown direction keeps the front clip.
+            self.pain_side = 1;
+            if h.knockback.truncate().length_squared() > 1e-4 {
+                let from = -h.knockback;
+                let rel = (from.y.atan2(from.x) - self.yaw + std::f32::consts::PI)
+                    .rem_euclid(std::f32::consts::TAU)
+                    - std::f32::consts::PI;
+                let deg = rel.to_degrees();
+                self.pain_side = if deg < -35. { 0 } else if deg < 35. { 1 } else { 2 };
+            }
             self.set(Action::Pain);
         }
     }
