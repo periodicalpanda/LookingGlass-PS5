@@ -680,7 +680,10 @@ impl Resident {
                 self.health() > 0.,
                 Transform {
                     translation: self.position(),
-                    rotation: Quat::from_rotation_z(self.yaw()),
+                    rotation: match &self.body {
+                        Body::Boojum(b) => b.rotation(),
+                        _ => Quat::from_rotation_z(self.yaw()),
+                    },
                 },
                 scale,
                 fullbright,
@@ -763,6 +766,8 @@ pub(super) fn boo_timing(data: &Data) -> boojum::Timing {
         attack: data.clips["attack_scream"].duration(),
         pain: data.clips["pain1"].duration(),
         death: data.clips["death_part01"].duration(),
+        fly: data.clips["fly"].duration(),
+        start: data.clips["idle_to_fly"].duration(),
         mouth: std::array::from_fn(|i| {
             let clip = &data.clips["attack_scream"];
             crate::clockwork::Rig::tag(
