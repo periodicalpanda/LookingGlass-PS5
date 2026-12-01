@@ -16,6 +16,26 @@ impl Centipede {
     pub fn slide_start(&self) -> f32 {
         self.shove_start() + self.data.rigs["c_armyant"].duration("attack_2_start")
     }
+    /// ant_trigger1 enables at the shove; the original's stand-in Alice then slides down the
+    /// tunnel under the level's own push volumes until the script warps her to the handoff.
+    fn step_fake(&mut self, w: &World) {
+        let elapsed = self.saved.time - self.slide_start();
+        if elapsed < 0. {
+            self.fake = None;
+            return;
+        }
+        let elapsed = elapsed.min(3.);
+        if self.fake.as_ref().is_none_or(|(_, t)| *t > elapsed) {
+            let mut start = Player::new(self.data.points["alice_pos1"].translation);
+            start.grounded = true;
+            self.fake = Some((start, 0.));
+        }
+        let (body, t) = self.fake.as_mut().unwrap();
+        while *t + crate::movement::FIXED_DT <= elapsed {
+            body.tick(w, crate::movement::Controls::default());
+            *t += crate::movement::FIXED_DT;
+        }
+    }
     pub fn finish_intro(&mut self, w: &World, p: &mut Player) -> Result<()> {
         crate::cinematic::land_player(p, w, self.data.points["alice_slide_pos1"])?;
         self.phase(Phase::Slide);
@@ -24,13 +44,16 @@ impl Centipede {
     pub fn advance_scene(&mut self, map: &Bsp, w: &mut World, p: &mut Player) -> Result<()> {
         // The tunnel slope is unwalkable in the original: Alice slides down it with
         // gravity alone, no input needed.
-        if self.saved.phase == Phase::Slide {
+        if self.saved.phase == Phase::Slide
+            || self.saved.phase == Phase::Intro && self.saved.time >= self.slide_start()
+        {
             crate::movement::set_min_ground_z(0.7);
         } else {
             crate::movement::reset_min_ground_z();
         }
         match self.saved.phase {
             Phase::Intro => {
+                self.step_fake(w);
                 if self.saved.time >= self.slide_start() + 3.5 {
                     self.finish_intro(w, p)?;
                 }
@@ -40,6 +63,7 @@ impl Centipede {
                     crate::cinematic::land_player(p, w, self.data.points["alice_pos3"])?;
                     self.saved.battle.shots.clear();
                     self.saved.battle.larvae.clear();
+                    self.saved.battle.larva_ids.clear();
                     self.phase(Phase::Drop);
                 }
             }
@@ -130,10 +154,12 @@ impl Centipede {
                 p.translation = p.translation.lerp(goal.translation, f);
                 if t >= self.slide_start() {
                     let elapsed = t - self.slide_start();
-                    p.translation = p.translation.lerp(
-                        self.data.points["alice_slide_pos1"].translation,
-                        (elapsed / 3.).clamp(0., 1.),
-                    );
+                    if let Some((body, _)) = &self.fake {
+                        p.translation = body.feet;
+                    }
+                    if elapsed >= 3. {
+                        p.translation = self.data.points["alice_slide_pos1"].translation;
+                    }
                     Some(("slide", elapsed, true, p, 1.))
                 } else {
                     Some((

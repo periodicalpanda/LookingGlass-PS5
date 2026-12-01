@@ -56,6 +56,11 @@ pub(super) struct Battle {
     pub grab_feet: Vec3,
     pub victim_feet: Vec3,
     pub larvae: Vec<Insect>,
+    /// Spawn serial per larva slot: slots are reused, but a death reward belongs to one larva.
+    #[serde(default)]
+    pub larva_ids: Vec<u32>,
+    #[serde(default)]
+    pub larva_serial: u32,
     pub shots: Vec<Shot>,
     pub random: u32,
     pub accumulator: f64,
@@ -96,6 +101,8 @@ impl Battle {
             grab_feet: Vec3::ZERO,
             victim_feet: Vec3::ZERO,
             larvae: vec![],
+            larva_ids: vec![],
+            larva_serial: 0,
             shots: vec![],
             random: 0xc312f2,
             accumulator: 0.,
@@ -349,6 +356,19 @@ impl Battle {
                 .map(|(i, l)| l.target(BASE + 100 + i)),
         );
         targets
+    }
+    pub fn loot_sources(&self) -> Vec<crate::loot::Source> {
+        // The boss's bugs are the original larva actors: each death drops a small essence.
+        self.larvae
+            .iter()
+            .enumerate()
+            .map(|(i, l)| crate::loot::Source {
+                id: super::BASE + 1000 + self.larva_ids.get(i).copied().filter(|n| *n > 0).unwrap_or(900 + i as u32) as usize,
+                feet: l.feet,
+                grade: crate::loot::Grade::Small,
+                dead: l.health <= 0.,
+            })
+            .collect()
     }
     pub fn hit(&mut self, h: Hit, d: &data::Data) -> Option<&'static str> {
         if h.id >= BASE + 100 {
@@ -678,6 +698,9 @@ impl Battle {
                                 );
                                 // A malformed original second launch token is resolved to 250 units/s.
                                 l.launch(aim * if n == 0 { 150. } else { 250. } + Vec3::Z * 150.);
+                                self.larva_serial += 1;
+                                self.larva_ids.resize(self.larvae.len().max(slot + 1), 0);
+                                self.larva_ids[slot] = self.larva_serial;
                                 if slot == self.larvae.len() {
                                     self.larvae.push(l);
                                 } else {

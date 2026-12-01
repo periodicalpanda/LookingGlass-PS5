@@ -102,6 +102,8 @@ struct Centipede {
     poses: Vec<(usize, Vec3, Quat)>,
     alive: bool,
     arena_trigger: Collider,
+    /// The cutscene's stand-in Alice, launched by ant_trigger1 and left to slide on her own.
+    fake: Option<(Player, f32)>,
 }
 impl Centipede {
     fn load(a: &mut Assets, map: &Bsp) -> Result<Self> {
@@ -134,6 +136,7 @@ impl Centipede {
             poses: vec![],
             alive: true,
             arena_trigger: coop::arena_trigger(map)?,
+            fake: None,
         };
         o.rebuild(map)?;
         Ok(o)
@@ -297,6 +300,9 @@ impl LevelController for Centipede {
                     self.saved.phase != Phase::Intro || self.saved.time >= self.slide_start();
             }
         }
+    }
+    fn loot_sources(&self) -> Vec<crate::loot::Source> {
+        self.saved.battle.loot_sources()
     }
     fn scripted(&self) -> bool {
         matches!(
