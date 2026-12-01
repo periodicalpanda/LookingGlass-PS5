@@ -1057,7 +1057,37 @@ impl Steam {
             atmosphere.apply(m, camera);
         }
     }
-    pub fn draw_one(&self, index: usize, camera: Vec3, direction: Vec3) {
+    /// Draw puffs in the given order, merging consecutive ones that share a texture and blend
+    /// into a single mesh (same quads, same order, far fewer effect submissions).
+    pub fn draw_ordered(&self, order: &[usize], camera: Vec3) {
+        let mut batch: Option<(Texture2D, bool, Vec<Vertex>, Vec<u16>)> = None;
+        let flush = |batch: &mut Option<(Texture2D, bool, Vec<Vertex>, Vec<u16>)>, this: &Self| {
+            if let Some((texture, additive, vertices, indices)) = batch.take() {
+                gl_use_material(&this.materials[usize::from(additive)]);
+                crate::render_fx::effect(
+                    &Mesh { vertices, indices, texture: Some(texture) },
+                    if additive { crate::materials::Blend::Add } else { crate::materials::Blend::Alpha },
+                );
+            }
+        };
+        for &i in order {
+            let direction = (self.puffs[i].position - camera).normalize_or_zero();
+            let (quad, texture, additive) = self.puff_quad(i, camera, direction);
+            let same = batch.as_ref().is_some_and(|(t, a, v, _)| {
+                *a == additive && t.raw_miniquad_id() == texture.raw_miniquad_id() && v.len() + 4 <= 65532
+            });
+            if !same {
+                flush(&mut batch, self);
+                batch = Some((texture, additive, Vec::new(), Vec::new()));
+            }
+            let (_, _, vertices, indices) = batch.as_mut().unwrap();
+            let base = vertices.len() as u16;
+            vertices.extend(quad);
+            indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+        flush(&mut batch, self);
+    }
+    fn puff_quad(&self, index: usize, camera: Vec3, direction: Vec3) -> ([Vertex; 4], Texture2D, bool) {
         let p = &self.puffs[index];
         let e = &self.emitters[p.emitter];
         let (right, up) = if e.spec.flat {
@@ -1066,7 +1096,6 @@ impl Steam {
             let right = direction.cross(Vec3::Z).try_normalize().unwrap_or(Vec3::X);
             (right, right.cross(direction).normalize_or_zero())
         };
-        gl_use_material(&self.materials[usize::from(e.additive)]);
         let radius = p.size * (1. + e.spec.growth * p.age).max(0.);
         let x = (right * p.roll.cos() + up * p.roll.sin()) * radius;
         let y = (-right * p.roll.sin() + up * p.roll.cos()) * radius;
@@ -1075,32 +1104,22 @@ impl Steam {
             * (p.age / e.spec.fade_in.max(0.02)).min(1.)
             * (camera.distance(p.position) / 28.).min(1.);
         let color = Color::new(e.spec.color.x, e.spec.color.y, e.spec.color.z, opacity);
-        let vertices = [
-            p.position - x - y,
-            p.position + x - y,
-            p.position + x + y,
-            p.position - x + y,
-        ]
-        .into_iter()
-        .zip([vec2(0., 1.), vec2(1., 1.), vec2(1., 0.), vec2(0., 0.)])
-        .map(|(position, uv)| Vertex {
-            position,
-            uv,
+        let corners = [p.position - x - y, p.position + x - y, p.position + x + y, p.position - x + y];
+        let uvs = [vec2(0., 1.), vec2(1., 1.), vec2(1., 0.), vec2(0., 0.)];
+        let quad = std::array::from_fn(|k| Vertex {
+            position: corners[k],
+            uv: uvs[k],
             color: color.into(),
             normal: Vec4::ZERO,
-        })
-        .collect();
+        });
+        (quad, e.textures[e.stage.frame(p.age)].clone(), e.additive)
+    }
+    pub fn draw_one(&self, index: usize, camera: Vec3, direction: Vec3) {
+        let (vertices, texture, additive) = self.puff_quad(index, camera, direction);
+        gl_use_material(&self.materials[usize::from(additive)]);
         crate::render_fx::effect(
-            &Mesh {
-                vertices,
-                indices: vec![0, 1, 2, 0, 2, 3],
-                texture: Some(e.textures[e.stage.frame(p.age)].clone()),
-            },
-            if e.additive {
-                crate::materials::Blend::Add
-            } else {
-                crate::materials::Blend::Alpha
-            },
+            &Mesh { vertices: vertices.to_vec(), indices: vec![0, 1, 2, 0, 2, 3], texture: Some(texture) },
+            if additive { crate::materials::Blend::Add } else { crate::materials::Blend::Alpha },
         );
     }
 }
@@ -1536,13 +1555,8 @@ impl Attached {
             .map(|(i, p)| (i, p.position.distance_squared(camera)))
             .collect();
         order.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for (i, _) in order {
-            self.steam.draw_one(
-                i,
-                camera,
-                (self.steam.puffs[i].position - camera).normalize_or_zero(),
-            );
-        }
+        let order: Vec<usize> = order.into_iter().map(|(i, _)| i).collect();
+        self.steam.draw_ordered(&order, camera);
         gl_use_default_material();
     }
     fn sample(
