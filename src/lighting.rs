@@ -74,6 +74,16 @@ pub fn fragment(source: &str) -> String {
         s+=&format!("if(FxColor{i}.w>0.5&&FxColor{i}.w<1.5)light+=FxColor{i}.rgb*max(0.0,1.0-distance(position,FxLight{i}.xyz)/max(FxLight{i}.w,0.001));\n");
     }
     s += "return light;}\n";
+    // Non-additive lights through the same projected lobe (FUN_0048ce10, blend DST_COLOR ONE):
+    // the pass adds framebuffer*src, so it scales the already lit pixel instead of the bare
+    // texture. Only for surfaces with a known normal.
+    s += "vec3 projectedFlat(vec3 position, vec3 n){vec3 light=vec3(0.0);vec3 d;float r;float h;float rho;float k;\n";
+    for i in 0..8 {
+        s+=&format!(
+            "if(FxColor{i}.w>0.5&&FxColor{i}.w<1.5){{d=FxLight{i}.xyz-position;r=max(FxLight{i}.w,0.001);\
+h=dot(d,n);rho=length(d-n*h);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0)*0.984;light+=FxColor{i}.rgb*k;}}\n");
+    }
+    s += "return light;}\n";
     // Additive lights as the original projected-light pass computes them
     // (alice.exe FUN_0048ce10): colour scaled by 1-|plane distance|/radius, times the
     // gfx/2d/proj_lobe radial ramp whose edge sits at two thirds of the radius in the

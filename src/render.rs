@@ -64,7 +64,7 @@ void main(){
  if(lm.z>0.5&&FxModel<0.5){float index=floor(lm.z-1.0+0.1);vec2 tile=vec2(mod(index,AtlasGrid.x),floor(index/AtlasGrid.x));vec2 sampleUV=(tile+clamp(lm.xy,vec2(0.5/128.0),vec2(127.5/128.0)))/AtlasGrid;lighting=min(vec3(1.0),texture2D(LightAtlas,sampleUV).rgb);}
  vec3 rgb=diffuse.rgb*mix(vec3(1.0),lighting,Lit*(1.0-Fullbright))*Gain.rgb;
  if(FxModel>0.5&&Lit<0.5)rgb*=color.rgb;
- rgb+=diffuse.rgb*dynamicLightFlat(worldPosition)*Gain.rgb;
+ if(dot(faceNormal,faceNormal)>0.5)rgb+=rgb*projectedFlat(worldPosition,faceNormal);else rgb+=diffuse.rgb*dynamicLightFlat(worldPosition)*Gain.rgb;
  if(FxAppearance.z>1.5)rgb=mix(rgb,rgb*vec3(0.65,1.15,0.7),0.6);else if(FxAppearance.z>0.5)rgb=mix(rgb,rgb*vec3(1.3,0.55,0.4),0.6);
  // Additive dlights composite over the lit surface as src*(1-dst)+dst, independent of the
  // surface colour, as the original projected-light pass does with state 0x824.
