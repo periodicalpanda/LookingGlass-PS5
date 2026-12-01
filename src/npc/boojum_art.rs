@@ -30,7 +30,7 @@ impl Art {
         }
         let transform = Transform {
             translation: b.feet,
-            rotation: Quat::from_rotation_z(b.yaw),
+            rotation: b.rotation(),
         };
         let animation = &data.clips[clip];
         let scale = 1. - ((b.time - timing.death) / 1.4).clamp(0., 1.);
