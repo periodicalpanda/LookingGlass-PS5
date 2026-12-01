@@ -757,7 +757,7 @@ impl Resident {
         }
     }
 }
-fn boo_timing(data: &Data) -> boojum::Timing {
+pub(super) fn boo_timing(data: &Data) -> boojum::Timing {
     boojum::Timing {
         frame: data.clips["attack_scream"].frame_time,
         attack: data.clips["attack_scream"].duration(),

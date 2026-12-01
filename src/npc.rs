@@ -6,6 +6,7 @@ pub(crate) fn garden_check(a:&mut Assets)->Result<()> { garden::check(a) }
 pub mod ant_check;
 pub mod electric_check;
 pub mod opening_check;
+mod boojum_art;
 mod burrow_art;
 pub mod burrow_check;
 mod card_art;
@@ -1919,6 +1920,7 @@ pub struct Npcs {
     clock_art: BTreeMap<usize, clock_art::Art>,
     card_art: BTreeMap<usize, card_art::Art>,
     snark_art: BTreeMap<usize, snark_art::Art>,
+    boojum_art: BTreeMap<usize, boojum_art::Art>,
     magma_art: BTreeMap<usize, magma_art::Art>,
     wildlife_art: BTreeMap<usize, wildlife_art::Art>,
     magma_fire: Option<crate::particles::Attached>,
@@ -2025,6 +2027,7 @@ impl Npcs {
         if let Some(g) = &self.garden { g.validate(s.garden.as_ref())?; }
         self.card_art.clear();
         self.snark_art.clear();
+        self.boojum_art.clear();
         self.burrow_art.clear();
         self.magma_art.clear();
         self.wildlife_art.clear();
@@ -2549,6 +2552,7 @@ impl Npcs {
             clock_ambushes: clock_spawns::ambushes(map, name)?,
             card_art: BTreeMap::new(),
             snark_art: BTreeMap::new(),
+            boojum_art: BTreeMap::new(),
             burrow_art: BTreeMap::new(),
             magma_art: BTreeMap::new(),
             wildlife_art: BTreeMap::new(),
@@ -3537,6 +3541,14 @@ impl Npcs {
             let model = &mut self.models[actor.model];
             if let Some(p) = &actor.resident {
                 p.draw(model, fullbright, &self.material);
+                if p.active {
+                    if let resident::Body::Boojum(b) = &p.body {
+                        let art = self.boojum_art.entry(id).or_insert_with(|| {
+                            boojum_art::Art::new(model.own_effect.as_ref())
+                        });
+                        art.fire(b, &model.data, camera, atmosphere);
+                    }
+                }
                 if p.active {
                     if let resident::Body::Snark(g) = &p.body {
                         if let Some(art) = self.snark_art.get_mut(&id) {
