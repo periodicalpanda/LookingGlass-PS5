@@ -78,6 +78,8 @@ pub struct Acting {
     water: bool,
     /// Pose and scale of an ice wand carried by an idle gesture, for its mist emitter.
     pub mount: Option<(Transform, f32)>,
+    /// Root travel (x forward, y left) from idle clip frames passed since the last take.
+    travel: Vec3,
 }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct State {
@@ -142,6 +144,7 @@ impl Acting {
             attacker: None,
             water: false,
             mount: None,
+            travel: Vec3::ZERO,
         })
     }
     pub fn restore(&mut self, state: &State) -> Result<()> {
@@ -318,6 +321,17 @@ impl Acting {
             let clip = &self.clips[&play.clip];
             let before = play.time;
             play.time = (play.time + dt).min(clip.animation.duration());
+            // Native applies an idle clip's per-frame delta to the player's origin (the
+            // gesture steps Alice about 30 units and back) and the camera inherits it.
+            if play.clip == "ready_2_base01" || IDLE_FAMILIES.iter().any(|p| numbered(&play.clip, p)) {
+                let frames = &clip.animation.frames;
+                let ft = clip.animation.frame_time;
+                let from = ((before / ft).floor() as usize).min(frames.len());
+                let to = ((play.time / ft).floor() as usize).min(frames.len());
+                for f in frames.get(from..to.max(from)).unwrap_or(&[]) {
+                    self.travel += f.delta;
+                }
+            }
             self.cues.extend(self.sounds.between(
                 &play.clip,
                 Span {
@@ -394,6 +408,10 @@ impl Acting {
     }
     /// Native `IDLE_CAMERA` (alice_torso.st, `camera frontright`) runs while the legs play
     /// `STAND_IDLE_PLAY`: here the long idle loop or any idle gesture, but never talk or pain.
+    /// Root travel accumulated from idle clip deltas, in Alice's frame (x forward, y left).
+    pub fn take_travel(&mut self) -> Vec3 {
+        std::mem::take(&mut self.travel)
+    }
     pub fn camera_idle(&self) -> bool {
         match &self.state.current {
             Some(p) => !p.clip.starts_with("talk_") && !p.clip.starts_with("pain_"),
@@ -533,7 +551,7 @@ mod tests {
             )
         })
         .collect();
-        Acting { clips, commands: Commands::parse("animations { mallet_idle1 test.ska { server { 2 hideweapon 1 2 attachmodel toy.tik tag_hand } } }").unwrap(), props: BTreeMap::new(), sounds: Sounds::default(), cues: vec![], state: State::default(), dialogue: None, health: None, hurt: false, drop: 0., attacker: None, water: false, mount: None }
+        Acting { clips, commands: Commands::parse("animations { mallet_idle1 test.ska { server { 2 hideweapon 1 2 attachmodel toy.tik tag_hand } } }").unwrap(), props: BTreeMap::new(), sounds: Sounds::default(), cues: vec![], state: State::default(), dialogue: None, health: None, hurt: false, drop: 0., attacker: None, water: false, mount: None, travel: Vec3::ZERO }
     }
     #[test]
     fn fidgets_pause_restore_and_cancel_on_attack_movement_or_equipment_change() {

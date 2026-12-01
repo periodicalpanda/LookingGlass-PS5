@@ -1419,6 +1419,12 @@ impl Character {
             self.actions.unarm(&self.animator.pose);
         }
     }
+    /// World-space displacement from the idle clip's root deltas since the last call.
+    pub fn take_gesture_travel(&mut self) -> Vec3 {
+        let local = self.acting.take_travel();
+        let (sin, cos) = self.facing.sin_cos();
+        Vec3::new(cos * local.x - sin * local.y, sin * local.x + cos * local.y, 0.)
+    }
     pub fn water_appearance(&mut self, player: &Player) {
         self.water_art.sync(player);
     }

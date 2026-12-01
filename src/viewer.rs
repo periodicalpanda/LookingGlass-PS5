@@ -2653,6 +2653,15 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         if let Some(message) = alice.weapon_notice.take() {
             hud.announce(message);
         }
+        {
+            let step = alice.take_gesture_travel();
+            if step.length_squared() > 1e-8 && player.grounded && stats.alive() {
+                let hit = scene.world.body_trace(player.feet, player.feet + step);
+                if !hit.start_solid {
+                    player.feet += step * hit.fraction;
+                }
+            }
+        }
         for mut hit in alice.take_hits() {
             if alice.hit_ice(hit) {
                 continue;
