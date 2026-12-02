@@ -119,6 +119,23 @@ impl LightGrid {
         Some(GridLight { ambient: ambient * 0.5, directed, direction: direction.try_normalize().unwrap_or(Vec3::Z) })
     }
 }
+/// A static entity light (lump 17, 60-byte records; alice.exe FUN_004921d0). Only entities lit by the
+/// ambient-cube path read these (FUN_004a48d0).
+#[derive(Clone, Debug)]
+pub struct SphereLight {
+    pub origin: Vec3,
+    pub color: Vec3,
+    /// Signed: negative lights only reach entities flagged 0x8000000.
+    pub intensity: f32,
+    /// A solid-mask ray to the light must reach it.
+    pub trace: bool,
+    /// Non-zero selects the disc/plane light of FUN_004a43e0.
+    pub plane: bool,
+    pub normal: Vec3,
+    pub extent: f32,
+    /// Maximum intensity, 0 for none.
+    pub cap: f32,
+}
 #[derive(Debug)]
 pub struct Fog {
     pub shader: String,
@@ -131,6 +148,9 @@ pub struct Bsp {
     pub models: Vec<Model>,
     pub fogs: Vec<Fog>,
     pub lightgrid: LightGrid,
+    pub spherelights: Vec<SphereLight>,
+    /// Lump 18: the spherelight indices of each leaf, in leaf order (FUN_00492330).
+    pub spherelight_lists: Vec<Vec<u32>>,
     pub shaders: Vec<Shader>,
     pub vertices: Vec<MapVertex>,
     pub indices: Vec<usize>,
@@ -360,12 +380,50 @@ impl Bsp {
             planes.len(),
             surfaces.len(),
         )?;
+        // Lump 17: 60-byte records (a size that is not a multiple, or more than 0x5fc lights, makes
+        // the native loader keep none).
+        let spherelights = if lumps[17].len() % 60 == 0 && lumps[17].len() / 60 <= 0x5fc {
+            lumps[17]
+                .chunks_exact(60)
+                .map(|r| {
+                    let f = |i: usize| f32::from_bits(u32::from_le_bytes(r[i * 4..i * 4 + 4].try_into().unwrap()));
+                    let int = |i: usize| i32::from_le_bytes(r[i * 4..i * 4 + 4].try_into().unwrap());
+                    SphereLight {
+                        origin: vec3(f(0), f(1), f(2)),
+                        color: vec3(f(3), f(4), f(5)),
+                        intensity: f(6),
+                        trace: int(8) != 0,
+                        plane: int(9) != 0,
+                        normal: vec3(f(10), f(11), f(12)),
+                        extent: f(13),
+                        cap: f(14),
+                    }
+                })
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        // Lump 18: -1 terminated index lists, one per leaf in order.
+        let mut spherelight_lists = Vec::new();
+        if lumps[18].len() % 4 == 0 && !spherelights.is_empty() {
+            let mut list = Vec::new();
+            for c in lumps[18].chunks_exact(4) {
+                let v = i32::from_le_bytes(c.try_into().unwrap());
+                if v == -1 {
+                    spherelight_lists.push(std::mem::take(&mut list));
+                } else if (v as usize) < spherelights.len() {
+                    list.push(v as u32);
+                }
+            }
+        }
         Ok(Self {
             visibility,
             difficulty: Default::default(),
             models,
             fogs,
             lightgrid: LightGrid::parse(lumps[16], world_min, world_max),
+            spherelights,
+            spherelight_lists,
             shaders,
             vertices,
             indices,

@@ -2356,8 +2356,19 @@ fn draw_skin_deformed(
             }
         }
     }
-    // alice.exe FUN_004a3c40: the entity light is sampled at the model's bounds centre.
-    let grid = if fullbright || lo.x > hi.x { None } else { crate::lighting::grid_light((lo + hi) * 0.5) };
+    // alice.exe FUN_004a5ce0: actors (flag 0x200) are lit by the ambient cube built around the
+    // bounds centre (FUN_004a3c40; radius = bounds radius * 0.5). Dynamic lights stay with the
+    // shader's per-fragment lights, so none are passed to the per-vertex path here.
+    let shading = (!fullbright && lo.x <= hi.x).then(|| {
+        let center = (lo + hi) * 0.5;
+        let frame = crate::entity_light::Frame {
+            origin: transform.translation,
+            rotation: transform.rotation,
+            center,
+            radius: (hi - lo).length() * 0.5 * 0.5,
+        };
+        crate::entity_light::shade(&frame, crate::entity_light::FLAG_BETTERLIGHTING, false, &[])
+    });
     for (surface, mesh) in skeleton.surfaces.iter().zip(meshes.iter_mut()) {
         let _ = surface;
         let Some(mesh) = mesh else {
@@ -2365,18 +2376,11 @@ fn draw_skin_deformed(
         };
         for v in &mut mesh.vertices {
             let n = v.normal.truncate().normalize_or_zero();
-            let rgb = match (fullbright, grid) {
-                (true, _) => Vec3::ONE,
-                // Lightgrid ambient plus the directed term (native entity light at the model origin).
-                (false, Some(g)) => ((g.ambient + g.directed * n.dot(g.direction).max(0.)) / 255.).min(Vec3::ONE),
-                (false, None) => Vec3::splat(0.65 + 0.35 * n.dot(vec3(0.3, -0.5, 1.).normalize()).max(0.)),
+            let rgb = match &shading {
+                Some(shading) => shading.vertex(v.position, n),
+                None => [255; 3],
             };
-            v.color = [
-                (rgb.x * 255.) as u8,
-                (rgb.y * 255.) as u8,
-                (rgb.z * 255.) as u8,
-                (alpha.clamp(0., 1.) * 255.) as u8,
-            ];
+            v.color = [rgb[0], rgb[1], rgb[2], (alpha.clamp(0., 1.) * 255.) as u8];
         }
         crate::render_fx::skin(mesh);
     }

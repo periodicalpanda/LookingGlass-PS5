@@ -2679,6 +2679,8 @@ pub(crate) mod tests {
                 .collect(),
             fogs: Vec::new(),
             lightgrid: Default::default(),
+            spherelights: Vec::new(),
+            spherelight_lists: Vec::new(),
             shaders: vec![Shader {
                 name: String::new(),
                 flags: 0,

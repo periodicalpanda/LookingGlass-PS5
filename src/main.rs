@@ -58,6 +58,7 @@ mod ladybug;
 mod ledge;
 mod level;
 mod levels;
+mod entity_light;
 mod lighting;
 mod look;
 mod loot;
