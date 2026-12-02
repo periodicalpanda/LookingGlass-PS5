@@ -1897,6 +1897,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     pitch.sin(),
                 );
                 use crate::interaction::friendly::{use_owner, UseOwner};
+                let pre_prompts = crate::frame_profile::span("pre_prompts");
                 let shared_rope = player.rope_prompt(&scene.world).is_some();
                 let world_rope = interactions
                     .pandemonium
@@ -1914,6 +1915,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         .prompt(&scene.world, player.eye(), aim)
                         .is_some(),
                 );
+                drop(pre_prompts);
                 let use_pressed = pressed(KeyCode::E);
                 advance_dialogue = use_pressed && owner == UseOwner::Dialogue;
                 let mut events = interaction::Events::default();
@@ -1925,6 +1927,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         }
                     }
                 }
+                let pre_interact = crate::frame_profile::span("pre_interact");
                 events.merge(interactions.update(
                     world_dt,
                     &scene.map,
@@ -1933,6 +1936,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     aim,
                     use_pressed && owner == UseOwner::World,
                 )?);
+                drop(pre_interact);
                 if events.damage > 0. {
                     stats.damage(events.damage);
                     hud.announce("Hazard / Sanity lost");
@@ -2020,6 +2024,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     if alice.attack_movement_locked() || alice.glass_performing() {
                         control = Controls::default();
                     }
+                    let _pre_clock = crate::frame_profile::span("pre_clock");
                     scene.world.set_weapon_obstacles(alice.ice_targets());
                     clock.advance(elapsed as f64, &scene.world, &mut player, control);
                 }
@@ -2068,7 +2073,9 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 }
                 hints.sync(&interactions);
                 hints.observe(before_feet, player.feet);
+                let pre_triggers = crate::frame_profile::span("pre_triggers");
                 let events = interactions.triggers(dt, before_feet, player.feet);
+                drop(pre_triggers);
                 for event in &events.story {
                     story.trigger(event);
                 }
