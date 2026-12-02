@@ -149,7 +149,10 @@ impl DrugView {
         let a = Self::strength(t);
         if a > 0. {
             let a = a.min(1.);
-            let tint = Color::new(a, a, a, a); // engine passes the fade colour premultiplied: (1,1,1)*alpha
+            // Measured against the original: the overlay is darkest while the fade value is high (right
+            // after the blink) and lightens as it falls, so the layers are driven by 1 - a.
+            let k = 1. - a;
+            let tint = Color::new(k, k, k, k);
             if let (Some(tex), Some(m)) = (&self.swirl, &self.swirl_material) {
                 // tcMod turb sin base .1 amp .05 phase .1 freq .08, then rotate 8 deg/s; stretched
                 // past the screen so the corners stay covered.
