@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "give",
     "itemlist",
     "cheshire",
+    "drugfade",
     "fullbright",
     "quit",
 ];
@@ -48,6 +49,7 @@ pub enum Command {
     Give(String),
     Items,
     Cheshire,
+    DrugFade,
     Fullbright,
     Quit,
 }
@@ -87,6 +89,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["give", item] => give_name(item).map(Command::Give),
         ["itemlist"] => Ok(Command::Items),
         ["cheshire"] => Ok(Command::Cheshire),
+        ["drugfade"] => Ok(Command::DrugFade),
         ["fullbright"] => Ok(Command::Fullbright),
         ["quit"] => Ok(Command::Quit),
         _ => Err("Unknown command or arguments. Type help for supported commands.".into()),

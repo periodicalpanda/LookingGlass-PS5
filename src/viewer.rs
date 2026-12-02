@@ -1223,6 +1223,10 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     Ok(Command::Noclip) => {
                         console_fly = true;
                     }
+                    Ok(Command::DrugFade) => {
+                        drug.start();
+                        console.print("DrugFade started".to_string());
+                    }
                     Ok(Command::God) => {
                         stats.god = !stats.god;
                         console.print(format!("God mode {}", if stats.god { "ON" } else { "OFF" }));
