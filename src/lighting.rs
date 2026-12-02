@@ -32,7 +32,32 @@ pub fn set_grid(grid: crate::bsp::LightGrid) {
 }
 /// Native entity lighting (alice.exe FUN_004a6180): ambient plus the directed term for a world point.
 pub fn grid_light(point: Vec3) -> Option<crate::bsp::GridLight> {
-    GRID.with(|g| g.borrow().as_ref().and_then(|g| g.sample(point)))
+    let mut grid = GRID.with(|g| g.borrow().as_ref().and_then(|g| g.sample(point)))?;
+    // Dynamic lights feed the directed term, as alice.exe FUN_004a6640 does after the grid sample:
+    // radius * 30000 / d^2 times the light colour for every light in range, the first one in range
+    // also steering the light direction, then ambient and directed are scaled together so the
+    // largest directed channel is at most 255.
+    LIGHTS.with(|lights| {
+        for (i, light) in lights.borrow().iter().enumerate() {
+            let offset = light.position - point;
+            let distance = offset.length();
+            if distance > light.radius || !light.color.is_finite() {
+                continue;
+            }
+            grid.directed += light.color * (light.radius * 30000. / (distance * distance).max(1.));
+            if i == 0 {
+                grid.direction = offset.try_normalize().unwrap_or(grid.direction);
+            }
+        }
+    });
+    let peak = grid.directed.max_element();
+    if peak > 255. {
+        let scale = 255. / peak;
+        grid.directed *= scale;
+        grid.ambient *= scale;
+    }
+    grid.ambient = grid.ambient.min(Vec3::splat(255.));
+    Some(grid)
 }
 /// Runs `draw` without the dynamic lights positioned within `radius` of `point`: an entity does not
 /// receive the light its own emitter carries (the centipede larva's dim red dlight tints Alice
