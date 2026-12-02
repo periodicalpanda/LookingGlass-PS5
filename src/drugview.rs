@@ -50,11 +50,26 @@ fn overlay_material(fragment: &str, uniforms: Vec<UniformDesc>, blend: BlendStat
     .ok()
 }
 impl DrugView {
+    /// The shipped textures are `.ftx` (128x128 RGBA) inside the paks; there is no extensionless name.
+    fn texture(assets: &mut Assets, base: &str) -> Option<Texture2D> {
+        [".ftx", ".tga", ".png"].iter().find_map(|ext| crate::ui::load_texture(assets, &format!("{base}{ext}")).ok())
+    }
+    /// The swirl shader is not clampmap: turb/rotate pull in texels past the edge, so it repeats.
+    fn repeat(texture: Option<Texture2D>) -> Option<Texture2D> {
+        if let Some(t) = &texture {
+            unsafe { get_internal_gl() }.quad_context.texture_set_wrap(
+                t.raw_miniquad_id(),
+                macroquad::miniquad::TextureWrap::Repeat,
+                macroquad::miniquad::TextureWrap::Repeat,
+            );
+        }
+        texture
+    }
     pub fn load(assets: &mut Assets) -> Result<Self> {
         Ok(Self {
             time: None,
-            swirl: crate::ui::load_texture(assets, "textures/special/drugfade").ok(),
-            vignette: crate::ui::load_texture(assets, "textures/special/drugfade2").ok(),
+            swirl: Self::repeat(Self::texture(assets, "textures/special/drugfade")),
+            vignette: Self::texture(assets, "textures/special/drugfade2"),
             swirl_material: overlay_material(
                 SWIRL,
                 vec![UniformDesc::new("Shift", UniformType::Float2)],
