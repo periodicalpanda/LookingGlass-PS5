@@ -3071,8 +3071,10 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             ..Default::default()
         };
         set_camera(&world_camera);
+        let pre_transforms = crate::frame_profile::span("pre_transforms");
         let mut transforms = interactions.transforms();
         transforms.extend(scene.world.traversal.transforms(&player));
+        drop(pre_transforms);
         let rope_hand = interactions
             .pandemonium
             .as_ref()
@@ -3084,7 +3086,9 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     .and_then(|g| scene.world.traversal.rope(g.id))
                     .map(|r| (r.model, player.feet + Vec3::Z * 40.))
             });
-        scene.update_ropes(world_dt, rope_hand, &transforms);
+        { let _p = crate::frame_profile::span("pre_ropes");
+        scene.update_ropes(world_dt, rope_hand, &transforms); }
+        let pre_steam = crate::frame_profile::span("pre_steam");
         steam.animate(environment_clock);
         steam.sync(&interactions.event_world);
         if let Some(d) = &interactions.duchess {
@@ -3106,17 +3110,22 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             p.gate_particles(&mut steam);
         }
         interactions.place_level_particles(&mut steam);
+        drop(pre_steam);
         let show_alice_in_mirror = !interactions.level_hides_player();
+        let pre_lights = crate::frame_profile::span("pre_lights");
         let mut lights = steam.lights();
         lights.extend(alice.lights());
         lights.extend(npcs.lights());
         lights.extend(power_art.drop_lights(&stats, &loot_visit));
         for slot in &interactions.levels { lights.extend(slot.ctl.lights()); }
+        drop(pre_lights);
+        let pre_portals = crate::frame_profile::span("pre_portals");
         scene.prepare_camera_portals_with(&world_camera, environment_clock, fullbright, &transforms, &mut |fb| {
             if show_alice_in_mirror {
                 alice.draw_ghost(player.feet, fb, stats.invisible > 0. && !alice.glass_performing());
             }
         });
+        drop(pre_portals);
         { let _p = crate::frame_profile::span("lighting_select");
         crate::lighting::select(lights, camera, &scene.world); }
         crate::render_fx::begin_view(

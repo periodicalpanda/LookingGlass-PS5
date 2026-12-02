@@ -168,6 +168,7 @@ fn draw_pass(p: &Pass, indices: Option<&[u16]>) {
     FRAME.with(|f| {
         let f = f.borrow();
         let m = &p.material;
+        let uniform_span = crate::frame_profile::span("fxr_uniform");
         if !unchanged {
         f.atmosphere.apply(m, f.camera);
         m.set_uniform("Fullbright", if f.fullbright { 1_f32 } else { 0. });
@@ -190,6 +191,8 @@ fn draw_pass(p: &Pass, indices: Option<&[u16]>) {
         );
         crate::lighting::apply(m, p.model, !f.fullbright && p.lit);
         }
+        drop(uniform_span);
+        let _geom = crate::frame_profile::span("fxr_geom");
         gl_use_material(m);
         if let Some(indices) = indices {
             // Interleaved surfaces can contribute just one triangle per run.
