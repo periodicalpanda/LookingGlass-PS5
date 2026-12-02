@@ -784,6 +784,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         ($restored:expr) => { apply_loaded!($restored, true) };
         ($restored:expr, $pause:expr) => {{
             let r = $restored;
+            // The script thread behind DrugFade dies with a load/restore, as in the original.
+            drug.clear();
             let level = r.game.level()?.clone();
             current = maps
                 .iter()
