@@ -479,6 +479,9 @@ pub struct World {
     slick: Vec<Hull>,
     /// Cleared on maps without ice physics, so stray flags never change Alice's footing.
     slick_enabled: bool,
+    /// Brushes with a SURF_SKY (0x4) side: the native entity sun test asks whether the ray toward
+    /// the sun first ends on a sky surface (alice.exe FUN_004a37a0).
+    sky: Vec<Hull>,
     camera_obstacles: Vec<Collider>,
     liquids: Vec<(i32, Hull)>,
     dynamic_liquids: Vec<Liquid>,
@@ -494,6 +497,21 @@ impl World {
     pub fn from_bsp(map: &Bsp) -> Result<Self> {
         Self::from_bsp_mask(map, PLAYER_MASK)
     }
+    /// Static world for native entity light rays: contents mask 1 (solid) only, no player clips
+    /// (alice.exe FUN_004a48d0 / FUN_004a37a0 call the trace with mask 1).
+    pub fn light_world(map: &Bsp) -> Result<Self> {
+        Self::from_bsp_mask(map, 1)
+    }
+    /// Point trace for entity lighting: the fraction reached and whether the nearest surface hit is
+    /// a sky surface.
+    pub fn light_ray(&self, start: Vec3, end: Vec3) -> (f32, bool) {
+        let all = self.ledge_trace(start, end, Vec3::ZERO);
+        let mut sky = Trace::default();
+        for hull in &self.sky {
+            clip_hull(hull, start, end, Vec3::ZERO, &mut sky);
+        }
+        (all.fraction, sky.fraction < 1. && sky.fraction <= all.fraction + 0.0001)
+    }
     /// Scripted actors use solid and monster-clip, not Alice's player-only clips.
     pub fn actor_world(map: &Bsp) -> Result<Self> {
         Self::from_bsp_mask(map, 1 | 0x20000)
@@ -501,6 +519,7 @@ impl World {
     fn from_bsp_mask(map: &Bsp, mask: i32) -> Result<Self> {
         let mut hulls = Vec::new();
         let mut slick = Vec::new();
+        let mut sky = Vec::new();
         let mut liquids = Vec::new();
         for index in map.world_brushes.clone() {
             let brush = &map.brushes[index];
@@ -551,6 +570,9 @@ impl World {
                 if slick_floor {
                     slick.push(hull.clone());
                 }
+                if brush.sides.clone().any(|i| map.shaders[map.side_shaders[i]].flags & 0x4 != 0) {
+                    sky.push(hull.clone());
+                }
                 hulls.push(hull);
             }
         }
@@ -585,13 +607,14 @@ impl World {
             ))
         };
         Ok(Self {
-            traversal: crate::traversal::Traversal::load(map)?,
+            traversal: if mask == 1 { Default::default() } else { crate::traversal::Traversal::load(map)? },
             dynamic: Vec::new(),
             settled_supports: Vec::new(),
             weapon_obstacles: Vec::new(),
             bodies: Vec::new(),
             slick,
             slick_enabled: true,
+            sky,
             camera_obstacles: Vec::new(),
             liquids,
             dynamic_liquids: Vec::new(),
@@ -900,6 +923,7 @@ impl World {
             bodies: Vec::new(),
             slick: Vec::new(),
             slick_enabled: true,
+            sky: Vec::new(),
             camera_obstacles: Vec::new(),
             liquids: Vec::new(),
             dynamic_liquids: Vec::new(),

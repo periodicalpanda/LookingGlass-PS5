@@ -4496,6 +4496,8 @@ mod tests {
             models: vec![],
             fogs: vec![],
             lightgrid: Default::default(),
+            spherelights: Vec::new(),
+            spherelight_lists: Vec::new(),
             shaders: vec![],
             vertices: vec![],
             indices: vec![],
