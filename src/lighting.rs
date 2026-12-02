@@ -26,6 +26,10 @@ thread_local! {
     static GRID: RefCell<Option<crate::bsp::LightGrid>> = const {RefCell::new(None)};
     static CROQUET: RefCell<Vec<Light>> = const {RefCell::new(Vec::new())};
 }
+/// The frame's dynamic lights (renderer dlights, alice.exe `DAT_01bb8090`) for entity lighting.
+pub fn dynamic_lights() -> Vec<Light> {
+    LIGHTS.with(|l| l.borrow().iter().filter(|l| l.color.is_finite()).copied().collect())
+}
 /// Installs the loaded map's lightgrid for model shading.
 pub fn set_grid(grid: crate::bsp::LightGrid) {
     GRID.with(|g| *g.borrow_mut() = Some(grid));

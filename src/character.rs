@@ -2357,8 +2357,9 @@ fn draw_skin_deformed(
         }
     }
     // alice.exe FUN_004a5ce0: actors (flag 0x200) are lit by the ambient cube built around the
-    // bounds centre (FUN_004a3c40; radius = bounds radius * 0.5). Dynamic lights stay with the
-    // shader's per-fragment lights, so none are passed to the per-vertex path here.
+    // bounds centre (FUN_004a3c40; radius = bounds radius * 0.5). Renderer dlights take the native
+    // per-vertex path (FUN_004a5ac0 + FUN_004a4fb0).
+    let dynamic = crate::lighting::dynamic_lights();
     let shading = (!fullbright && lo.x <= hi.x).then(|| {
         let center = (lo + hi) * 0.5;
         let frame = crate::entity_light::Frame {
@@ -2367,7 +2368,7 @@ fn draw_skin_deformed(
             center,
             radius: (hi - lo).length() * 0.5 * 0.5,
         };
-        crate::entity_light::shade(&frame, crate::entity_light::FLAG_BETTERLIGHTING, false, &[])
+        crate::entity_light::shade(&frame, crate::entity_light::FLAG_BETTERLIGHTING, false, &dynamic)
     });
     for (surface, mesh) in skeleton.surfaces.iter().zip(meshes.iter_mut()) {
         let _ = surface;
