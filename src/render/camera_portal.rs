@@ -320,6 +320,36 @@ impl Portal {
             points.iter().all(|p| p[axis] < -p.w) || points.iter().all(|p| p[axis] > p.w)
         })
     }
+    /// True when the aperture cannot be seen: it projects to a few pixels, or world geometry blocks
+    /// the line from the camera to its centre, corners and edge midpoints. A visible portal costs a
+    /// full second scene pass, so this skips the ones the frustum test alone lets through.
+    fn hidden_by_world(&self, world: &World, camera: &Camera3D, origin: Vec3, rotation: Quat) -> bool {
+        let matrix = camera.matrix();
+        let world_points: Vec<Vec3> = self.local.iter().map(|p| origin + rotation * *p).collect();
+        let (mut lo, mut hi) = (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY));
+        let mut behind = false;
+        for p in &world_points {
+            let v = matrix * p.extend(1.);
+            if v.w <= 1e-3 {
+                behind = true;
+                break;
+            }
+            let s = vec2(v.x / v.w * 0.5 * screen_width(), v.y / v.w * 0.5 * screen_height());
+            lo = lo.min(s);
+            hi = hi.max(s);
+        }
+        if !behind && hi.x - lo.x < 6. && hi.y - lo.y < 6. {
+            return true;
+        }
+        let normal = rotation * self.normal;
+        let center = origin + rotation * self.center;
+        let mut samples = vec![center];
+        for (i, p) in world_points.iter().enumerate() {
+            samples.push(*p);
+            samples.push((*p + world_points[(i + 1) % world_points.len()]) * 0.5);
+        }
+        samples.iter().all(|p| world.sweep_geometry(camera.position, *p + normal * 2., Vec3::ZERO).fraction < 1.)
+    }
     pub(super) fn draw(&mut self, camera: Vec3, transforms: &[(usize, Vec3, Quat)]) {
         if !self.ready {
             return;
@@ -404,6 +434,9 @@ impl Scene {
                 continue;
             };
             if !portal.visible(camera, origin, rotation) {
+                continue;
+            }
+            if portal.hidden_by_world(&self.world, camera, origin, rotation) {
                 continue;
             }
             let aspect = camera.aspect.unwrap_or(screen_width() / screen_height());
