@@ -1038,9 +1038,11 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         let dt = elapsed.clamp(0., 0.05);
         let world_dt = stats.powers.world_dt(dt);
         let power_before = stats.active_power().map(|(k, _)| k);
+        let pre_loot = crate::frame_profile::span("pre_loot");
         let loot_visit = save::visit_key(&maps[current], entry_spawn.as_deref());
         let mut loot_before = interactions.loot_sources();
         loot_before.extend(npcs.loot_sources());
+        drop(pre_loot);
         let focused = window_focused();
         if !focused && was_focused {
             paused = true;
@@ -1550,6 +1552,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         if let Some(s) = &mut interactions.school {
             s.sync_inventory(&mut stats);
         }
+        let pre_skip = crate::frame_profile::span("pre_skip");
         let in_transport = interactions.duchess.as_ref().is_some_and(|d| d.cinematic())
             || interactions.scripted()
             || interactions.school.as_ref().is_some_and(|s| {
@@ -1612,6 +1615,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 hud.announce("Scene skipped");
             }
         }
+        drop(pre_skip);
+        let pre_move = crate::frame_profile::span("pre_move");
         // A failed attempt must roll the entire world back with Alice. Do this
         // before the live transport guard: dying during a ride must remain retryable.
         if saves_enabled && !stats.alive() && (recover || restart || console_restart) {
@@ -2133,6 +2138,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         } else {
             clock.pause();
         }
+        drop(pre_move);
         let story_active = !paused
             && !menu
             && !inventory_menu
