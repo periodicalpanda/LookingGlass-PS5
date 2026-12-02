@@ -2334,10 +2334,14 @@ fn draw_skin_deformed(
     transform: Transform, scale: f32, fullbright: bool, (bone_scales, alpha): (&[f32], f32),
 ) {
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    // Native skinned vertex normals (world space), per surface, for the entity light.
+    let mut lit: Vec<Vec<Vec3>> = Vec::with_capacity(skeleton.surfaces.len());
     for (surface, mesh) in skeleton.surfaces.iter().zip(meshes.iter_mut()) {
         let Some(mesh) = mesh else {
+            lit.push(Vec::new());
             continue;
         };
+        lit.push(surface.vertices.iter().map(|v| transform.rotation * v.skinned_normal(pose)).collect());
         for (src, dst) in surface.vertices.iter().zip(&mut mesh.vertices) {
             let position = if bone_scales.is_empty() { src.position(pose) } else {
                 src.weights.iter().map(|w| pose[w.bone].point(w.offset * bone_scales[w.bone]) * w.amount).sum()
@@ -2370,15 +2374,13 @@ fn draw_skin_deformed(
         };
         crate::entity_light::shade(&frame, crate::entity_light::FLAG_BETTERLIGHTING, false, &dynamic)
     });
-    for (surface, mesh) in skeleton.surfaces.iter().zip(meshes.iter_mut()) {
-        let _ = surface;
+    for (mesh, normals) in meshes.iter_mut().zip(&lit) {
         let Some(mesh) = mesh else {
             continue;
         };
-        for v in &mut mesh.vertices {
-            let n = v.normal.truncate().normalize_or_zero();
+        for (v, n) in mesh.vertices.iter_mut().zip(normals) {
             let rgb = match &shading {
-                Some(shading) => shading.vertex(v.position, n),
+                Some(shading) => shading.vertex(v.position, *n),
                 None => [255; 3],
             };
             v.color = [rgb[0], rgb[1], rgb[2], (alpha.clamp(0., 1.) * 255.) as u8];
