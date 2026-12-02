@@ -359,6 +359,7 @@ impl Art {
         clock: f32,
     ) {
         use macroquad::prelude::*;
+        let pre_items = crate::frame_profile::span("pre_pitems");
         self.material.atmosphere(atmosphere, camera);
         self.material.bind();
         let mut essences = Vec::new();
@@ -419,6 +420,8 @@ impl Art {
                 true,
             );
         }
+        drop(pre_items);
+        let pre_essence = crate::frame_profile::span("pre_pessence");
         if let Some(loot) = stats.loot.get(visit) {
             essences.extend(loot.drops.iter().map(|d| {
                 (d.grade, d.origin, (d.age < crate::loot::GROW_CLIP_SECONDS).then_some(d.age))
@@ -441,6 +444,8 @@ impl Art {
             self.essence
                 .draw_with(grade, origin, atmosphere, camera, clock, growing);
         }
+        drop(pre_essence);
+        let _pre_rest = crate::frame_profile::span("pre_prest");
         if let Some(loot) = stats.loot.get(visit) {
             for d in &loot.drops {
                 let Some(i) = crate::loot_art::GRADES.iter().position(|g| *g == d.grade) else {
