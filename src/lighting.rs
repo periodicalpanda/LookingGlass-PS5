@@ -128,6 +128,9 @@ pub fn fragment(source: &str) -> String {
         s+=&format!("if(FxColor{i}.w>0.5&&FxColor{i}.w<1.5)light+=FxColor{i}.rgb*max(0.0,1.0-distance(position,FxLight{i}.xyz)/max(FxLight{i}.w,0.001));\n");
     }
     s += "return light;}\n";
+    // Native lobe coordinates (FUN_0048ce10): the offset to the light with the normal's largest
+    // component dropped (axis chosen by |nx|,|ny|,|nz|), not the true in-plane distance.
+    s += "float lobeOffset(vec3 d, vec3 n){vec3 a=abs(n);if(a.x<=a.y){if(a.y<=a.z)return length(d.xy);return length(d.xz);}if(a.x<=a.z)return length(d.xy);return length(d.yz);}\n";
     // Non-additive lights through the same projected lobe (FUN_0048ce10, blend DST_COLOR ONE):
     // the pass adds framebuffer*src, so it scales the already lit pixel instead of the bare
     // texture. Only for surfaces with a known normal.
@@ -135,7 +138,7 @@ pub fn fragment(source: &str) -> String {
     for i in 0..8 {
         s+=&format!(
             "if(FxColor{i}.w>0.5&&FxColor{i}.w<1.5){{d=FxLight{i}.xyz-position;r=max(FxLight{i}.w,0.001);\
-h=dot(d,n);rho=length(d-n*h);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0)*0.984;light+=FxColor{i}.rgb*k;}}\n");
+h=dot(d,n);rho=lobeOffset(d,n);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0)*0.984;light+=FxColor{i}.rgb*k;}}\n");
     }
     s += "return light;}\n";
     // Additive lights as the original projected-light pass computes them
@@ -148,7 +151,7 @@ h=dot(d,n);rho=length(d-n*h);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0
     for i in 0..8 {
         s+=&format!(
             "if(FxColor{i}.w>1.5){{d=FxLight{i}.xyz-position;r=max(FxLight{i}.w,0.001);\
-if(dot(n,n)>0.5){{h=dot(d,n);rho=length(d-n*h);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0)*0.984;}}\
+if(dot(n,n)>0.5){{h=dot(d,n);rho=lobeOffset(d,n);k=max(0.0,1.0-abs(h)/r)*clamp(1.0-rho*1.5/r,0.0,1.0)*0.984;}}\
 else{{k=0.0;}}\
 light+=FxColor{i}.rgb*k;}}\n");
     }
