@@ -1,211 +1,117 @@
-# Looking Glass — American McGee's Alice Re-Remaster
+# Looking Glass for PS5 — American McGee's Alice on a jailbroken PS5
 
-**Play the whole game, from the opening to the final boss, ending and credits.**
-All **39 campaign visits**, including return visits, are playable in this
-experimental Windows preview.
+An unofficial **PlayStation 5 homebrew port of American McGee's Alice (2011 rerelease)**, built on
+[Looking Glass](https://github.com/looking-glass-project/LookingGlass), the open-source Rust
+re-remaster of the game. It runs the game's own data in a newly written engine, with a Vulkan
+renderer, DualSense input and PS5 audio added for the console.
 
-Looking Glass is an unofficial **re-remaster of American McGee's Alice**: it
-brings the **2011 rerelease's game data** into a newly written, open-source Rust
-engine with guided setup, configurable controller support and modern display
-options. It uses your own compatible game files and runs independently of the
-original game executable, gameplay DLL and Alice: Madness Returns.
+> **Status: boots and runs on a PS5; early testing.** The title starts and plays on a console
+> (tested on firmware 9.40 ). Limited testing so far shows the game looking the same as on
+> PC, but the whole campaign has not been played through on the console. Expect rough edges and
+> report what you find in the [issues](../../issues).
 
-[Visit the Looking Glass website](https://looking-glass-project.github.io/LookingGlass/) ·
-**[Download for Windows — play the full campaign](https://github.com/looking-glass-project/LookingGlass/releases/download/v0.33.0-preview.4/LookingGlass-Windows-x64-v0.33.0-preview.4.zip)** ·
-[Watch the 78-second story showcase](#gameplay-showcase) ·
-[Report a bug](https://github.com/looking-glass-project/LookingGlass/issues/new/choose)
+**No game data, Sony software or keys are included.** You need your own copy of the game's data.
+*American McGee's Alice belongs to EA.* This port is not affiliated with or endorsed by EA, the
+Looking Glass project or Sony Interactive Entertainment. Running homebrew needs a modified console,
+which may void its warranty or breach the platform's terms of service. See [Licensing](#licensing)
+and [LEGAL.md](LEGAL.md).
 
-**One download, three steps:** save the ZIP, choose **Extract All**,
-then open **Launch.cmd** in the extracted LookingGlass folder. Guided setup
-handles the separate game files. The link above downloads the right Windows
-package directly; no need to choose from a release file list.
+## What you get
 
-This is an experimental preview, with remaining fidelity and device-testing gaps.
-The engine download includes no original game data. You need compatible files
-you are entitled to use. **American McGee's Alice belongs to EA; original game
-content remains with EA and its respective rights holders.** Looking Glass claims
-no ownership of that content. [Rights and distribution notice](LEGAL.md).
+- The Looking Glass engine on PS5: all **39 campaign visits** of the 2011 game, saves, chapter
+  replay and settings, with the original artwork, models, music and voices from your game files.
+- **DualSense controls** mapped onto the engine's XInput layout, so every binding and menu works as
+  it does on PC.
+- **PS5 title package** with its own home-screen art (`pic0`/`pic1`) and theme music (`snd0`).
+- **Fidelity fixes** in this fork, found by reverse-engineering the original game and comparing
+  against recordings of the PC original (see [Fidelity work](#fidelity-work)).
 
-## Two-player co-op
+## Requirements
 
-Both players need **v0.33.0-preview.4**. It includes the latest setup, menu and
-latency fixes; remote guest stutter and post-cutscene lag are still being
-verified. See the [playtest fixes and evidence](docs/COOP_PLAYTEST_FIXES.md).
-
-Open the regular **Launch.cmd**, then choose **Co-op** from the main menu or
-ESC. **Host** creates an internet invite link; **Join** accepts it. Blue and red
-Alice have their own health, resources and cameras. All 39 campaign visits have
-normal paired progression coverage, including swimming, leaf rides and the ending.
-
-Load an existing solo save and choose **Host this game**, or choose **Continue
-co-op** to resume a shared checkpoint. A fallen player spectates their partner
-and revives after ten seconds; a shared death restores the last checkpoint.
-See [co-op setup and saves](docs/COOP_QUICKSTART.md) and
-[verification and polishing limits](docs/COOP_PLAYABLE.md).
-
-## Gameplay showcase
-
-[![Watch the story and gameplay showcase: Cheshire, the Rabbit and Pandemonium's minecart](docs/media/gameplay/story-preview.gif)](https://looking-glass-project.github.io/LookingGlass/#showcase)
-
-**[Watch the new 78-second showcase in your browser](https://looking-glass-project.github.io/LookingGlass/#showcase)** ·
-[Download the video](https://github.com/looking-glass-project/LookingGlass/releases/download/v0.32.0-preview.1/LookingGlass-Story-Showcase.mp4)
-
-Cutscenes from the **first two chapters — Dementia and Pandemonium** lead into
-combat and exploration. Meet the Rabbit and Cheshire Cat, collect the Vorpal
-Blade, hear the Gnome's warning through subtitles, and take the minecart ride.
-Actual in-engine footage at normal speed, edited with titles and transitions;
-720p, 30 fps. **The recordings are silent; dialogue subtitles are enabled.**
-
-Want more of the opening story? Two separate one-minute edits:
-
-- **[Chapter 1: Dementia](https://github.com/looking-glass-project/LookingGlass/releases/download/v0.32.0-preview.1/LookingGlass-Chapter-1-Dementia.mp4)** — Alice's arrival, Cheshire, the Blade and the little door.
-- **[Chapter 2: Pandemonium](https://github.com/looking-glass-project/LookingGlass/releases/download/v0.32.0-preview.1/LookingGlass-Chapter-2-Pandemonium.mp4)** — the Gnome's warning and the minecart sequence.
-
-[Recording and editing details](docs/media/gameplay/README.md#story-and-opening-chapter-videos).
-
-## Why try Looking Glass?
-
-The practical benefits are easier setup, flexible controls and a game engine
-that can be inspected and improved. These conveniences are built into this
-project:
-
-| Feature | What it means for you |
+| | |
 | --- | --- |
-| **Full playable campaign** | Start a new game and play all 39 story visits through the final boss, ending and credits, with campaign progress and saves carried between levels. |
-| **Guided installation** | One setup window finds, optionally downloads, checks and unpacks compatible game files, then starts the game. No compiler, separate extractor or changes to the original executable are needed. |
-| **Built-in controller support** | Play and navigate menus with an Xbox/XInput controller. Rebind buttons, adjust stick sensitivity and deadzones, and invert the camera. An active controller disconnect pauses play. |
-| **Modern display and camera options** | Choose window resolutions including 1080p, 1440p and 4K, or borderless fullscreen at your desktop resolution. Adjust third-person camera distance, mouse sensitivity and look inversion in the settings. |
-| **Easy chapter replay** | Browse all 39 story visits, including return visits, and choose a difficulty from the chapter menu. Each selection starts a fresh visit; normal exits carry your campaign forward. |
-| **Save protection and recovery** | Four manual slots, quick save and a separate autosave have picture previews. Each slot keeps a previous validated copy, which the loader can recover if the current file is damaged. |
-| **Source that can be improved** | The newly written engine code is available in this project under MIT. Contributors can inspect behavior, fix bugs and extend it, with automated gameplay and save checks to help catch regressions. |
+| Console | A PS5 that runs homebrew (tested on firmware 9.40) |
+| Tools | ShadowMountPlus (so the home screen shows the title) |
+| Game data | The English 2011 data set with `pak0.pk3`, i.e. your own `Alice1/bin/base` folder |
+| Build PC | Arch Linux, native or in WSL2 (`wsl --install archlinux`), about 10 minutes for the one-time setup |
 
-Looking Glass retains the original artwork, models, music and voices from your
-game files. Its focus is rebuilding the engine and gameplay with these practical
-conveniences; visual and behavioral fidelity are still being refined.
+## Build
 
-## Recreated gameplay
-
-- **Campaign progression:** story-ordered levels and return visits, quest items,
-  puzzles, moving machinery and persistent world state.
-- **Combat:** the weapon and power-up systems, enemy encounters and boss fights.
-- **Traversal:** rope climbing and swinging, ledge grabs and pull-ups, swimming,
-  currents and breath management.
-- **Story and atmosphere:** scripted cameras and character performances,
-  conversations, Cheshire hints, music, voices and positional sound effects.
-
-These systems are implemented with remaining gaps documented below. They are
-recreations of the original game's features, alongside the conveniences above.
-
-## Current status
-
-**The full campaign is playable; this re-remaster is still an experimental preview.**
-
-All 39 campaign visits have been completed in automated native playthroughs:
-three Easy and two Normal runs, including one uninterrupted fresh campaign.
-The other four used earned checkpoints while fixes were developed. The ending
-film and credits were also checked in the viewer. These results do not establish
-complete visual, audio or original-game fidelity. See the
-[campaign audit](docs/CAMPAIGN_RUN_AUDIT.md) and
-[known issues](docs/KNOWN_ISSUES.md) for exact coverage and remaining work.
-
-The current development build supports Windows x64, the 2011 vanilla data set
-in English, German, French, Spanish and Dutch, persistent campaign saves,
-keyboard/mouse and configurable controller input. Dutch uses English spoken
-dialogue. Other data editions and platforms have not been certified.
-
-Expect remaining differences in cutscene staging, effects, materials and enemy
-behavior, plus a reported waterside rope-grab issue. Broader PC and audible
-playthrough validation remain unfinished. Looking Glass uses its own save
-format; saves from the original game cannot be imported.
-
-## Gameplay
-
-Short clips recorded in the Windows preview, at normal speed. These recordings
-are **silent**. Select a preview to watch or download the full video.
-
-| Dry Landing | Pool of Tears | Pale Realm |
-| --- | --- | --- |
-| [![Cards combat against an ant guard](docs/media/gameplay/dry-landing.gif)](docs/media/gameplay/dry-landing.mp4) | [![Exploring the waterfall path](docs/media/gameplay/pool-of-tears.gif)](docs/media/gameplay/pool-of-tears.mp4) | [![Walking through the chess town](docs/media/gameplay/pale-realm.gif)](docs/media/gameplay/pale-realm.mp4) |
-| Cards combat · [Watch video, 11 seconds](docs/media/gameplay/dry-landing.mp4) | Waterfall exploration · [Watch video, 10 seconds](docs/media/gameplay/pool-of-tears.mp4) | Chess town exploration · [Watch video, 14 seconds](docs/media/gameplay/pale-realm.mp4) |
-
-Full videos are 720p. [Recording details](docs/media/gameplay/README.md).
-
-## Install and play
-
-1. **[Download for Windows](https://github.com/looking-glass-project/LookingGlass/releases/download/v0.33.0-preview.4/LookingGlass-Windows-x64-v0.33.0-preview.4.zip)**. This downloads the one ZIP you need.
-2. Right-click the ZIP, choose **Extract All**, and open the extracted folder.
-   Keep it somewhere writable, such as `Documents\LookingGlass`.
-3. Double-click **Launch.cmd**. Setup defaults to game files already on your
-   computer. If none are found, use **Choose archive** or **Choose folder**.
-   The optional Internet Archive download must be selected explicitly, then
-   confirmed only if you are entitled to download and use those files.
-4. Choose your **Language**, then select **Set up**. Setup checks and unpacks
-   the files, then opens the game.
-   Next time, just open **Launch.cmd** or your optional desktop shortcut.
-
-To change the language later, open **Setup.cmd**, select another language and
-click **Apply language**.
-
-Choose **New Game** to play the full campaign in story order, or use the chapter
-chooser to jump into a particular visit.
-
-No commands, Rust, separate 7-Zip installation or administrator access are needed
-for the Windows package. Allow **3 GB of free space**; the optional game-data
-download is about **933 MB**. Setup needs internet access only if you choose Download.
-
-**Where do the game files come from?** The supported file is
-**Alice1_2011_vanilla.7z** from
-[American McGee's Alice (2011) on Internet Archive](https://archive.org/details/alice_202106).
-Use **Choose archive** / **Choose folder** for files you already have. To download
-instead, select **Download from Internet Archive**, select **Set up**, and confirm
-your entitlement. The confirmation defaults to **No**; setup never switches to a
-download because local files are missing. Use game files you are entitled to use. Original game
-data is not included in the Looking Glass release.
-
-That download is hosted by a third party, not this project. Its availability
-and setup's integrity checks do not establish permission to download or use it.
-See the [game-data and media notice](LEGAL.md#what-the-project-distributes).
-
-See [installation and troubleshooting](docs/INSTALL.md), including updates and
-building from source. [Release notes and checksums](https://github.com/looking-glass-project/LookingGlass/releases/tag/v0.33.0-preview.4)
-describe the exact package and its verification limits.
-
-Use the in-game settings to view or change controls. **Esc** opens the menu,
-**F5/F9** quick-save/load, and **Tab** opens the chapter chooser. Choosing a
-chapter starts a new visit; use normal exits to carry campaign progress.
-
-## Build and contribute
-
-```powershell
-cargo test --locked
-cargo build --release --locked
-.\Setup.cmd
-.\Launch.cmd
+```bash
+bash ps5/tools/setup-wsl-stack.sh      # once: packages, Rust nightly, the PS5 stack and RADV
+bash ps5/build.sh                      # builds the title into ps5/dist/PPSA99641/
 ```
 
-The minimum Rust version is declared in [Cargo.toml](Cargo.toml). The dependency
-versions are locked. Building does not fetch original game data.
+The build stack is [mihawk-99](https://github.com/mihawk-99)'s: [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan)
+(RADV for the PS5, built from [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa)),
+[PS5_VulkanTemplate](https://github.com/mihawk-99/PS5_VulkanTemplate) and the
+[PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK) fork.
 
-[Contribution guidance](CONTRIBUTING.md) explains the source boundary, testing
-and bug-report requirements. Development shortcuts are under
-[tools/launchers](tools/launchers/README.md); ordinary play uses root `Launch.cmd`.
+The branch to build is **`ps5-port`** (the PS5 port plus the fidelity fixes).
 
-## Documentation
+## Install
 
-- [Installation](docs/INSTALL.md) and [controls](docs/CONTROLS.md)
-- [Campaign route audit](docs/CAMPAIGN_RUN_AUDIT.md) and [known issues](docs/KNOWN_ISSUES.md)
-- [Validation](docs/VALIDATION.md) and [save behavior](docs/SAVES.md)
-- [Release preparation](docs/RELEASE_PLAN.md)
-- [Code signing policy and privacy](docs/CODE_SIGNING.md) — application awaiting review; current preview unsigned
-- [Earlier development notes](docs/DEVELOPMENT_HISTORY.md)
+1. Copy `ps5/dist/PPSA99641/` to the console as `/data/homebrew/PPSA99641/`.
+2. Copy your game's `Alice1/bin/base` folder into it, so it becomes
+   `/data/homebrew/PPSA99641/Alice1/bin/base/`. Settings and saves are written to `private/` there.
+3. Launch **Looking Glass** from the home screen (let ShadowMountPlus rescan if the tile is missing).
 
-## License and independence
+## How the port works
 
-Newly authored source and documentation use the [MIT license](LICENSE-MIT).
-Original game assets, gameplay footage and third-party components are excluded
-from that license.
-**This project is not endorsed by or affiliated with EA or its licensors.**
-EA and the respective rights holders retain all rights in the original game,
-its assets and trademarks. The project hosts no playable original game-data
-packages; published gameplay footage is described separately in the
-[rights, ownership and distribution notice](LEGAL.md).
+| Part | Where | What |
+| --- | --- | --- |
+| Renderer | `vendor/miniquad/src/graphics/vulkan/` | A Vulkan backend for miniquad, replacing OpenGL. The game's GLSL ES shaders are translated to SPIR-V at run time with [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). On Linux, `MINIQUAD_BACKEND=vulkan` selects it, where it matches the OpenGL output (97–99% of pixels bit-identical on the maps tested). |
+| PS5 platform | `vendor/miniquad/src/native/ps5.rs` | Vulkan from the statically linked RADV, presentation through `VK_KHR_display` (renders at 1920x1080, scaled to the display), DualSense polling. Console services come from PS5_VulkanTemplate's `platform.c` (MIT), in `native/ps5c/`. |
+| Input | `src/input.rs` | DualSense translated to the engine's XInput layout. |
+| Audio | `vendor/cpal/src/host/null/` | On the PS5, cpal's fallback host plays through the console's 48 kHz output; rodio is unchanged. |
+| Title | `ps5/build.sh`, `ps5/link-title.sh`, `ps5/sce_sys/` | Cargo uses `link-title.sh` as its linker: PS5_Vulkan's RADV link recipe, a check that refuses imports that would be null at run time, then the signed `eboot.bin` and the title folder. |
+| std glue | `vendor/ps5-std-rt/` | From [neokuze/ps5-rust](https://github.com/neokuze/ps5-rust), one change (see its `PS5_PORT.md`). |
+
+Smaller engine changes: the few direct OpenGL calls go through backend-neutral miniquad hooks,
+co-op TLS uses rustls instead of OpenSSL, and on the console the game starts in its title folder.
+
+## Fidelity work
+
+This fork also corrects behaviour against the original game. Native behaviour is recovered from
+`alice.exe`, `fgamex86.dll` and `cgamex86.dll` with Ghidra and live memory inspection, then checked
+against recordings of the PC original. Only native behaviour is restored; nothing is guessed. So far:
+
+- **Enemy and boss AI:** Magma Man pathing and death, the Duchess fight (dodge, bite, afterimage
+  trail), the Centipede boss (native think-tick AI, larva essence drops) and the Centipede's Sanctum
+  cutscene and tunnel slide, plus the Queen's sphere toss effects.
+- **Effects and lighting:** the native essence-pickup light path, dynamic lights, `inwardsphere`
+  particles and boss effects.
+- **Presentation:** launch splash showing the American McGee's Alice title art, and the PS5 package art.
+
+Findings are written up in the project notes. Known gaps remain in cutscene staging, effects and
+some enemy behaviour; see the engine's [known issues](docs/KNOWN_ISSUES.md).
+
+## Upstream
+
+Looking Glass is developed at [looking-glass-project/LookingGlass](https://github.com/looking-glass-project/LookingGlass);
+its full documentation (installation, controls, saves, co-op, validation) is under [`docs/`](docs/).
+Fixes that are not specific to the PS5 are intended to go upstream as separate pull requests. This
+fork keeps the PS5 platform and crash-fix work to itself.
+
+The Windows build of the engine, its guided setup and the original project README describe the PC
+experience; this README covers the PS5 port.
+
+## Contributing
+
+Bug reports with a console log, the firmware and loader versions and the level you were in are the
+most useful. For engine changes see [CONTRIBUTING.md](CONTRIBUTING.md). Never commit or share game
+data (pk3 files, extracted assets) or build output.
+
+## Licensing
+
+Looking Glass and this port's changes are MIT ([LICENSE-MIT](LICENSE-MIT)). Vendored crates keep
+their own licences (miniquad, macroquad, cpal: MIT/Apache-2.0; `platform.c`: MIT;
+`vendor/ps5-std-rt`: GPL-3.0-or-later).
+
+**A built `eboot.bin` links GPL-3.0 code** (ps5-std-rt, the payload SDK's startup code, PS5_Vulkan's
+RADV build). A distributed build is therefore GPL-3.0, and its complete source must be offered with
+it, including the exact revisions of PS5_Vulkan, PS5_Mesa and PS5_PayloadSDK it was built from. Full
+table in [ps5/LICENSING.md](ps5/LICENSING.md).
+
+Original game assets and trademarks belong to EA and the respective rights holders and are not
+included; see [LEGAL.md](LEGAL.md).
