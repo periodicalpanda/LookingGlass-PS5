@@ -149,7 +149,7 @@ pub struct Stage {
     pub alpha: Option<Wave>,
     pub constant_alpha: Option<f32>,
     pub identity: bool,
-    /// `rgbGen lightingDiffuse`: the only stage kind a model's light shades.
+    /// Stage takes the entity light (`rgbGen lightingDiffuse`/vertex family); all others draw unshaded.
     pub lighting_diffuse: bool,
     pub detail: bool,
     pub unsupported: bool,
@@ -452,7 +452,13 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, MaterialSpec>> {
             }
             "rgbgen" => {
                 stage.identity = arg == "identity" || arg == "identitylighting";
-                stage.lighting_diffuse = arg == "lightingdiffuse";
+                // alice.exe FUN_00483040: a stage with no rgbGen defaults to identity (blend src
+                // other than ONE/SRC_ALPHA) or identityLighting, both constant white; only
+                // lightingDiffuse (and the vertex family) take the entity light.
+                stage.lighting_diffuse = matches!(
+                    arg,
+                    "lightingdiffuse" | "vertex" | "exactvertex" | "fromclient" | "oneminusvertex"
+                );
                 if arg == "wave" {
                     stage.rgb = wave(&t[2..]);
                 }
