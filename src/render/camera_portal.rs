@@ -321,9 +321,28 @@ impl Portal {
             .iter()
             .map(|p| matrix * (origin + rotation * *p).extend(1.))
             .collect();
-        !(0..3).any(|axis| {
-            points.iter().all(|p| p[axis] < -p.w) || points.iter().all(|p| p[axis] > p.w)
-        })
+        // Clip the aperture polygon against the view volume: a large aperture whose corners fall
+        // outside different planes can still miss the screen entirely.
+        let mut poly = points;
+        for (axis, sign) in [(0, 1.), (0, -1.), (1, 1.), (1, -1.), (2, 1.), (2, -1.)] {
+            let dist = |p: &Vec4| p.w - sign * p[axis];
+            let mut out = Vec::with_capacity(poly.len() + 2);
+            for i in 0..poly.len() {
+                let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+                let (da, db) = (dist(&a), dist(&b));
+                if da >= 0. {
+                    out.push(a);
+                }
+                if (da >= 0.) != (db >= 0.) {
+                    out.push(a + (b - a) * (da / (da - db)));
+                }
+            }
+            poly = out;
+            if poly.is_empty() {
+                return false;
+            }
+        }
+        true
     }
     /// True when the aperture cannot be seen: it projects to a few pixels, or world geometry blocks
     /// the line from the camera to its centre, corners and edge midpoints. A visible portal costs a
