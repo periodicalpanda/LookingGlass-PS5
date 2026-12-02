@@ -39,6 +39,8 @@ thread_local! {
     static LOOP: std::cell::Cell<[f32; 11]> = const { std::cell::Cell::new([0.; 11]) };
     static ICE: std::cell::Cell<(bool, bool, f32)> = const { std::cell::Cell::new((false, false, 0.)) };
     static ACTORS: std::cell::Cell<[f32; 7]> = const { std::cell::Cell::new([0.; 7]) };
+    /// Smoothed milliseconds of the finer `pre_*` / `fxr_*` spans (predraw and effect-run breakdown).
+    static EXTRA: std::cell::RefCell<std::collections::BTreeMap<&'static str, f32>> = std::cell::RefCell::default();
 }
 /// Where the frame's CPU time went (world draw, actors, effects, lighting, everything else).
 pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f64>) {
@@ -65,6 +67,13 @@ pub fn set_split(cpu_ms: f32, spans: &std::collections::BTreeMap<&'static str, f
         let old = p.get();
         let now = [spans.get("fx_sort"), spans.get("fx_runs"), spans.get("fx_flush")].map(|v| v.copied().unwrap_or(0.) as f32);
         p.set(std::array::from_fn(|i| old[i] * 0.9 + now[i] * 0.1));
+    });
+    EXTRA.with(|e| {
+        let mut e = e.borrow_mut();
+        for (name, ms) in spans.iter().filter(|(n, _)| n.starts_with("pre_") || n.starts_with("fxr_") || *n == &"lighting_select") {
+            let old = e.get(name).copied().unwrap_or(0.);
+            e.insert(name, old * 0.9 + *ms as f32 * 0.1);
+        }
     });
     ACTORS.with(|p| {
         let old = p.get();
@@ -315,7 +324,7 @@ impl Hud {
                     6. * text_scale,
                     4. * text_scale,
                     total + 12. * text_scale,
-                    (if prefs.fps_detail { size * 7. } else { size * 0.9 }) + 14. * text_scale,
+                    (if prefs.fps_detail { size * 8. } else { size * 0.9 }) + 14. * text_scale,
                     Color::new(0., 0., 0., 0.7),
                 );
             }
@@ -353,7 +362,10 @@ impl Hud {
             let fx_row = format!("fx sort {:.1}  runs {:.1}  flush {:.1}  tris {tris}  groups {groups}  draws {runs_n}", t[0], t[1], t[2]);
             let (ice, ground, speed) = ICE.with(std::cell::Cell::get);
             let ice_row = format!("ice {}  grounded {}  speed {speed:.1}", if ice { "YES" } else { "no" }, if ground { "yes" } else { "no" });
-            let rows = [rows.to_vec(), vec![fx_row, hitch_row, ice_row]].concat();
+            let extra_row = EXTRA.with(|e| format!("parts {}", e.borrow().iter()
+                .map(|(n, ms)| format!("{} {ms:.1}", n.trim_start_matches("pre_")))
+                .collect::<Vec<_>>().join("  ")));
+            let rows = [rows.to_vec(), vec![fx_row, extra_row, hitch_row, ice_row]].concat();
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));
             }
