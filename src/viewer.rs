@@ -2564,12 +2564,12 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 }
             }
         }
+        // Native Entity::Damage (FUN_100e0b20) starts DrugFade for a MOD poison hit on a living player
+        // before health is subtracted, so a lethal poison hit still runs it.
+        let was_alive = stats.alive();
         stats.damage(feedback.damage);
-        if feedback.poison && feedback.damage > 0. && stats.alive() {
+        if feedback.poison && feedback.damage > 0. && was_alive {
             drug.start();
-        }
-        if !stats.alive() {
-            drug.clear();
         }
         drug.update(if paused { 0. } else { dt });
         if feedback.will_drain > 0. {
