@@ -1,7 +1,7 @@
 # PS5 port: development notes
 
 The running log of the port (audit, decisions, results). Paths like `C:\Alice1\...` and `build/` refer to the
-developer's working folder, not to this repository; the how-to is `ps5/README.md`.
+developer's working folder, not to this repository; the how-to is the root `README.md`.
 
 # Alice (LookingGlass) -> PS5 port: audit and plan
 
