@@ -21,6 +21,9 @@ pub(super) struct Portal {
     target: Option<RenderTarget>,
     material: Material,
     ready: bool,
+    /// The target holds a finished view, and the previous frame reused it instead of redrawing.
+    rendered: bool,
+    reused_last: bool,
     pupil: Option<Pupil>,
     mirror: bool,
     cat: Option<crate::npc::Puppet>,
@@ -287,6 +290,8 @@ pub(super) fn load(
                 target: None,
                 material,
                 ready: false,
+                rendered: false,
+                reused_last: false,
                 pupil, mirror, extra: vec![], hide: vec![],
             });
         }
@@ -439,6 +444,14 @@ impl Scene {
             if portal.hidden_by_world(&self.world, camera, origin, rotation) {
                 continue;
             }
+            // A visible portal costs a second scene pass. Over budget (under about 45 FPS), redraw it
+            // every other frame and show the previous view in between.
+            if portal.rendered && !portal.reused_last && get_frame_time() > 0.022 {
+                portal.reused_last = true;
+                portal.ready = true;
+                continue;
+            }
+            portal.reused_last = false;
             let aspect = camera.aspect.unwrap_or(screen_width() / screen_height());
             let width = screen_width().min(1024.) as u32;
             let height = (width as f32 / aspect).round().max(1.) as u32;
@@ -529,6 +542,7 @@ impl Scene {
             gl_use_default_material();
             set_camera(camera);
             portal.ready = true;
+            portal.rendered = true;
         }
         self.camera_portals = portals;
     }
