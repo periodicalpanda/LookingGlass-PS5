@@ -529,6 +529,9 @@ impl Scene {
                 stats: DrawStats::default(),
             };
             let reflected:Vec<_> = transforms.iter().filter(|t| !portal.mirror || !portal.hide.contains(&t.0)).cloned().chain(portal.extra.iter().cloned()).collect();
+            // Mirrors drop translucent world surfaces (water, glass): they are about half of a
+            // reflection's cost and the least visible part of it.
+            crate::render_fx::set_skip_transparent(portal.mirror);
             for b in self.batches.iter_mut().filter(|b| !b.sky) {
                 let t = b.model.and_then(|model| reflected.iter().find(|t| t.0 == model));
                 if b.model.is_some() && t.is_none() {
@@ -545,6 +548,7 @@ impl Scene {
                     &mut context,
                 );
             }
+            crate::render_fx::set_skip_transparent(false);
             if let Some(pupil) = &mut portal.pupil {
                 pupil
                     .art

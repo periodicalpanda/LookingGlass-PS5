@@ -52,6 +52,7 @@ struct Frame {
     dropped: usize,
     retained: Vec<(Rc<Material>, Option<Texture2D>)>,
     projection: Option<Mat4>,
+    skip_transparent: bool,
 }
 thread_local! {
     static FRAME: RefCell<Frame> = RefCell::default();
@@ -106,6 +107,10 @@ pub fn projected_error(center: Vec3, radius: f32, error: f32) -> f32 {
 }
 pub fn appearance(a: Appearance) {
     FRAME.with(|f| f.borrow_mut().appearance = a);
+}
+/// While set, translucent world passes are dropped instead of queued (the cheaper mirror pass).
+pub fn set_skip_transparent(skip: bool) {
+    FRAME.with(|f| f.borrow_mut().skip_transparent = skip);
 }
 pub fn begin(camera: Vec3, direction: Vec3, time: f32, atmosphere: &Atmosphere, fullbright: bool) {
     unsafe {
@@ -230,6 +235,9 @@ pub fn submit(passes: Vec<Pass>, transparent: bool) {
     }
     FRAME.with(|f| {
         let mut f = f.borrow_mut();
+        if f.skip_transparent {
+            return;
+        }
         let count = passes.iter().map(|p| p.mesh.vertices.len()).sum::<usize>();
         if f.vertices.saturating_add(count) > MAX_VERTICES {
             f.dropped += 1;
