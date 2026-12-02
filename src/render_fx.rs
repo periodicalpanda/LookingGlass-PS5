@@ -721,7 +721,14 @@ fn skin_timed(mesh: &Mesh, clock: Option<f32>, alpha: f32) {
             stage.depth_write = false;
             stage.depth_equal = false;
         }
-        if let Ok(mut p) = pass_at(copy, &stage, true, !stage.identity, appearance, time) {
+        if let Ok(mut p) = pass_at(
+            copy,
+            &stage,
+            true,
+            if entity_only { stage.lighting_diffuse } else { !stage.identity },
+            appearance,
+            time,
+        ) {
             // Multiplicative layers ignore source alpha. Fade their colour to
             // the blend's neutral value so a hidden ghost leaves no silhouette.
             p.filter_fade = match stage.blend {
