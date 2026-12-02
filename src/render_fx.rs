@@ -705,7 +705,7 @@ fn skin_timed(mesh: &Mesh, clock: Option<f32>, alpha: f32) {
         for v in &mut copy.vertices {
             let n = v.normal.truncate().normalize_or_zero();
             v.uv = layer.stage.view_uv(v.uv, v.position, n, camera, time);
-            if entity_only && !layer.stage.lighting_diffuse {
+            if !layer.stage.lighting_diffuse {
                 v.color[..3].fill(255);
             }
             v.color[3] = (255.
@@ -728,7 +728,7 @@ fn skin_timed(mesh: &Mesh, clock: Option<f32>, alpha: f32) {
             copy,
             &stage,
             true,
-            if entity_only { stage.lighting_diffuse } else { !stage.identity },
+            stage.lighting_diffuse,
             appearance,
             time,
         ) {

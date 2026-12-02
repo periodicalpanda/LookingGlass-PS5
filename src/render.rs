@@ -60,11 +60,12 @@ void main(){
  float alpha=diffuse.a*Gain.a*color.a;
  if((Cutout>0.5&&Cutout<1.5&&alpha<=0.0)||(Cutout>1.5&&Cutout<2.5&&alpha<0.5)||(Cutout>2.5&&Cutout<3.5&&alpha>=0.5)||(Cutout>3.5&&Cutout<4.5&&alpha<0.35))discard;
  if((Cutout>4.5&&Cutout<5.5&&alpha<CutoutReference)||(Cutout>5.5&&Cutout<6.5&&alpha<=CutoutReference)||(Cutout>6.5&&Cutout<7.5&&alpha>=CutoutReference)||(Cutout>7.5&&alpha>CutoutReference))discard;
- vec3 lighting=max(color.rgb,vec3(0.18));
+ vec3 lighting=max(color.rgb,vec3(dot(faceNormal,faceNormal)>0.5?0.18:0.0));
  if(lm.z>0.5&&FxModel<0.5){float index=floor(lm.z-1.0+0.1);vec2 tile=vec2(mod(index,AtlasGrid.x),floor(index/AtlasGrid.x));vec2 sampleUV=(tile+clamp(lm.xy,vec2(0.5/128.0),vec2(127.5/128.0)))/AtlasGrid;lighting=min(vec3(1.0),texture2D(LightAtlas,sampleUV).rgb);}
  vec3 rgb=diffuse.rgb*mix(vec3(1.0),lighting,Lit*(1.0-Fullbright))*Gain.rgb;
  if(FxModel>0.5&&Lit<0.5)rgb*=color.rgb;
- if(dot(faceNormal,faceNormal)>0.5)rgb+=rgb*projectedFlat(worldPosition,faceNormal);else rgb+=diffuse.rgb*dynamicLightFlat(worldPosition)*Gain.rgb;
+// Models take dlights only through the per-vertex entity light (alice.exe FUN_004a6640 + FUN_00498db0).
+ if(dot(faceNormal,faceNormal)>0.5)rgb+=rgb*projectedFlat(worldPosition,faceNormal);
  if(FxAppearance.z>1.5)rgb=mix(rgb,rgb*vec3(0.65,1.15,0.7),0.6);else if(FxAppearance.z>0.5)rgb=mix(rgb,rgb*vec3(1.3,0.55,0.4),0.6);
  // Additive dlights composite over the lit surface as src*(1-dst)+dst, independent of the
  // surface colour, as the original projected-light pass does with state 0x824.

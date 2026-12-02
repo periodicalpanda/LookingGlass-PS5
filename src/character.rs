@@ -2333,8 +2333,8 @@ fn draw_skin_deformed(
     skeleton: &Skeleton, meshes: &mut [Option<Mesh>], pose: &[Transform],
     transform: Transform, scale: f32, fullbright: bool, (bone_scales, alpha): (&[f32], f32),
 ) {
-    let grid = if fullbright { None } else { crate::lighting::grid_light(transform.point(Vec3::ZERO)) };
-    for (surface, mesh) in skeleton.surfaces.iter().zip(meshes) {
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for (surface, mesh) in skeleton.surfaces.iter().zip(meshes.iter_mut()) {
         let Some(mesh) = mesh else {
             continue;
         };
@@ -2343,6 +2343,8 @@ fn draw_skin_deformed(
                 src.weights.iter().map(|w| pose[w.bone].point(w.offset * bone_scales[w.bone]) * w.amount).sum()
             };
             dst.position = transform.point(position * scale);
+            lo = lo.min(dst.position);
+            hi = hi.max(dst.position);
             dst.normal = Vec4::ZERO;
         }
         for tri in mesh.indices.chunks_exact(3) {
@@ -2353,6 +2355,14 @@ fn draw_skin_deformed(
                 mesh.vertices[i].normal += n.extend(0.);
             }
         }
+    }
+    // alice.exe FUN_004a3c40: the entity light is sampled at the model's bounds centre.
+    let grid = if fullbright || lo.x > hi.x { None } else { crate::lighting::grid_light((lo + hi) * 0.5) };
+    for (surface, mesh) in skeleton.surfaces.iter().zip(meshes.iter_mut()) {
+        let _ = surface;
+        let Some(mesh) = mesh else {
+            continue;
+        };
         for v in &mut mesh.vertices {
             let n = v.normal.truncate().normalize_or_zero();
             let rgb = match (fullbright, grid) {
