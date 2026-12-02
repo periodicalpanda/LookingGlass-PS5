@@ -1052,8 +1052,13 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         // order when typing/pasting delivers several characters in one frame.
         let mut chars = std::iter::from_fn(get_char_pressed).collect::<Vec<_>>();
         chars.reverse();
+        // L3 + R3 + R1 (held together, one of them newly pressed) opens the controller console.
+        let pad_combo = focused
+            && ["L Stick", "R Stick", "RB"].iter().all(|b| input.pad_held(b))
+            && ["L Stick", "R Stick", "RB"].iter().any(|b| input.pad_pressed(b));
         let toggle_console = focused
             && (is_key_pressed(KeyCode::GraveAccent)
+                || pad_combo
                 || chars.iter().any(|c| matches!(c, '`' | '~' | '\u{00ac}')));
         let console_input = console.open || toggle_console;
         let mut console_map = if let Some(choice) = chapter_requested.take() {
@@ -1100,8 +1105,13 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             (focused && !console_input && input.key(&preferences, KeyCode::F9, true))
                 .then_some(Slot::Quick);
         let mut autosave_requested = false;
-        if toggle_console || (console.open && focused && input.ui(KeyCode::Escape)) {
+        if toggle_console || (console.open && focused && input.ui(KeyCode::Escape) && !console.pad_back()) {
             console.open = !console.open;
+            console.pad_mode = false;
+            if console.open && pad_combo {
+                let items = crate::console::gameplay::items(&assets);
+                console.open_pad(&maps, &items);
+            }
             menu = false;
             inventory_menu = false;
             help_until = 0.;
@@ -1109,7 +1119,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             input.suppress();
         }
         if console.open && focused {
-            if let Some(command) = console.input(&chars) {
+            if let Some(command) = if console.pad_mode { console.pad_input(&input) } else { console.input(&chars) } {
                 use crate::console::Command;
                 match command {
                     Err(message) => console.print(message),
@@ -1120,7 +1130,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         );
                         console.print("wuss  give all|weapons|health|will|<item.tik>  itemlist");
                         console.print("health <number>  cg_cameradist -45 (first person) / 128 (third person)");
-                        console.print("cheshire  quit");
+                        console.print("cheshire  drugfade  quit");
+                        console.print("Controller: L3 + R3 + R1 opens a command menu (D-pad, Cross select, Circle back).");
                         console
                             .print("save / F5  quick save    load / F9  quick load    load auto");
                         console.print("Map starts a fresh visit. While alive, restart recovers the entrance. After death, retry restores the last save or visit start.");
