@@ -597,8 +597,12 @@ pub fn register(
     }
     if layers.is_empty() {
         layers.push(Layer {
+            // A tik skin with no shader script gets the engine's default model shader: one stage,
+            // rgbGen lightingDiffuse (native shader table: models/alice/body, skull, ... all
+            // have stage rgbGen 10), so the actor light colours it.
             stage: Stage {
                 alpha_test: 4,
+                lighting_diffuse: true,
                 ..Default::default()
             },
             textures: vec![base.clone()],
