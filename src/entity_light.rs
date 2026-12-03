@@ -50,6 +50,11 @@ struct State {
 }
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+    static DEBUG: RefCell<String> = const { RefCell::new(String::new()) };
+}
+/// The last human-sized actor's cube, for the debug overlay (compare with alice.exe 0x1bb8420).
+pub fn debug_row() -> String {
+    DEBUG.with(|d| d.borrow().clone())
 }
 
 /// `FUN_0049f8e0` (R_PointInLeaf): a point exactly on a plane goes to the back child.
@@ -210,6 +215,16 @@ pub fn shade(frame: &Frame, flags: u32, fullbright: bool, dynamic: &[Light]) -> 
                     *face = normalize_color(*face) * 255.;
                 }
             }
+        }
+        if (30. ..40.).contains(&frame.radius) {
+            DEBUG.with(|d| {
+                *d.borrow_mut() = format!(
+                    "cube r{:.1} c({:.0},{:.0},{:.0}) dl{} {}",
+                    frame.radius, frame.center.x, frame.center.y, frame.center.z,
+                    dlights.as_ref().map_or(0, Vec::len),
+                    cube.iter().map(|f| format!("{:.0},{:.0},{:.0}", f.x, f.y, f.z)).collect::<Vec<_>>().join(" | ")
+                )
+            });
         }
         Shading { cube, dlights, inverse }
     })
