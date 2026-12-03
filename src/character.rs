@@ -2334,6 +2334,9 @@ fn draw_skin_deformed(
     transform: Transform, scale: f32, fullbright: bool, (bone_scales, alpha): (&[f32], f32),
 ) {
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    // Model-space bounds (the native frame min/max): their midpoint is the light sample centre and
+    // the distance of the farthest corner from the origin is the frame radius (SKAN frame +24).
+    let (mut mlo, mut mhi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
     // Native skinned vertex normals (world space), per surface, for the entity light.
     let mut lit: Vec<Vec<Vec3>> = Vec::with_capacity(skeleton.surfaces.len());
     for (surface, mesh) in skeleton.surfaces.iter().zip(meshes.iter_mut()) {
@@ -2346,6 +2349,8 @@ fn draw_skin_deformed(
             let position = if bone_scales.is_empty() { src.position(pose) } else {
                 src.weights.iter().map(|w| pose[w.bone].point(w.offset * bone_scales[w.bone]) * w.amount).sum()
             };
+            mlo = mlo.min(position * scale);
+            mhi = mhi.max(position * scale);
             dst.position = transform.point(position * scale);
             lo = lo.min(dst.position);
             hi = hi.max(dst.position);
@@ -2365,12 +2370,13 @@ fn draw_skin_deformed(
     // per-vertex path (FUN_004a5ac0 + FUN_004a4fb0).
     let dynamic = crate::lighting::dynamic_lights();
     let shading = (!fullbright && lo.x <= hi.x).then(|| {
-        let center = (lo + hi) * 0.5;
+        // FUN_004a3c40: centre = frame bounds midpoint, radius = frame radius * scale * 0.5.
+        let center = transform.point((mlo + mhi) * 0.5);
         let frame = crate::entity_light::Frame {
             origin: transform.translation,
             rotation: transform.rotation,
             center,
-            radius: (hi - lo).length() * 0.5 * 0.5,
+            radius: mlo.abs().max(mhi.abs()).length() * 0.5,
         };
         crate::entity_light::shade(&frame, crate::entity_light::FLAG_BETTERLIGHTING, false, &dynamic)
     });
