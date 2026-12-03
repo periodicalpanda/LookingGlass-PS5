@@ -21,6 +21,8 @@ thread_local! {
     static FIGURE_QUEUE: RefCell<Vec<(Vec3, Vec<[Vec3; 3]>)>> = const {RefCell::new(Vec::new())};
     static SHADOW: RefCell<Option<Texture2D>> = const {RefCell::new(None)};
     static FLARE: RefCell<Option<Texture2D>> = const {RefCell::new(None)};
+    /// Every dlight submitted this frame, before the shader's visibility cull and 8-light cap.
+    static FRAME_LIGHTS: RefCell<Vec<Light>> = const {RefCell::new(Vec::new())};
     static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static APPLIED: RefCell<Vec<(usize, u64, bool)>> = const { RefCell::new(Vec::new()) };
     static GRID: RefCell<Option<crate::bsp::LightGrid>> = const {RefCell::new(None)};
@@ -28,7 +30,10 @@ thread_local! {
 }
 /// The frame's dynamic lights (renderer dlights, alice.exe `DAT_01bb8090`) for entity lighting.
 pub fn dynamic_lights() -> Vec<Light> {
-    LIGHTS.with(|l| l.borrow().iter().filter(|l| l.color.is_finite()).copied().collect())
+    // alice.exe FUN_004a5ac0 switches to the per-vertex dlight path whenever the frame has any
+    // dlight (`DAT_01bb808c` > 0), however far (pickups' dlights count map-wide). The per-light
+    // range test then happens in the entity light, so hand it the whole frame list.
+    FRAME_LIGHTS.with(|l| l.borrow().clone())
 }
 /// Installs the loaded map's lightgrid for model shading.
 pub fn set_grid(grid: crate::bsp::LightGrid) {
@@ -89,6 +94,7 @@ pub fn select(mut lights: Vec<Light>, eye: Vec3, world: &World) {
     });
     lights.sort_by(|a, b| score(*b, eye).total_cmp(&score(*a, eye)));
     lights.truncate(32);
+    FRAME_LIGHTS.with(|v| *v.borrow_mut() = lights.clone());
     // A bounded visibility query rejects lights fully hidden from this room.
     lights.retain(|l| world.sweep(eye, l.position, Vec3::ZERO).fraction >= 0.995);
     lights.truncate(8);
@@ -99,6 +105,7 @@ fn score(light: Light, eye: Vec3) -> f32 {
     light.radius / (light.position.distance(eye) + light.radius)
 }
 pub(crate) fn fixture_lights(lights: Vec<Light>) {
+    FRAME_LIGHTS.with(|v| *v.borrow_mut() = lights.clone());
     LIGHTS.with(|v| *v.borrow_mut() = lights.into_iter().take(8).collect());
     GENERATION.with(|g| g.set(g.get() + 1));
 }
