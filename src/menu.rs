@@ -1142,7 +1142,7 @@ impl Menu {
                         art: String::new(), hover: String::new(),
                         click: Click::Row(4), lettering: None, setting: None, hover_sound: String::new(), click_sound: String::new() });
                     buttons.push(Button { rect: Rect::new(left, below + 14. + 90., 260., 26.),
-                        text: format!("FPS Counter: {}", match (self.draft.show_fps, self.draft.fps_detail) { (false, _) => "Off", (true, false) => "On", (true, true) => "Detailed" }),
+                        text: format!("FPS Counter: {}", match (self.draft.show_fps, self.draft.fps_detail, self.draft.fps_debug) { (false, _, _) => "Off", (true, false, _) => "On", (true, true, false) => "Detailed", (true, true, true) => "Debug" }),
                         art: String::new(), hover: String::new(),
                         click: Click::Row(5), lettering: None, setting: None, hover_sound: String::new(), click_sound: String::new() });
                     buttons.push(Button { rect: Rect::new(left, below + 14. + 120., 260., 26.),
@@ -1251,11 +1251,13 @@ impl Menu {
             }
             (Page::Video, 4) => self.draft.console_hud = !self.draft.console_hud,
             (Page::Video, 5) => {
-                // Off -> On (frames and CPU) -> Detailed (adds draws, vertices and the stage split).
-                match (self.draft.show_fps, self.draft.fps_detail) {
-                    (false, _) => (self.draft.show_fps, self.draft.fps_detail) = (true, false),
-                    (true, false) => self.draft.fps_detail = true,
-                    (true, true) => (self.draft.show_fps, self.draft.fps_detail) = (false, false),
+                // Off -> On (frames and CPU) -> Detailed (adds draws, vertices and the stage split)
+                // -> Debug (adds every profiler row).
+                match (self.draft.show_fps, self.draft.fps_detail, self.draft.fps_debug) {
+                    (false, _, _) => (self.draft.show_fps, self.draft.fps_detail, self.draft.fps_debug) = (true, false, false),
+                    (true, false, _) => (self.draft.fps_detail, self.draft.fps_debug) = (true, false),
+                    (true, true, false) => self.draft.fps_debug = true,
+                    (true, true, true) => (self.draft.show_fps, self.draft.fps_detail, self.draft.fps_debug) = (false, false, false),
                 }
             }
             (Page::Video, 6) => self.draft.fps_plate = !self.draft.fps_plate,

@@ -324,7 +324,7 @@ impl Hud {
                     6. * text_scale,
                     4. * text_scale,
                     total + 12. * text_scale,
-                    (if prefs.fps_detail { size * 8. } else { size * 0.9 }) + 14. * text_scale,
+                    (if prefs.fps_debug { size * 8. } else if prefs.fps_detail { size * 1.8 } else { size * 0.9 }) + 14. * text_scale,
                     Color::new(0., 0., 0., 0.7),
                 );
             }
@@ -340,6 +340,7 @@ impl Hud {
                 s[0], s[1], s[2], s[3], s[4]
             );
             self.ui.label(&line, 12. * text_scale, 28. * text_scale + size, size * 0.8, Color::from_hex(0xffffff));
+            if prefs.fps_debug {
             let l = LOOP.with(std::cell::Cell::get);
             let rows = [
                 format!("input {:.1}  story {:.1}  player {:.1}  enc {:.1}  glue {:.1}  weapons {:.1}", l[0], l[1], l[2], l[3], l[4], l[5]),
@@ -368,6 +369,7 @@ impl Hud {
             let rows = [rows.to_vec(), vec![fx_row, extra_row, hitch_row, ice_row, crate::entity_light::debug_row()]].concat();
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));
+            }
             }
             }
         }

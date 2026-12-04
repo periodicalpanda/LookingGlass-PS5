@@ -3635,7 +3635,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         }
         drop(loop_span);
         let cpu_ms = frame_started.elapsed().as_secs_f32() * 1000.;
-        crate::frame_profile::set_live(preferences.show_fps && preferences.fps_detail);
+        crate::frame_profile::set_live(preferences.show_fps && preferences.fps_detail && preferences.fps_debug);
         crate::hud::set_split(cpu_ms, &crate::frame_profile::take_frame());
         crate::hud::set_perf(cpu_ms, scene.stats.layers, scene.stats.verts);
         next_frame().await;
