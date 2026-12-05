@@ -40,7 +40,7 @@ Spike both for a day each before committing; option 2 is my default.
 
 ## Status update (2026-11-16, later)
 
-Toolchain built and working in the Claude VM (Rust 1.100 via conda-forge + `RUSTC_BOOTSTRAP=1`, LLVM 22.1.8, PS5 Payload SDK):
+Toolchain built and working in the build VM (Rust 1.100 via conda-forge + `RUSTC_BOOTSTRAP=1`, LLVM 22.1.8, PS5 Payload SDK):
 `hello_notify.elf` and `hello_std.elf` build to FreeBSD x86-64 ELFs (in `C:\Alice1\build\`). **Not yet run on the console.**
 
 **LookingGlass type-checks for `x86_64-sie-ps5-std`** (`cargo check`, whole 254k-line engine) after two dependency changes
