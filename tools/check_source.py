@@ -52,9 +52,22 @@ VENDOR_LICENCES = {"LICENSE", "LICENSE-MIT", "LICENSE-APACHE"}
 VENDOR_RESOURCES = set(PINNED_BINARIES)
 
 
+# Build output is never source: Cargo target directories at any depth (e.g. a build run
+# inside vendor/miniquad) and the PS5 packaging folders (.gitignore).
+BUILD_OUTPUT_ROOTS = {("ps5", "build"), ("ps5", "dist")}
+
+
+def is_build_output(path):
+    dirs = PurePosixPath(path).parts[:-1]
+    return (any(d == "target" or d.startswith("target-") for d in dirs)
+            or tuple(dirs[:2]) in BUILD_OUTPUT_ROOTS)
+
+
 def allowed(path):
     p = PurePosixPath(path)
     if p.is_absolute() or ".." in p.parts or "\\" in path:
+        return False
+    if is_build_output(path):
         return False
     if path in GAMEPLAY_MEDIA or path in SITE_FILES or path in PS5_FILES:
         return True
