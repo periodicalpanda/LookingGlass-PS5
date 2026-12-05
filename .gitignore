@@ -41,6 +41,8 @@ __pycache__/
 
 # PS5 port: build output and anything from the game
 /target-*/
+# Cargo output inside vendored crates (e.g. a build run from vendor/miniquad).
+vendor/**/target/
 /ps5/build/
 /ps5/dist/
 *.pk3
