@@ -456,6 +456,9 @@ struct Emitter {
     stage: crate::materials::Stage,
     additive: bool,
     carry: f32,
+    /// Native emitter clock in whole milliseconds (cg.time) and the time of the last spawn.
+    clock_ms: f64,
+    last_ms: Option<i64>,
     enabled: bool,
     animation_enabled: Option<bool>,
     /// Shown and hidden by map script rather than by animation events.
@@ -902,6 +905,8 @@ impl Steam {
                     additive,
                     // One ten-second pixie is alive from entry, then replaced.
                     carry: if model == "lantern.tik" { 1. } else { 0. },
+                    clock_ms: 0.,
+                    last_ms: Some(0),
                     enabled,
                     // The Duchess hearth's `firesparklies` are hidden until the script shows them.
                     animation_enabled: e.get("targetname").is_some_and(|n| n == "firesparklies").then_some(false),
@@ -1001,12 +1006,35 @@ impl Steam {
                 || e.origin.distance_squared(eye) > 2200. * 2200.
             {
                 // Keep the enclosed light ready when its lantern comes into range.
+                e.last_ms = Some(e.clock_ms.floor() as i64);
                 e.carry = if e.enabled && e.spec.constrain.is_some() {
                     (e.carry + dt * e.spec.rate).min(1.)
                 } else { 0. };
                 continue;
             }
-            e.carry = (e.carry + dt * e.spec.rate).min(32.);
+            if e.spec.burst.is_some() {
+                e.carry = (e.carry + dt * e.spec.rate).min(32.);
+            } else {
+                // Native (cgamex86 0x300179e0): each frame an emitter spawns
+                // floor(elapsed_ms / (1000 / spawnrate)) tempmodels, and the time of the last
+                // spawn becomes now whenever at least one was made. The remainder is dropped,
+                // so a frame longer than one interval still spawns only the whole intervals.
+                e.clock_ms += dt as f64 * 1000.;
+                let now = e.clock_ms.floor() as i64;
+                match e.last_ms {
+                    None => e.last_ms = Some(now),
+                    Some(last) => {
+                        let elapsed = (now - last.min(now)) as f32;
+                        let n = (elapsed / (1000. / e.spec.rate)).floor() as u32;
+                        if n > 0 {
+                            e.last_ms = Some(now);
+                            e.carry = (e.carry + n as f32).min(32.);
+                        } else if last > now {
+                            e.last_ms = Some(now);
+                        }
+                    }
+                }
+            }
             while e.carry >= 1. {
                 e.carry -= 1.;
               for _ in 0..e.spec.burst.map_or(1, |(_, n)| n) {
@@ -1537,6 +1565,8 @@ impl Attached {
                 stage,
                 additive,
                 carry: 0.,
+                clock_ms: 0.,
+                last_ms: Some(0),
                 enabled: true,
                 animation_enabled: None,
                 scripted: false,
@@ -1796,6 +1826,8 @@ mod tests {
                         stage: Default::default(),
                         additive: false,
                         carry: 0.,
+                        clock_ms: 0.,
+                        last_ms: Some(0),
                         enabled: true,
                         animation_enabled: None,
                 scripted: false,
@@ -2013,6 +2045,8 @@ mod tests {
                 stage: crate::materials::Stage::default(),
                 additive: false,
                 carry: 0.,
+                clock_ms: 0.,
+                last_ms: Some(0),
                 enabled: true,
                 animation_enabled: None,
                 scripted: false,
@@ -2028,7 +2062,7 @@ mod tests {
         };
         steam.place(&[(Id(7), pose)]);
         let world = World::fixture(&[]);
-        steam.update(1. / 60., pose.translation, &world);
+        steam.update(1. / 30., pose.translation, &world);
         assert_eq!(steam.puffs.len(), 1);
         let first = steam.puffs[0].position;
         assert!(first.distance(vec3(20., 33., 40.)) < 0.0001);
@@ -2042,7 +2076,7 @@ mod tests {
         )]);
         steam.update(0., pose.translation, &world);
         assert_eq!(steam.puffs[0].position, first);
-        steam.update(1. / 60., pose.translation, &world);
+        steam.update(1. / 30., pose.translation, &world);
         assert_eq!(steam.puffs.len(), 2);
         assert!(steam.puffs[1].position.distance(first + Vec3::X * 100.) < 0.0001);
         steam.gate(&[(Id(7), false)]);
@@ -2051,6 +2085,26 @@ mod tests {
         steam.update(0.05, pose.translation, &world);
         assert_eq!(steam.puffs.len(), 2);
         assert!(steam.puffs[0].age > 0.);
+    }
+    #[test]
+    fn emitters_spawn_whole_intervals_per_frame_like_cgamex86() {
+        // cgamex86 0x300179e0: each frame spawns floor(elapsed ms / (1000 / spawnrate)) and the
+        // spawn time becomes now, dropping the remainder. At ~117 fps (measured live on the
+        // wforest staff altar) a 200/s emitter makes one per frame and a 100/s one every other.
+        let mut fixture = attached_fixture(2);
+        let steam = &mut fixture.steam;
+        steam.emitters[0].spec.rate = 200.;
+        steam.emitters[0].spec.no_deadtime = true;
+        steam.emitters[1].spec.rate = 100.;
+        steam.emitters[1].spec.no_deadtime = true;
+        let world = World::fixture(&[]);
+        for _ in 0..234 {
+            steam.update_clocks(0.0085, 0.0085, Vec3::ZERO, &world);
+        }
+        let fast = steam.puffs.iter().filter(|p| p.emitter == 0).count();
+        let slow = steam.puffs.iter().filter(|p| p.emitter == 1).count();
+        assert!((228..=234).contains(&fast), "{fast}");
+        assert!((112..=122).contains(&slow), "{slow}");
     }
     #[test]
     fn bounded_multi_emitter_definitions_preserve_ranges_and_acceleration() {
