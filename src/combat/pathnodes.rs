@@ -217,15 +217,18 @@ pub(crate) struct Chase {
     #[serde(default)]
     no_path: bool,
 }
-/// Jump::Begin (0x100ec8b0) -> Actor jump solver 0x1000bd80: horizontal speed 200 (Jump +0x40
-/// default), flight time = distance / speed, vz = (dz + 16) / t + t * g / 2, at least 200.
+/// Jump::Begin (0x100ec8b0) -> Actor jump solver 0x1000bd80: horizontal speed (Jump +0x40, default
+/// 200; JumpAttack passes its first argument), flight time = distance / speed,
+/// vz = (dz + 16) / t + t * g / 2, at least 200. `to` is the destination origin (feet).
 pub(crate) fn jump_velocity(from: Vec3, to: Vec3) -> Vec3 {
-    const SPEED: f32 = 200.;
+    jump_velocity_at(from, to, 200.)
+}
+pub(crate) fn jump_velocity_at(from: Vec3, to: Vec3, speed: f32) -> Vec3 {
     const GRAVITY: f32 = 800.;
     let flat = (to - from).truncate();
-    let t = (flat.length() / SPEED).max(1e-3);
+    let t = (flat.length() / speed).max(1e-3);
     let vz = ((to.z - from.z + 16.) / t + t * GRAVITY * 0.5).max(200.);
-    (flat.normalize_or_zero() * SPEED).extend(vz)
+    (flat.normalize_or_zero() * speed).extend(vz)
 }
 impl Chase {
     pub fn valid(&self) -> bool {

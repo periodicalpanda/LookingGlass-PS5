@@ -503,11 +503,13 @@ impl Creature {
         let speed = if self.kind.spider() { 450. } else { 550. };
         self.velocity =
             delta.with_z(0.).normalize_or_zero() * speed + Vec3::Z * if wall { 80. } else { 280. };
-        if self.kind.spider() && !wall {
-            // JumpAttack "450": a ballistic arc (gravity 800) that lands on the enemy.
-            let h = delta.truncate().length().max(1.);
-            let t = h / speed;
-            self.velocity.z = (delta.z / t + 0.5 * 800. * t).clamp(100., 700.);
+        if !wall && delta != Vec3::ZERO {
+            // JumpAttack (c_spider.st "450", c_jabberspawn.st "550"): Jump::Begin aims the actor
+            // jump solver 0x1000bd80 at the enemy's origin, i.e. horizontal speed, t = distance
+            // / speed, vz = (dz + 16) / t + t * g / 2 with a floor of 200 and no ceiling.
+            let from = self.feet;
+            let to = self.target(0).center + delta - Vec3::Z * 48.;
+            self.velocity = crate::combat::pathnodes::jump_velocity_at(from, to, speed);
         }
         self.airborne = 0.;
         self.set(if wall { Phase::WallJump } else { Phase::Leap });

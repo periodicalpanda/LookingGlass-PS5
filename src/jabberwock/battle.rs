@@ -557,7 +557,7 @@ impl Boss {
                     // c_jabberwock.st WALK: ATTACK_JUMP : MOVE_BLOCKED_FALL (a ledge or
                     // missing floor stops the walk, so the boss leaps instead).
                     if why == combat::Refusal::Fall {
-                        self.velocity = step.normalize_or_zero() * 400. + Vec3::Z * 320.;
+                        self.velocity = combat::pathnodes::jump_velocity_at(self.at, eye - Vec3::Z * 48., 400.);
                         self.set(Action::Jump);
                     }
                 }
@@ -575,7 +575,7 @@ impl Boss {
                             )
                             .is_some()
                         {
-                            self.velocity = direction * 400. + Vec3::Z * 320.;
+                            self.velocity = combat::pathnodes::jump_velocity_at(self.at, eye - Vec3::Z * 48., 400.);
                             self.set(Action::Jump);
                         } else {
                             self.set(Action::FireReady);
