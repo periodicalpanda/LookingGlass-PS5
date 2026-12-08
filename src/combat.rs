@@ -1115,6 +1115,14 @@ pub(crate) fn in_default_fov(yaw: f32, delta: Vec3, hunting: bool) -> bool {
     hunting
         || vec2(yaw.cos(), yaw.sin()).dot(delta.truncate().normalize_or_zero()) > DEFAULT_FOV_COS
 }
+/// As `in_default_fov` for a tik `fov` other than 150: native stores cos(fov / 2) at +0x3a4
+/// and skips the test at 360 (0x10002550).
+pub(crate) fn in_fov(yaw: f32, delta: Vec3, fov_degrees: f32, hunting: bool) -> bool {
+    hunting
+        || fov_degrees >= 360.
+        || vec2(yaw.cos(), yaw.sin()).dot(delta.truncate().normalize_or_zero())
+            > (fov_degrees.to_radians() * 0.5).cos()
+}
 /// Native actor floor limit: TryMove refuses a landing whose normal.z < 0.7 (0x1015be90).
 pub(crate) const ACTOR_FLOOR: f32 = 0.7;
 pub(crate) fn walk_body(world: &World, feet: Vec3, delta: Vec3, half: Vec3) -> Vec3 {

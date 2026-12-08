@@ -391,7 +391,12 @@ impl Insect {
         let distance = delta.truncate().length();
         let sight = world.sweep(from, aim, Vec3::splat(0.5));
         let visible =
-            !notarget && delta.length() < 1000. && !sight.start_solid && sight.fraction >= 1.;
+            !notarget
+                && delta.length() < 1000.
+                && !sight.start_solid
+                && sight.fraction >= 1.
+                // c_larva / c_antlion tiks set no fov: Actor default 150 degrees until hunting.
+                && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
         if visible {
             self.memory = 6.;
             self.last_seen = aim;
