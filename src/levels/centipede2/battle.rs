@@ -272,12 +272,10 @@ impl Battle {
     /// bounding box is swept from its origin lifted 31 units to the target lifted 31 units
     /// (stride is distance*8, so one step covers the whole line), a clear sweep is required,
     /// and the ground reached must lie within 62 units of the target height.
+    /// CAN_JUMP_TO_ENEMY: the centipede has no simplepathfinding flag, so the native stepped
+    /// ground walk (fgamex86 0x1000ae40) applies, with its +-128 box.
     fn can_walk(&self, world: &World, to: Vec3) -> bool {
-        let lift = Vec3::Z * 31.;
-        let half = vec3(128., 128., 226.);
-        let centre = Vec3::Z * 226.;
-        let trace = world.sweep(self.pose.translation + centre + lift, to + centre + lift, half);
-        !trace.start_solid && trace.fraction >= 1. && (to.z - self.pose.translation.z).abs() <= 62.
+        crate::combat::can_jump_to(world, self.pose.translation, vec3(128., 128., 226.), to)
     }
     /// Axis-aligned contact between the Centipede's +-128 box and the player's hull.
     fn touching(&self, feet: Vec3) -> bool {
