@@ -1945,6 +1945,7 @@ pub struct Npcs {
     card_props: BTreeMap<crate::cards::Kind, card_art::Projectiles>,
     imp_ambushes: Vec<imp_spawns::Ambush>,
     imp_debris: Vec<Prop>,
+    ant_debris: Vec<Prop>,
     chess_ambushes: Vec<chess_spawns::Ambush>,
     pupil_path: Vec<Vec3>,
     /// Placed insane children with a `target`: their idle behavior follows that path.
@@ -2631,6 +2632,14 @@ impl Npcs {
                 .iter()
                 .map(|n| Prop::load(assets, n, &specs))
                 .collect::<Result<_>>()?
+            } else {
+                Vec::new()
+            },
+            ant_debris: if actors.iter().any(|a| a.ant.is_some()) {
+                ["gb_meatbone1", "gb_meatbone2", "gb_meatbone3", "gb_ribs", "w_musket", "w_saber"]
+                    .iter()
+                    .map(|n| Prop::load(assets, n, &specs))
+                    .collect::<Result<_>>()?
             } else {
                 Vec::new()
             },
@@ -3341,7 +3350,14 @@ impl Npcs {
             return None;
         }
         if let Some(ant) = &mut actor.ant {
+            let weapon = self.models[actor.model].ant_weapon(ant);
+            let old_health = ant.health;
             let sound = ant.hit(hit)?;
+            if old_health > 0. && ant.gibbed {
+                if let Some(weapon) = weapon {
+                    ant.weapon_origin(weapon);
+                }
+            }
             return Some((
                 if ant.health == 0. {
                     "Ant defeated".into()
@@ -3618,6 +3634,25 @@ impl Npcs {
                 }
                 crate::ant::draw_blasts(ant);
                 self.material.bind();
+            }
+            if let Some(a) = &actor.ant {
+                if let Some(parts) = &a.fragments {
+                    self.material.bind();
+                    let weapon = 4 + a.corporal as usize;
+                    for (i, part) in parts.iter().enumerate() {
+                        let model = if i == 0 { weapon } else { (i - 1) % 4 };
+                        if let Some(prop) = self.ant_debris.get_mut(model) {
+                            prop.draw(
+                                Transform {
+                                    translation: part.position,
+                                    rotation: part.rotation,
+                                },
+                                a.scale * (5. - a.time).clamp(0., 1.),
+                                fullbright,
+                            );
+                        }
+                    }
+                }
             }
             if let Some(p) = &actor.imp {
                 if let Some(parts) = &p.fragments {
@@ -4295,6 +4330,23 @@ impl crate::clockwork::Rig for Data {
     }
 }
 impl Model {
+    fn ant_weapon(&self, a: &crate::ant::Ant) -> Option<Transform> {
+        let bone = self
+            .data
+            .skeleton
+            .bones
+            .iter()
+            .position(|b| b.name == "tag_weapon")?;
+        let pose = self
+            .data
+            .skeleton
+            .global_pose(&self.data.clips[a.clip()].sample(a.time, a.loops()));
+        let rotation = Quat::from_rotation_z(a.yaw);
+        Some(Transform {
+            translation: a.feet + rotation * pose[bone].translation * self.data.def.scale * a.scale,
+            rotation: rotation * pose[bone].rotation,
+        })
+    }
     fn imp_fork(&self, p: &crate::fire_imp::Imp) -> Option<Transform> {
         let bone = self
             .data

@@ -100,6 +100,12 @@ pub struct Ant {
     pub blasts: Vec<Blast>,
     #[serde(default)]
     pub variant: usize,
+    /// c_armyant.st / c_armyantcorp.st GIB: 10% when not killed by knife, ice wand or freezing.
+    #[serde(default)]
+    pub gibbed: bool,
+    /// Weapon first, then the bloody chunks (`spawnbloodygibs` 5, or 6 for the Corporal).
+    #[serde(default)]
+    pub fragments: Option<Vec<crate::fire_imp::Fragment>>,
     #[serde(default = "unit_scale")]
     pub scale: f32,
     #[serde(default)]
@@ -139,6 +145,8 @@ impl Ant {
             sight_range: None,
             blasts: Vec::new(),
             variant: 0,
+            gibbed: false,
+            fragments: None,
             scale: 1.,
             last_seen: None,
             memory: 0.,
@@ -169,10 +177,25 @@ impl Ant {
         ant.enabled = false;
         ant
     }
+    fn random(&mut self) -> u32 {
+        self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.random
+    }
+    /// Start the thrown weapon at the actual tag_weapon attachment at the lethal hit.
+    pub fn weapon_origin(&mut self, transform: crate::skeletal::Transform) {
+        if let Some(parts) = &mut self.fragments {
+            parts[0].position = transform.translation;
+            parts[0].rotation = transform.rotation;
+        }
+    }
     pub fn loops(&self) -> bool {
         matches!(self.phase, Phase::Idle | Phase::Chase | Phase::Retreat)
     }
     pub fn visual_scale(&self, timing: &impl Timing) -> f32 {
+        // GIB entry commands: `surface all +nodraw`.
+        if self.gibbed {
+            return 0.;
+        }
         if self.health > 0. {
             return self.scale;
         }
@@ -237,6 +260,28 @@ impl Ant {
         }
         if self.health == 0. {
             self.frozen = hit.kind.means() == DamageKind::Ice;
+            self.gibbed = !matches!(hit.kind.means(), DamageKind::Ice | DamageKind::Knife)
+                && self.random() % 100 < 10;
+            if self.gibbed {
+                let chunks = if self.corporal { 6 } else { 5 };
+                self.fragments = Some(
+                    (0..=chunks)
+                        .map(|i| {
+                            let angle = (self.random() % 6283) as f32 / 1000.;
+                            crate::fire_imp::Fragment {
+                                position: self.feet + Vec3::Z * (20. + i as f32 * 3.) * self.scale,
+                                velocity: vec3(
+                                    angle.cos() * 100.,
+                                    angle.sin() * 100.,
+                                    160. + (self.random() % 220) as f32,
+                                ),
+                                rotation: Quat::from_rotation_z(angle),
+                                spin: vec3(1.2, 2.1, angle - 3.),
+                            }
+                        })
+                        .collect(),
+                );
+            }
             self.set(Phase::Dead);
             Some(self.sound(true))
         } else if self.phase != Phase::Pain {
@@ -379,6 +424,33 @@ impl Ant {
             !wall.start_solid && (b.grenade || wall.fraction == 1.) && b.age < 5.
         });
         if self.phase == Phase::Dead {
+            if self.time >= 5. {
+                self.fragments = None;
+            }
+            if let Some(parts) = &mut self.fragments {
+                for part in parts {
+                    part.velocity.z -= 650. * dt;
+                    let end = part.position + part.velocity * dt;
+                    let trace = world.sweep(part.position, end, Vec3::splat(2. * self.scale));
+                    if trace.start_solid {
+                        part.velocity = Vec3::ZERO;
+                        continue;
+                    }
+                    part.position = part.position.lerp(end, trace.fraction);
+                    if trace.fraction < 1. {
+                        part.velocity -= trace.normal * 1.6 * part.velocity.dot(trace.normal).min(0.);
+                        part.velocity *= 0.8;
+                    }
+                    part.rotation = (part.rotation
+                        * Quat::from_euler(
+                            EulerRot::XYZ,
+                            part.spin.x * dt,
+                            part.spin.y * dt,
+                            part.spin.z * dt,
+                        ))
+                    .normalize();
+                }
+            }
             self.time = self.time.min(data.duration(self.model(), self.clip()) + 7.);
             return;
         }
@@ -558,6 +630,21 @@ impl Ant {
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.detour.valid() && self.variant < 3
+                && (!self.gibbed || (self.health == 0. && !self.frozen))
+                && self.fragments.as_ref().is_none_or(|f| {
+                    self.gibbed
+                        && f.len() <= 7
+                        && f.iter().all(|p| {
+                            p.position.is_finite()
+                                && p.position.abs().max_element() < 100000.
+                                && p.velocity.is_finite()
+                                && p.velocity.length() < 4000.
+                                && p.rotation.is_finite()
+                                && (p.rotation.length_squared() - 1.).abs() < 0.01
+                                && p.spin.is_finite()
+                                && p.spin.length() < 10.
+                        })
+                })
                 && self.scale.is_finite()
                 && self.sight_range.is_none_or(|r| r.is_finite() && (1. ..=10000.).contains(&r))
                 && (0.01..=10.).contains(&self.scale)
