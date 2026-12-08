@@ -410,7 +410,8 @@ impl Ant {
         let visible = !notarget
             && delta.length() < self.sight_range.unwrap_or(if self.corporal { 1200. } else { 1000. })
             && !sight.start_solid
-            && sight.fraction >= 1.;
+            && sight.fraction >= 1.
+            && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
         if visible {
             self.last_seen = Some(eye);
             self.memory = 3.;

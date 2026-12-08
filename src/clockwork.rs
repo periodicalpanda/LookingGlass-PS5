@@ -377,10 +377,13 @@ impl Automaton {
                 .aim(world, body.center, player_eye, self.notarget, committed);
         let delta = eye - body.center;
         let distance = delta.truncate().length();
-        let visible = !notarget && delta.length() < 1000. && {
-            let t = world.sweep(body.center, eye, Vec3::splat(0.5));
-            !t.start_solid && t.fraction >= 1.
-        };
+        let visible = !notarget
+            && delta.length() < 1000.
+            && combat::in_default_fov(self.yaw, delta, self.memory > 0.)
+            && {
+                let t = world.sweep(body.center, eye, Vec3::splat(0.5));
+                !t.start_solid && t.fraction >= 1.
+            };
         if visible {
             self.memory = 3.;
             self.last_seen = eye;

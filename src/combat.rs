@@ -1057,6 +1057,16 @@ fn walk(world: &World, feet: Vec3, delta: Vec3, scale: f32) -> Vec3 {
 /// Native actor step height: fgamex86 Actor::TryMove 0x10017020 raises the move by the
 /// static vector (0, 0, 31) (0x1015c370 = 31.0).
 pub(crate) const ACTOR_STEP: f32 = 31.;
+/// Default tik `fov` is 150 degrees (Actor ctor 0x10019ea0 stores 150 and cos(75 deg) at
+/// +0x3a0/+0x3a4); the sight test 0x10002550 only sees targets whose direction dots the
+/// actor's forward above that cosine, and skips the test at fov 360.
+pub(crate) const DEFAULT_FOV_COS: f32 = 0.258_819;
+/// Whether a target at `delta` lies inside the default 150 degree view cone of an actor
+/// facing `yaw`. Targets already being hunted bypass the cone, as native HAVE_ENEMY does.
+pub(crate) fn in_default_fov(yaw: f32, delta: Vec3, hunting: bool) -> bool {
+    hunting
+        || vec2(yaw.cos(), yaw.sin()).dot(delta.truncate().normalize_or_zero()) > DEFAULT_FOV_COS
+}
 /// Native actor floor limit: TryMove refuses a landing whose normal.z < 0.7 (0x1015be90).
 pub(crate) const ACTOR_FLOOR: f32 = 0.7;
 pub(crate) fn walk_body(world: &World, feet: Vec3, delta: Vec3, half: Vec3) -> Vec3 {
