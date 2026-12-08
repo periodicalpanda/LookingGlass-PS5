@@ -44,6 +44,13 @@ pub struct Art {
     last_ripple: f32,
     still_ripples: i32,
 }
+thread_local! {
+    static RIPPLE_DEBUG: RefCell<String> = const { RefCell::new(String::new()) };
+}
+/// FPS Debug row for the wade ripple spawner (last spawn attempt).
+pub fn ripple_debug_row() -> String {
+    RIPPLE_DEBUG.with(|r| r.borrow().clone())
+}
 struct Ripple {
     at: Vec3,
     yaw: f32,
@@ -431,10 +438,18 @@ impl Art {
         }
         let feet = player.feet;
         let top = feet + Vec3::Z * 64.;
-        if world.liquid_at(feet) & 0x38 == 0
-            || world.liquid_at(top) != 0
-            || world.sweep(top, top, Vec3::ZERO).start_solid
-        {
+        let (wet, top_liquid, top_solid) = (
+            world.liquid_at(feet),
+            world.liquid_at(top),
+            world.sweep(top, top, Vec3::ZERO).start_solid,
+        );
+        RIPPLE_DEBUG.with(|r| {
+            *r.borrow_mut() = format!(
+                "ripples {} d {d:.1} feetz {:.2} liquid {wet:#x} top {top_liquid:#x} solid {}",
+                self.ripples.len(), feet.z, top_solid as u8
+            )
+        });
+        if wet & 0x38 == 0 || top_liquid != 0 || top_solid {
             return;
         }
         // The "Ripples" trace from 64 above the feet down to them against liquid: the surface.
