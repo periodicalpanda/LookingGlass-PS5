@@ -259,6 +259,30 @@ fn wforest_cliff_imp_comes_down() {
             p.update(1. / 60., &w, goal, &Clips, &mut out);
             best = best.min(p.feet.distance(*feet));
         }
-        eprintln!("RES node {n} {feet:?} closest={best:.0} end={:?} chase={:?}", p.feet, p.chase);
+    }
+}
+
+#[test]
+fn wforest_east_imp_vs_clip_positions() {
+    let (Ok(bsp), Ok(pth)) = (std::env::var("WF_BSP"), std::env::var("WFOREST_PTH")) else { return };
+    let map = crate::bsp::Bsp::parse(&std::fs::read(bsp).unwrap()).unwrap();
+    let mut w = World::cast_world(&map).unwrap();
+    let g = crate::combat::pathnodes::PathGraph::parse(&std::fs::read(pth).unwrap()).unwrap();
+    w.paths = Some(std::sync::Arc::new(g));
+    for a in [vec3(5125., 247., 353.), vec3(4552., 479., 270.), vec3(4292., 670., 256.), vec3(3934., 1058., 304.), vec3(5400., 700., 256.), vec3(5000., 700., 256.)] {
+        let mut p = imp(1);
+        p.feet = vec3(5744., 688., 272.);
+        p.yaw = std::f32::consts::PI;
+        let mut out = Feedback::default();
+        let eye = a + Vec3::Z * 48.;
+        let c = p.feet + Vec3::Z * 25.;
+        let sight = w.sweep(c, eye, Vec3::splat(0.5));
+        let (mut best, mut woke) = (1e9f32, false);
+        for _ in 0..60 * 30 {
+            p.update(1. / 60., &w, eye, &Clips, &mut out);
+            woke |= p.phase != Phase::Idle;
+            best = best.min(p.feet.distance(a));
+        }
+        eprintln!("EAST alice={a:?} dist={:.0} sightfrac={:.2} woke={woke} closest={best:.0} end={:?} {:?}", c.distance(eye), sight.fraction, p.feet, p.phase);
     }
 }

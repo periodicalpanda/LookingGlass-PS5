@@ -192,6 +192,13 @@ pub(crate) struct Chase {
     path: Vec<u16>,
     /// Native stuck timeout (+0x228): a route is recomputed after 2 s.
     replan: f32,
+    /// State 2 (stuck recovery): seconds left walking `heading`, and the last two headings used.
+    #[serde(default)]
+    recover: f32,
+    #[serde(default)]
+    heading: [f32; 2],
+    #[serde(default)]
+    prev: [i16; 2],
 }
 impl Chase {
     pub fn valid(&self) -> bool {
@@ -202,6 +209,19 @@ impl Chase {
     }
     /// A move toward the last aim point succeeded or failed.
     pub fn moved(&mut self, ok: bool) {
+        if self.recover > 0. {
+            // Chase state 2 ends after 2 s or more than three blocked moves.
+            if ok {
+                self.blocked = 0;
+            } else {
+                self.blocked += 1;
+                if self.blocked > 3 {
+                    self.recover = 0.;
+                    self.blocked = 0;
+                }
+            }
+            return;
+        }
         if ok {
             self.blocked = 0;
         } else {
@@ -226,6 +246,14 @@ impl Chase {
         step: f32,
         dt: f32,
     ) -> Vec3 {
+        if self.recover > 0. {
+            self.recover = (self.recover - dt).max(0.);
+            if self.recover > 0. {
+                return feet + Vec3::new(self.heading[0], self.heading[1], 0.) * 200.;
+            }
+            self.following = false;
+            return goal;
+        }
         if !self.following {
             return goal;
         }
@@ -242,8 +270,9 @@ impl Chase {
                 })
                 .unwrap_or_default();
             if route.is_empty() {
+                // "No path found": Chase falls into state 2 and walks a random clear heading.
                 self.following = false;
-                return goal;
+                return self.start_recovery(world, feet, goal, half).unwrap_or(goal);
             }
             self.path = route.into_iter().map(|n| n as u16).collect();
         }
@@ -258,6 +287,46 @@ impl Chase {
         // Route finished: back to the direct chase.
         self.following = false;
         goal
+    }
+    /// Chase::ChooseRandomDirection (0x100eaac0): headings in 20 degree steps out to +-180 from
+    /// the facing, a 140 unit clear trace each with ground at 32 units, longest clear fraction
+    /// wins (first above 0.9 returns at once), never one of the two previous headings.
+    fn start_recovery(&mut self, world: &World, feet: Vec3, goal: Vec3, half: Vec3) -> Option<Vec3> {
+        let face = (goal - feet).truncate().to_array();
+        let base = face[1].atan2(face[0]);
+        let mut best: Option<(i16, f32)> = None;
+        let steps = [0i16, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9];
+        for k in steps {
+            if self.prev.contains(&k) && k != 9 {
+                continue;
+            }
+            let a = base + (k as f32 * 20.).to_radians();
+            let d = Vec3::new(a.cos(), a.sin(), 0.);
+            let from = feet + Vec3::Z * (half.z + 0.1);
+            let t = world.move_sweep(from, from + d * 140., half);
+            if t.start_solid {
+                continue;
+            }
+            let near = from + d * 32.;
+            let g = world.move_sweep(near, near - Vec3::Z * 62., half);
+            if g.start_solid || g.fraction >= 1. {
+                continue;
+            }
+            let f = t.fraction;
+            if best.map_or(true, |(_, bf)| f > bf) {
+                best = Some((k, f));
+            }
+            if f > 0.9 {
+                break;
+            }
+        }
+        let (k, _) = best?;
+        self.prev = [k, self.prev[0]];
+        let a = base + (k as f32 * 20.).to_radians();
+        self.heading = [a.cos(), a.sin()];
+        self.recover = 2.;
+        self.blocked = 0;
+        Some(feet + Vec3::new(self.heading[0], self.heading[1], 0.) * 200.)
     }
 }
 

@@ -39,6 +39,8 @@ pub enum Phase {
     Pain,
     Dead,
 }
+/// c_fireimp.tik: `immune firesword lava`; Actor::TryMove lets a lava-immune actor wade through lava.
+const LAVA: i32 = 0x08;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Fragment {
     pub position: Vec3,
@@ -418,11 +420,12 @@ impl Imp {
                                 let goal = self.feet + toward - Vec3::Z * half.z;
                                 let aim = self.chase.aim(&graph, world, self.feet, goal, half, step, STEP);
                                 let heading = (aim - self.feet).truncate().normalize_or_zero();
-                                let next = crate::combat::walk_body(
+                                let next = crate::combat::walk_body_liquids(
                                     world,
                                     self.feet,
                                     heading.extend(0.) * step,
                                     half,
+                                    LAVA,
                                 );
                                 let ok = next.truncate().distance_squared(self.feet.truncate()) > 0.0001;
                                 self.chase.moved(ok);
@@ -436,13 +439,14 @@ impl Imp {
                             }
                             None => {
                                 for angle in [0., 0.65, -0.65, 1.1, -1.1] {
-                                    let next = crate::combat::walk_body(
+                                    let next = crate::combat::walk_body_liquids(
                                         world,
                                         self.feet,
                                         Quat::from_rotation_z(angle)
                                             * toward.truncate().extend(0.).normalize_or_zero()
                                             * step,
                                         half,
+                                        LAVA,
                                     );
                                     if next.truncate().distance_squared(self.feet.truncate()) > 0.0001 {
                                         self.feet = next;
