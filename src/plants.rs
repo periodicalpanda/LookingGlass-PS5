@@ -112,6 +112,7 @@ pub struct Plant {
     pub phase: Phase,
     pub time: f32,
     pub frozen: bool,
+    placed: bool,
     pub variant: usize,
     pub opponents: Opponents,
     pub notarget: bool,
@@ -146,6 +147,7 @@ impl Plant {
             phase: Phase::Dormant,
             time: 0.,
             frozen: false,
+            placed: false,
             variant: 0,
             opponents: Default::default(),
             notarget: false,
@@ -165,6 +167,18 @@ impl Plant {
     }
     pub fn vulnerable(&self) -> bool {
         self.phase != Phase::Dormant && self.health > 0.
+    }
+    /// Actors fall until their declared box (mins z 8) rests on the floor; editor origins up
+    /// to ~54 units above it would otherwise leave the mushroom floating.
+    pub fn place(&mut self, world: &World) {
+        if self.placed {
+            return;
+        }
+        let b = self.target(0);
+        if let Some(feet) = world.actor_footing(self.feet, b.center - self.feet, b.half, 1024.) {
+            self.feet = feet;
+        }
+        self.placed = true;
     }
     pub fn target(&self, id: usize) -> Target {
         let (lo, hi) = if self.kind == Kind::Rose {
