@@ -620,7 +620,11 @@ impl Creature {
                     1000.
                 }
             && !tr.start_solid
-            && tr.fraction >= 1.;
+            && tr.fraction >= 1.
+            // c_spider.tik sets no fov: the Actor default (150 degrees) applies until the
+            // spider is hunting (CAN_SEE_ENEMY 0x1000c600). Wall spiders keep full sight.
+            && (self.kind != Kind::Spider
+                || crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.));
         if self.kind.spider() {
             if visible { self.last_seen = Some(aim); self.memory = 3.; }
             else { self.memory = (self.memory - DT).max(0.); }
