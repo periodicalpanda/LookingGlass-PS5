@@ -443,6 +443,9 @@ impl Resident {
         if let Body::Card(g) = &mut self.body {
             g.place(world);
         }
+        if let Body::Plant(g) = &mut self.body {
+            g.place(world);
+        }
         if let Body::Diamond(g) = &mut self.body {
             g.place(world);
         }
