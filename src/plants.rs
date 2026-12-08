@@ -282,6 +282,16 @@ impl Plant {
         self.pain += hit.damage;
         if self.phase != Phase::Pain && (self.kind == Kind::Rose || self.pain >= 25.) {
             self.pain = 0.;
+            if self.kind == Kind::Mushroom && hit.knockback.truncate().length_squared() > 1e-4 {
+                // c_evilmushroom.st PAIN legs: PAIN_YAW is true when (actor yaw - yaw toward the
+                // blow) <= n, first listed wins: <= -40 pain_left, <= 40 pain_center, else right.
+                let toward = -hit.knockback;
+                let rel = (self.yaw - toward.y.atan2(toward.x) + std::f32::consts::PI)
+                    .rem_euclid(std::f32::consts::TAU)
+                    - std::f32::consts::PI;
+                let deg = rel.to_degrees();
+                self.variant = if deg <= -40. { 1 } else if deg <= 40. { 0 } else { 2 };
+            }
             self.set(Phase::Pain);
             self.cooldown = 0.5;
             return Some(match self.kind {
