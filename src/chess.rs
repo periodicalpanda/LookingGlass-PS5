@@ -653,8 +653,8 @@ impl Piece {
         if sidestep {
             // Direct step first, then the persistent A* detour when the hull is blocked.
             let before = self.feet;
-            let goal = self.feet + delta.truncate().extend(0.);
-            self.feet = self.detour.walk_eye(
+            let goal = self.feet + delta;
+            self.feet = self.detour.walk_path(
                 world,
                 self.feet,
                 goal,

@@ -6,6 +6,9 @@ pub(crate) struct Detour {
     path: Vec<Vec3>,
     goal: Option<Vec3>,
     retry: f32,
+    /// Native GetCloseToEnemy Chase over the map's PathNode graph (used when the map has one).
+    #[serde(default)]
+    chase: pathnodes::Chase,
 }
 impl Detour {
     pub fn valid(&self) -> bool {
@@ -17,9 +20,46 @@ impl Detour {
                 .all(|p| p.is_finite() && p.abs().max_element() < 100_000.)
             && self.retry.is_finite()
             && (0. ..=0.5).contains(&self.retry)
+            && self.chase.valid()
     }
     pub fn clear(&mut self) {
         *self = Self::default();
+    }
+    /// Walk toward `goal` (a feet-level point near the enemy). With a PathNode graph this is the
+    /// native Chase: straight at the enemy, a node route after blocked moves, random clear
+    /// headings when no route exists. Without one it is the old planned detour.
+    #[allow(clippy::too_many_arguments)]
+    pub fn walk_path(
+        &mut self,
+        world: &World,
+        feet: Vec3,
+        goal: Vec3,
+        half: Vec3,
+        distance: f32,
+        dt: f32,
+        eye: f32,
+    ) -> Vec3 {
+        let Some(graph) = world.paths.clone() else {
+            return self.walk_eye(world, feet, goal.with_z(feet.z), half, distance, dt, eye);
+        };
+        if dt <= 0. || distance <= 0. {
+            return feet;
+        }
+        let aim = self.chase.aim(&graph, world, feet, goal, half, distance, dt);
+        // Jump nodes need the owner's gravity; actors without flight skip the jump.
+        let _ = self.chase.take_jump();
+        let delta = (aim - feet).with_z(0.).clamp_length_max(distance);
+        if delta.length_squared() < 0.001 {
+            return feet;
+        }
+        let next = walk_body_eye(world, feet, delta, half, eye);
+        let ok = next.truncate().distance_squared(feet.truncate()) > 0.0001;
+        self.chase.moved(ok);
+        if ok { next } else { feet }
+    }
+    /// Native NO_PATH condition for the last `walk_path`.
+    pub fn no_path(&self) -> bool {
+        self.chase.no_path()
     }
     pub fn walk(
         &mut self,

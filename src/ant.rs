@@ -536,7 +536,7 @@ impl Ant {
     }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32) {
         // Native c_armyant `eyeoffset "0 0 64"` (fgamex86 TryMove water rule 0x10002fe0).
-        self.feet = self.detour.walk_eye(world, self.feet, self.feet + delta.with_z(0.),
+        self.feet = self.detour.walk_path(world, self.feet, self.feet + delta,
             HALF * self.scale, step * self.scale, 1. / 120., 64. * self.scale);
     }
     pub fn validate(&self) -> Result<()> {

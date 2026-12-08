@@ -212,6 +212,10 @@ pub(crate) struct Chase {
     /// Set when a jump node was reached: the launch velocity for the actor.
     #[serde(skip)]
     jump: Option<Vec3>,
+    /// Native condition NO_PATH (actor +0x4b0 bit 0x400, set by Chase 0x100ed7b0 when the route
+    /// build fails): true while the last route request found nothing.
+    #[serde(default)]
+    no_path: bool,
 }
 /// Jump::Begin (0x100ec8b0) -> Actor jump solver 0x1000bd80: horizontal speed 200 (Jump +0x40
 /// default), flight time = distance / speed, vz = (dz + 16) / t + t * g / 2, at least 200.
@@ -226,6 +230,9 @@ pub(crate) fn jump_velocity(from: Vec3, to: Vec3) -> Vec3 {
 impl Chase {
     pub fn valid(&self) -> bool {
         self.path.len() <= 2048 && self.replan.is_finite() && (0. ..=2.).contains(&self.replan)
+    }
+    pub fn no_path(&self) -> bool {
+        self.no_path
     }
     /// A launch velocity if the last `aim` reached a jump node.
     pub fn take_jump(&mut self) -> Option<Vec3> {
@@ -297,10 +304,12 @@ impl Chase {
                 })
                 .unwrap_or_default();
             if route.is_empty() {
+                self.no_path = true;
                 // "No path found": Chase falls into state 2 and walks a random clear heading.
                 self.following = false;
                 return self.start_recovery(world, feet, goal, half).unwrap_or(goal);
             }
+            self.no_path = false;
             self.path = route.into_iter().map(|n| n as u16).collect();
         }
         while let Some(&n) = self.path.first() {
