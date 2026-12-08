@@ -1619,7 +1619,6 @@ impl Character {
         }
         self.water_art.draw_fire(feet, self.scale);
         self.water_art.draw_splashes();
-        self.water_art.draw_ripples();
         self.material.bind_appearance(Appearance { ghost, ..Default::default() });
         if !matches!(
             self.animator.motion,
@@ -1657,6 +1656,9 @@ impl Character {
         if let Some((pose, scale)) = self.acting.mount {
             self.visuals.attached_ice_mist(pose, scale, camera);
         }
+        // Native ripples are drawn after the world's transparent water layers (whose multiply
+        // stage would otherwise darken them tile by tile), so they belong to the effects pass.
+        self.water_art.draw_ripples();
         self.visuals
             .draw_effects(&self.material, camera, fullbright, show_alice);
     }
