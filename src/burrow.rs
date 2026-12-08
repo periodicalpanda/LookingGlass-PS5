@@ -548,8 +548,13 @@ impl Insect {
                 }
                 let delta = aim - self.target(0).center;
                 if visible && delta.length() < 110. * self.scale && self.cooldown == 0. {
-                    self.velocity = delta.with_z(0.).normalize_or_zero() * 300.;
-                    self.velocity.z = 200.;
+                    // c_larva.st ATTACK_JUMP: JumpAttack "300": native jump solver 0x1000bd80
+                    // aimed at the enemy origin (vz = (dz + 16) / t + t * g / 2, at least 200).
+                    self.velocity = crate::combat::pathnodes::jump_velocity_at(
+                        self.feet,
+                        aim - Vec3::Z * 48.,
+                        300.,
+                    );
                     self.enter(Phase::Leap, out);
                 } else {
                     self.walk(
