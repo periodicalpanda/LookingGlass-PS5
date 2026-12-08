@@ -424,6 +424,44 @@ impl Encounter {
         }
         self.saved.boss.time =
             (self.saved.boss.time + dt).min(self.data.boss().duration("death") + 1.);
+        // c_jabberwock.tik death (server): `eyebeamattack` / `eyebeamstop` at these frames spawn
+        // and remove the eye beam entity (fgamex86 0x10005960 / 0x100024c0), anchored at
+        // tag_eye_emitter and aimed along tag_eye_beam, so the dying boss sweeps it around.
+        const DEATH_BEAMS: [(f32, f32); 8] = [
+            (5., 8.),
+            (13., 18.),
+            (30., 45.),
+            (70., 81.),
+            (101., 111.),
+            (118., 123.),
+            (147., 155.),
+            (160., 170.),
+        ];
+        let boss = &mut self.saved.boss;
+        let frame = boss.time / self.data.boss().frame("death");
+        boss.beam = None;
+        if self.saved.kind == Kind::Grounds
+            && DEATH_BEAMS.iter().any(|(on, off)| frame >= *on && frame < *off)
+        {
+            let rig = self.data.boss();
+            let tag = |name: &str| rig.tag(name, "death", boss.time, boss.pose(), false);
+            let start = tag("tag_eye_emitter");
+            let has_beam_tag = rig
+                .skeleton
+                .bones
+                .iter()
+                .any(|b| b.name.eq_ignore_ascii_case("tag_eye_beam"));
+            let direction = if has_beam_tag {
+                (tag("tag_eye_beam").translation - start.translation).normalize_or_zero()
+            } else {
+                start.rotation * Vec3::X
+            };
+            let end = start.translation + direction * 1600.;
+            let wall = w.sweep(start.translation, end, Vec3::splat(2.));
+            if !wall.start_solid && direction != Vec3::ZERO {
+                boss.beam = Some((start.translation, start.translation.lerp(end, wall.fraction)));
+            }
+        }
         if self.saved.time >= 10. {
             self.phase(Phase::Outro);
         }
