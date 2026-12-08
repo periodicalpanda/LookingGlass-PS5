@@ -12,6 +12,7 @@ pub(super) const CLIPS: &[&str] = &[
     "fly_attack_breath",
     "fly_attack_dive",
     "fly_attack_dive_hit",
+    "fly_attack_dive_miss",
     "fly_landing",
     "fly_pain1",
     "ready_idle1",
@@ -50,6 +51,8 @@ pub(super) enum Action {
     Search,
     Dive,
     DiveHit,
+    /// FLY_ATTACK_DIVE_MISS: `fly 0`, ground hull 0..246, `fly_attack_dive_miss`, then TAKEOFF.
+    DiveMiss,
     Descend,
     Land,
     Punch,
@@ -116,6 +119,9 @@ pub(super) struct Boss {
     climb_mark: (f32, f32),
     #[serde(default)]
     dive_dir: Vec3,
+    /// Origin height where the current takeoff started (0 = the spawn height).
+    #[serde(default)]
+    takeoff_z: f32,
 }
 impl Boss {
     pub fn new(pose: Transform, kind: Kind) -> Self {
@@ -149,6 +155,7 @@ impl Boss {
             climb_goal: 0.,
             climb_mark: (0., 0.),
             dive_dir: Vec3::ZERO,
+            takeoff_z: 0.,
         }
     }
     pub fn set(&mut self, a: Action) {
@@ -184,6 +191,7 @@ impl Boss {
             Action::FlyFire => "fly_attack_breath",
             Action::Dive => "fly_attack_dive",
             Action::DiveHit => "fly_attack_dive_hit",
+            Action::DiveMiss => "fly_attack_dive_miss",
             Action::Descend => "fly_idle1",
             Action::Land => "fly_landing",
             Action::Punch => "attack1d",
@@ -226,11 +234,37 @@ impl Boss {
         )
     }
     pub fn target(&self, id: usize) -> Target {
+        // c_jabberwock.st setsize: flight -72 -72 -147 .. 108, FLY_ATTACK_DIVE -96 .. 150,
+        // FLY_ATTACK_DIVE_MISS / FLY_LAND 0 .. 246, ground 0 .. 228.
+        let (centre, half) = if self.flying && self.action == Action::Dive {
+            (27., 123.)
+        } else if self.flying {
+            (-19.5, 127.5)
+        } else if matches!(self.action, Action::DiveMiss | Action::Land) {
+            (123., 123.)
+        } else {
+            (114., 114.)
+        };
         Target {
             id,
-            center: self.at + Vec3::Z * if self.flying { -19.5 } else { 114. },
-            half: vec3(72., 72., if self.flying { 127.5 } else { 114. }),
+            center: self.at + Vec3::Z * centre,
+            half: vec3(72., 72., half),
         }
+    }
+    /// Gravity for a `fly 0` actor; true once it rests on a floor.
+    fn fall(&mut self, w: &World, dt: f32) -> bool {
+        self.velocity.z = (self.velocity.z - 800. * dt).max(-2000.);
+        let body = self.target(0);
+        let delta = Vec3::Z * (self.velocity.z * dt);
+        let trace = w.sweep(body.center, body.center + delta, body.half);
+        if !trace.start_solid {
+            self.at += delta * trace.fraction;
+        }
+        if trace.fraction < 1. && trace.normal.z > 0.65 {
+            self.velocity = Vec3::ZERO;
+            return true;
+        }
+        false
     }
     pub fn hit(&mut self, h: Hit, kind: Kind) -> Option<&'static str> {
         if self.health <= 0. || !h.damage.is_finite() || h.damage <= 0. {
@@ -245,16 +279,12 @@ impl Boss {
             // The death scene clock owns this cue, including restore suppression.
             return None;
         }
-        if self.flying
-            && self.health <= 1000.
-            && !matches!(self.action, Action::Descend | Action::Land)
-        {
-            self.set(Action::Descend);
-        } else if h.damage >= 80.
+        // Native: PAIN returns to FLY_ENGAGE, whose HEALTH "1000" test then starts the landing.
+        if h.damage >= 80.
             && self.pain_wait <= 0.
             && !matches!(
                 self.action,
-                Action::Descend | Action::Land | Action::Jump | Action::Fall
+                Action::Descend | Action::Land | Action::DiveMiss | Action::Jump | Action::Fall
             )
         {
             self.set(Action::Pain);
@@ -530,12 +560,14 @@ impl Boss {
         }
         match self.action {
             Action::Alert if self.time >= duration => {
+                self.takeoff_z = self.at.z;
                 self.set(Action::Takeoff);
             }
             Action::Takeoff => {
                 // Keep the foot-based hull until the flight origin has cleared the floor.
                 self.move_air(&d.arena, Vec3::Z * (330. * dt));
-                if self.at.z - self.home.z >= 148. {
+                let base = if self.takeoff_z == 0. { self.home.z } else { self.takeoff_z };
+                if self.at.z - base >= 148. {
                     self.flying = true;
                 }
                 if self.time >= duration {
@@ -551,7 +583,9 @@ impl Boss {
                 // FLY_ENGAGE (c_jabberwock.st): first true transition in script order.
                 let altitude = self.altitude(w);
                 let in_fov = combat::in_fov(self.yaw, to, 150., false);
-                if self.health <= 1000. {
+                // HEALTH handler 0x1000e000: true when health < arg.
+                if self.health < 1000. {
+                    self.velocity = Vec3::ZERO;
                     self.set(Action::Descend);
                 } else if in_fov
                     && to.length() > 450.
@@ -680,7 +714,21 @@ impl Boss {
                     || self.at.z <= eye.z - 48. - 100.
                     || old.distance(self.at) < 0.001
                 {
-                    self.set(Action::DiveHit);
+                    // BEHAVIOR_DONE MELEE_HIT -> FLY_ATTACK_DIVE_HIT, else -> FLY_ATTACK_DIVE_MISS.
+                    if self.contact {
+                        self.set(Action::DiveHit);
+                    } else {
+                        self.flying = false;
+                        self.velocity = Vec3::ZERO;
+                        self.set(Action::DiveMiss);
+                    }
+                }
+            }
+            Action::DiveMiss => {
+                self.fall(w, dt);
+                if self.time >= duration {
+                    self.takeoff_z = self.at.z;
+                    self.set(Action::Takeoff);
                 }
             }
             Action::DiveHit if self.time >= duration => {
@@ -688,19 +736,29 @@ impl Boss {
                 self.hold = 1.;
             }
             Action::Descend => {
-                // A checked home landing keeps disengagement away from chasms.
-                self.move_air(
-                    &d.arena,
-                    (self.home + Vec3::Z * 148. - self.at).clamp_length_max(400. * dt),
-                );
-                if self.at.distance(self.home + Vec3::Z * 148.) < 12. {
-                    self.at = self.home;
+                // Land behaviour (0x10035b40 / 0x1002bcf0): pitch levelled, velocity z drops 20 per
+                // think down to -200 until the actor touches the ground; FLY_DISENGAGE lasts 2 s,
+                // then FLY_LAND plays with `fly 0` (gravity) wherever the boss is.
+                self.pitch = 0.;
+                if think {
+                    self.velocity.z = (self.velocity.z - 20.).max(-200.);
+                }
+                let before = self.at;
+                self.move_air(&d.arena, Vec3::Z * (self.velocity.z * dt));
+                let grounded = (self.at - before).z.abs() < 1e-4 && self.velocity.z < 0.;
+                if grounded || self.time >= 2. {
                     self.flying = false;
                     self.landed = true;
+                    self.velocity = Vec3::ZERO;
                     self.set(Action::Land);
                 }
             }
-            Action::Land if self.time >= duration => self.set(Action::Ready),
+            Action::Land => {
+                self.fall(w, dt);
+                if self.time >= duration {
+                    self.set(Action::Ready);
+                }
+            }
             Action::Ready | Action::Walk => {
                 if self.action == Action::Walk && clear && distance > 175. {
                     let step = to.truncate().normalize_or_zero().extend(0.)
@@ -977,14 +1035,15 @@ mod tests {
         b.validate(Kind::Lair).unwrap();
     }
     #[test]
-    fn half_health_landing_takes_priority_over_pain() {
+    fn pain_below_half_health_leaves_landing_to_the_engage_selector() {
         let mut b = boss(Kind::Grounds);
         b.flying = true;
         b.set(Action::FlyFire);
         b.hit(hit(1000.), Kind::Grounds);
-        assert_eq!(b.action, Action::Descend);
+        // Native: FLY_PAIN returns to FLY_ENGAGE, whose HEALTH "1000" test starts the landing.
+        assert_eq!(b.action, Action::Pain);
         b.hit(hit(100.), Kind::Grounds);
-        assert_eq!(b.action, Action::Descend);
+        assert_eq!(b.action, Action::Pain);
     }
     #[test]
     fn death_is_final_and_retires_attacks() {
