@@ -237,3 +237,28 @@ fn retired_corpse_stops_falling_and_real_blade_hits_kill_in_two_swings() {
     assert_eq!(p.feet, feet);
     p.validate().unwrap();
 }
+#[test]
+fn wforest_cliff_imp_comes_down() {
+    let (Ok(bsp), Ok(pth)) = (std::env::var("WF_BSP"), std::env::var("WFOREST_PTH")) else { return };
+    let map = crate::bsp::Bsp::parse(&std::fs::read(bsp).unwrap()).unwrap();
+    let mut w = World::cast_world(&map).unwrap();
+    let g = crate::combat::pathnodes::PathGraph::parse(&std::fs::read(pth).unwrap()).unwrap();
+    let goals = g.pos.clone();
+    w.paths = Some(std::sync::Arc::new(g));
+    for (n, feet) in goals.iter().enumerate() {
+        if feet.distance(vec3(1552., 656., 248.)) > 1800. { continue; }
+        let goal = *feet + Vec3::Z * 48.;
+        let mut p = imp(1);
+        p.feet = vec3(1552., 656., 248.129);
+        p.memory = crate::combat::MAX_INACTIVE_TIME;
+        p.last_seen = goal;
+        let mut out = Feedback::default();
+        let mut best = 1e9f32;
+        for _ in 0..60 * 25 {
+            p.memory = crate::combat::MAX_INACTIVE_TIME;
+            p.update(1. / 60., &w, goal, &Clips, &mut out);
+            best = best.min(p.feet.distance(*feet));
+        }
+        eprintln!("RES node {n} {feet:?} closest={best:.0} end={:?} chase={:?}", p.feet, p.chase);
+    }
+}

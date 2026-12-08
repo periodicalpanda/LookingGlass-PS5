@@ -232,10 +232,14 @@ impl Chase {
         self.replan = (self.replan - dt).max(0.);
         if self.path.is_empty() && self.replan == 0. {
             self.replan = 2.;
+            // The route starts at the node the actor was found to reach, so walk to it first.
             let route = graph
                 .nearest(world, feet, half)
                 .zip(graph.nearest(world, goal, half))
-                .map(|(a, b)| graph.route(a, b))
+                .map(|(a, b)| {
+                    let rest = graph.route(a, b);
+                    if rest.is_empty() { rest } else { std::iter::once(a).chain(rest).collect() }
+                })
                 .unwrap_or_default();
             if route.is_empty() {
                 self.following = false;
