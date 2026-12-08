@@ -108,6 +108,9 @@ pub struct Ant {
     memory: f32,
     #[serde(default)]
     detour: crate::combat::navigation::Detour,
+    /// HOLD_POSITION entered through the native NO_PATH condition.
+    #[serde(default)]
+    hold: bool,
     #[serde(skip)]
     pub notarget: bool,
     #[serde(default)]
@@ -140,6 +143,7 @@ impl Ant {
             last_seen: None,
             memory: 0.,
             detour: Default::default(),
+            hold: false,
             notarget: false,
             id,
             corporal,
@@ -519,12 +523,24 @@ impl Ant {
                     } else {
                         Phase::Ready
                     });
+                } else if self.hold && visible {
+                    // HOLD_POSITION (c_armyant.st): Watch with the idle clip while NO_PATH and the
+                    // enemy is shootable; APPROACH again only once it is out of sight.
+                    if self.phase != Phase::Idle {
+                        self.set(Phase::Idle);
+                    }
                 } else {
+                    self.hold = false;
                     if self.phase == Phase::Idle || self.time >= duration {
                         self.set(Phase::Chase);
                     }
                     if delta.truncate().length() > 24. {
                         self.walk(world, delta, data.speed(self.model(), "walk_medium") * dt);
+                        // APPROACH/CHARGE: NO_PATH CAN_SHOOT_ENEMY -> HOLD_POSITION.
+                        if visible && self.detour.no_path() {
+                            self.hold = true;
+                            self.set(Phase::Idle);
+                        }
                     } else if !visible {
                         self.memory = 0.;
                     }
