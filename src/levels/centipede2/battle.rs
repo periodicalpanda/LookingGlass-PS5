@@ -66,6 +66,9 @@ pub(super) struct Battle {
     pub detour: f32,
     #[serde(default)]
     pub detour_until: f32,
+    /// Why the last `move_toward` step was refused (native MOVE_BLOCKED / _FALL conditions).
+    #[serde(skip)]
+    pub refusal: combat::Refusal,
     pub shots: Vec<Shot>,
     pub random: u32,
     pub accumulator: f64,
@@ -110,6 +113,7 @@ impl Battle {
             larva_serial: 0,
             detour: 0.,
             detour_until: 0.,
+            refusal: combat::Refusal::None,
             shots: vec![],
             random: 0xc312f2,
             accumulator: 0.,
@@ -479,7 +483,7 @@ impl Battle {
         let mut go = |this: &mut Self, angle: f32| {
             // Actor::TryMove (fgamex86 0x10017020): the actor's own bounding box (+-128 x +-128 x
             // 452 for the Centipede), 31 unit step, ground normal z >= 0.7, no corner support test.
-            let at = combat::walk_body_slope(
+            let (at, why) = combat::walk_body_full_why(
                 w,
                 this.pose.translation,
                 Quat::from_rotation_z(angle) * dir * speed.clamp(0., 600.) * STEP,
@@ -492,6 +496,9 @@ impl Battle {
             let moved = at.distance_squared(this.pose.translation) > 0.0001;
             if moved {
                 this.pose.translation = at;
+                this.refusal = combat::Refusal::None;
+            } else {
+                this.refusal = why;
             }
             moved
         };
@@ -782,8 +789,10 @@ impl Battle {
                 );
                 self.quake = 0.15;
                 if think {
+                    // c_centipede.st attack states end on MOVE_BLOCKED / MOVE_BLOCKED_FALL only:
+                    // a wall refusal (TryMove code 9) sets neither condition.
                     let ended = self.touching(player.feet)
-                        || !moved
+                        || (!moved && self.refusal != combat::Refusal::Wall)
                         || !self.can_walk(world, player.feet)
                         || self.stage == 2 && self.age >= self.limit
                         || self.stage == 3

@@ -1180,8 +1180,9 @@ fn step_move_why(
 /// Why `TryMove` refused a step. The native think (0x10022c83) turns the return code into the
 /// conditions MOVE_BLOCKED (codes 2, 3, 6, 7: liquid) and MOVE_BLOCKED_FALL (code 4: no floor,
 /// slope or ledge); a plain wall (code 9) sets neither.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Refusal {
+    #[default]
     None,
     Wall,
     Fall,
@@ -1200,6 +1201,20 @@ fn step_move(
     eye: f32,
 ) -> Vec3 {
     step_move_why(world, feet, delta, half, allowed, step, corners, min_normal, eye).0
+}
+/// `walk_body_slope` plus the reason a move was refused (see `Refusal`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn walk_body_full_why(
+    world: &World,
+    feet: Vec3,
+    delta: Vec3,
+    half: Vec3,
+    allowed: i32,
+    step: f32,
+    corners: bool,
+    min_normal: f32,
+) -> (Vec3, Refusal) {
+    step_move_why(world, feet, delta, half, allowed, step, corners, min_normal, 0.)
 }
 /// `walk_body` plus the reason a move was refused (see `Refusal`).
 pub(crate) fn walk_body_slope_why(world: &World, feet: Vec3, delta: Vec3, half: Vec3) -> (Vec3, Refusal) {
