@@ -390,6 +390,15 @@ impl Hud {
             for (n, row) in rows.iter().enumerate() {
                 self.ui.label(row, 12. * text_scale, 28. * text_scale + size * (1.8 + 0.8 * n as f32), size * 0.8, Color::from_hex(0xffffff));
             }
+            // Position: large, centred at the top on a dark plate so it reads in clips.
+            let pos = crate::movement::position_row();
+            if !pos.is_empty() {
+                let psize = size * 1.6;
+                let pw = self.ui.font.width(&pos, psize);
+                let px = (screen_width() - pw) * 0.5;
+                draw_rectangle(px - 10. * text_scale, 4. * text_scale, pw + 20. * text_scale, psize + 14. * text_scale, Color::new(0., 0., 0., 0.75));
+                self.ui.label(&pos, px, 8. * text_scale + psize * 0.8, psize, Color::from_hex(0xffe066));
+            }
             }
             }
         }
