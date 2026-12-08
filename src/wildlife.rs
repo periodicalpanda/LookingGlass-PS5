@@ -726,7 +726,7 @@ impl Creature {
                     if self.think >= 0.05 {
                         self.think -= 0.05;
                         let done = self.time >= duration;
-                        let can_jump = world.sweep(b.center, aim, b.half).fraction >= 1.;
+                        let can_jump = crate::combat::can_jump_to(world, self.feet, b.half, aim - Vec3::Z * 48.);
                         let ceiling = |me: &Self| {
                             let top = b.center + Vec3::Z * 400.;
                             let hit = world.sweep(b.center, top, Vec3::splat(1.));

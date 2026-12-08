@@ -329,6 +329,53 @@ impl Feedback {
     }
 }
 
+/// Native CAN_JUMP_TO_ENEMY (fgamex86 0x1000cba0 -> 0x1000ae40, non-`0x32` branch): walk from the
+/// actor's feet toward the enemy's feet in steps of `max(8, int(maxs.x / 4) * 8)` along the
+/// 3D direction. At each sample a solid|monsterclip box is swept from 31 above the last floor to
+/// 31 below it; no floor, or a start in solid, fails (after an 8-unit refinement of the step
+/// that retraces the same drop). Succeeds when the final floor is within 62 of the enemy's z.
+pub fn can_jump_to(world: &World, feet: Vec3, half: Vec3, target: Vec3) -> bool {
+    let delta = target - feet;
+    let length = delta.length();
+    if length <= 0. {
+        return (feet.z - target.z).abs() <= 62.;
+    }
+    let dir = delta / length;
+    let step = ((half.x / 4.) as i32 * 8).max(8) as f32;
+    let drop = |xy: Vec2, z: f32| {
+        let top = xy.extend(z + 31.);
+        let bottom = xy.extend(z - 31.);
+        let centre = Vec3::Z * half.z;
+        let t = world.move_sweep(top + centre, bottom + centre, half);
+        (t.fraction < 1. && !t.start_solid).then(|| top.z + (bottom.z - top.z) * t.fraction)
+    };
+    let mut z = feet.z;
+    let mut previous = feet.truncate();
+    let mut travelled = 0.;
+    while travelled < length {
+        let here = feet.truncate() + dir.truncate() * travelled;
+        match drop(here, z) {
+            Some(floor) => z = floor,
+            None => {
+                if travelled == 0. || step == 8. {
+                    return false;
+                }
+                let mut sub = 8.;
+                while sub < step {
+                    match drop(previous + dir.truncate() * sub, z) {
+                        Some(floor) => z = floor,
+                        None => return false,
+                    }
+                    sub += 8.;
+                }
+            }
+        }
+        previous = here;
+        travelled += step;
+    }
+    (target.z - 62. ..=target.z + 62.).contains(&z)
+}
+
 /// Saved hostility, with live bodies supplied by the owning scene each frame.
 /// Projectiles always collide with both bodies, independently of current aim.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
