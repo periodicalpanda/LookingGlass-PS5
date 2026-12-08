@@ -974,7 +974,12 @@ impl Player {
     }
 }
 thread_local! {
+    static POSITION: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static DEBUG: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+/// Alice's feet position for the FPS counter's Debug mode, drawn large so clips show where she is.
+pub fn position_row() -> String {
+    POSITION.with(|d| d.borrow().clone())
 }
 /// Movement row for the FPS counter's Debug mode: grounded flag, the floor normal under the
 /// feet, the real distance to the floor, and the walkable/steep call for that floor.
@@ -999,6 +1004,7 @@ fn record_debug(world: &World, p: &Player) {
         p.ground_normal.z,
         p.velocity.x, p.velocity.y, p.velocity.z
     );
+    POSITION.with(|d| *d.borrow_mut() = format!("pos {:.0} {:.0} {:.0}", p.feet.x, p.feet.y, p.feet.z));
     DEBUG.with(|d| *d.borrow_mut() = row);
 }
 /// Native "kickoff" (FUN_1004a5e0): only a rising body (vz > 0) moving off the floor faster than
