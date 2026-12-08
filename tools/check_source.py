@@ -38,11 +38,18 @@ SECRET = re.compile(
 
 
 # PS5 port (ps5/README.md).
-PS5_FILES = {"ps5/.gitignore", "ps5/sce_sys/icon0.png", "vendor/README.md"}
+PS5_FILES = {
+    "ps5/.gitignore", "ps5/sce_sys/icon0.png", "ps5/sce_sys/pic0.dds", "ps5/sce_sys/pic1.dds",
+    "ps5/sce_sys/snd0.at9", "vendor/README.md",
+}
 # Binary files of the port, by exact content: the title's icon (PS5_VulkanTemplate's placeholder)
 # and the resources macroquad embeds with include_bytes!.
 PINNED_BINARIES = {
-    "ps5/sce_sys/icon0.png": "902be3702d17039ffc6320cf53f94d54abd393d26c2e19fa91a5548a613b5417",
+    "ps5/sce_sys/icon0.png": "e7a432d85d7b8ca17e8bb3696a5c8c8a0dccf6e7a0f88a75a6e6be550fa355df",
+    # Home-screen background art and theme music (freely available online, per the maintainer).
+    "ps5/sce_sys/pic0.dds": "0f0212cd1a65d43aeb7b858e206809cca89ee372b21b44e9a065ad3062bb67d6",
+    "ps5/sce_sys/pic1.dds": "0f0212cd1a65d43aeb7b858e206809cca89ee372b21b44e9a065ad3062bb67d6",
+    "ps5/sce_sys/snd0.at9": "9ad0024a5b929171358f4fd55773fea6f94eb6928ba76db227d10012690fc1d4",
     "vendor/macroquad/src/ProggyClean.ttf": "527d2a443ce051f93f7e77b855609722b8cb220a9f104b4aa037be5c90b71324",
     "vendor/macroquad/src/font.png": "634ed3801b905c8fa55b3abd3ff3c319d629712599928b62128061c8823cce78",
     "vendor/macroquad/src/ui/combobox.img": "881379bc94e541ee0e1f912ec609edacdb99571f2957036cd330f6748c027d50",
@@ -87,6 +94,8 @@ def allowed(path):
 
 
 def size_limit(path):
+    if path.startswith("ps5/sce_sys/") and path in PINNED_BINARIES:
+        return 9 * 1024 * 1024
     return (8 if path in GAMEPLAY_MEDIA and path.endswith(".mp4") else 2) * 1024 * 1024
 
 
