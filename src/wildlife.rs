@@ -795,12 +795,28 @@ impl Creature {
                             self.set(Phase::Ranged);
                             return;
                         }
-                        if self.kind.jabber() && self.time >= duration && self.random() % 2 == 0 {
-                            self.charge = 0.6 + (self.random() % 901) as f32 / 1000.;
-                            self.set(Phase::Windup);
+                        if self.kind.jabber()
+                            && self.time >= duration
+                            && (self.phase == Phase::Run || distance > 250.)
+                            && self.random() % 2 == 0
+                        {
+                            // c_jabberspawn.st APPROACH / APPROACH_FAST -> ATTACK_RANGED: jump when
+                            // RANGE 600 and CAN_JUMP_TO_ENEMY (native ground walk), else head fire.
+                            let ground = crate::combat::can_jump_to(
+                                world,
+                                self.feet,
+                                b.half,
+                                aim - Vec3::Z * 48.,
+                            );
+                            if distance <= 600. && ground {
+                                self.leap(delta, false);
+                            } else {
+                                self.charge = 0.6 + (self.random() % 901) as f32 / 1000.;
+                                self.set(Phase::Windup);
+                            }
                             return;
                         }
-                        if distance > 200. && distance < 600. && self.time >= duration {
+                        if !self.kind.jabber() && distance > 200. && distance < 600. && self.time >= duration {
                             if self.kind.spider() && distance > 300. && self.random() % 2 == 0 {
                                 let top = b.center + Vec3::Z * 400.;
                                 let ceiling = world.sweep(b.center, top, Vec3::splat(1.));
