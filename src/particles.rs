@@ -1241,7 +1241,10 @@ impl PickupBurst {
             }
             let up = vec3(yaw.cos(), yaw.sin(), 0.) * half;
             let right = vec3(yaw.sin(), -yaw.cos(), 0.) * half;
-            let color: [u8; 4] = Color::new(1., 1., 1., alpha.min(1.)).into();
+            // Native `blendFunc GL_ONE GL_ONE` with `rgbGen vertex`: the fade scales the colour and the
+            // alpha stays 1, so the opaque texture is not also multiplied by it twice.
+            let level = alpha.min(1.);
+            let color: [u8; 4] = Color::new(level, level, level, 1.).into();
             let base = vertices.len() as u16;
             for (delta, uv) in [
                 (-right - up, vec2(0., 1.)),
