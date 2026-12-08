@@ -491,7 +491,10 @@ impl Art {
                     .filter(|r| r.moving == wanted)
                     .map(|r| {
                         let alpha = (1. - r.age / r.life) * (r.age / 0.5).min(1.);
-                        (r.at, art.width() * 0.5 * r.scale * (r.rate * r.age).exp(), r.yaw, alpha)
+                        // The depth buffer is coarse at range: the water plane (which writes depth)
+                        // clips a coplanar sprite along its 128 unit face edges. Lift with distance.
+                        let lift = 1.5e-5 * r.at.distance_squared(*camera);
+                        (r.at + Vec3::Z * lift, art.width() * 0.5 * r.scale * (r.rate * r.age).exp(), r.yaw, alpha)
                     })
                     .collect();
                 art.draw_flat(&quads, *camera, atmosphere);
