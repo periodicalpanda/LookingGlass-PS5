@@ -670,7 +670,7 @@ impl Piece {
         } else {
             &[0.][..]
         } {
-            let next = crate::combat::walk_body_eye(
+            let (next, why) = crate::combat::walk_body_eye_why(
                 world,
                 self.feet,
                 Quat::from_rotation_z(*angle) * direction * step * self.scale,
@@ -679,6 +679,12 @@ impl Piece {
             );
             if next.truncate().distance_squared(self.feet.truncate()) > 0.0001 {
                 self.feet = next;
+                return true;
+            }
+            // c_chess_rook.st CHARGE_*: only MOVE_BLOCKED (liquid) and MOVE_BLOCKED_FALL
+            // (ledge/slope) end the charge; a wall refusal sets neither condition (TryMove
+            // code 9, think 0x10022c83), so the charge keeps pushing until TOUCHED or DONE.
+            if !sidestep && why == crate::combat::Refusal::Wall {
                 return true;
             }
         }

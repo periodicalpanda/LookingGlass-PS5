@@ -1127,6 +1127,67 @@ pub(crate) fn walk_body_slope(
 /// - M_CheckBottom (0x1007b270): the four corners of the half-size footprint each need a
 ///   floor within 93 units, no more than 31 below the floor under the centre.
 #[allow(clippy::too_many_arguments)]
+fn step_move_why(
+    world: &World,
+    feet: Vec3,
+    delta: Vec3,
+    half: Vec3,
+    allowed: i32,
+    step: f32,
+    corners: bool,
+    min_normal: f32,
+    eye: f32,
+) -> (Vec3, Refusal) {
+    let center = feet + Vec3::Z * (half.z + 0.1);
+    let mut from = center + Vec3::Z * step;
+    let mut across = world.move_sweep(from, from + delta, half);
+    if across.start_solid {
+        from = center;
+        across = world.move_sweep(from, from + delta, half);
+        if across.start_solid {
+            return (feet, Refusal::Wall);
+        }
+    }
+    if across.fraction < 0.0001 {
+        return (feet, Refusal::Wall);
+    }
+    let end = from + delta * across.fraction;
+    let drop = Vec3::Z * (2. * step);
+    let down = world.move_sweep(end, end - drop, half);
+    if down.fraction >= 1. || down.normal.z < min_normal {
+        return (feet, Refusal::Fall);
+    }
+    let next = end.lerp(end - drop, down.fraction) - Vec3::Z * half.z;
+    let liquid = world.liquid_at(next + Vec3::Z);
+    // Lava (0x08) and slime (0x10): Actor::TryMove returns 7 / 6 unless the actor is immune.
+    if liquid & (0x08 | 0x10) & !allowed != 0 {
+        return (feet, Refusal::Liquid);
+    }
+    // Water: only when it would reach waterlevel 3 from dry ground (TryMove returns 3).
+    let wet = liquid & crate::collision::LIQUID_MASK & !allowed;
+    if wet != 0
+        && world.liquid_at(feet) == 0
+        && world.liquid_at(next) & wet != 0
+        && world.liquid_at(next + Vec3::Z * eye) & wet != 0
+    {
+        return (feet, Refusal::Liquid);
+    }
+    if corners && !check_bottom(world, next, half) {
+        return (feet, Refusal::Fall);
+    }
+    (next, Refusal::None)
+}
+/// Why `TryMove` refused a step. The native think (0x10022c83) turns the return code into the
+/// conditions MOVE_BLOCKED (codes 2, 3, 6, 7: liquid) and MOVE_BLOCKED_FALL (code 4: no floor,
+/// slope or ledge); a plain wall (code 9) sets neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    None,
+    Wall,
+    Fall,
+    Liquid,
+}
+#[allow(clippy::too_many_arguments)]
 fn step_move(
     world: &World,
     feet: Vec3,
@@ -1138,44 +1199,17 @@ fn step_move(
     min_normal: f32,
     eye: f32,
 ) -> Vec3 {
-    let center = feet + Vec3::Z * (half.z + 0.1);
-    let mut from = center + Vec3::Z * step;
-    let mut across = world.move_sweep(from, from + delta, half);
-    if across.start_solid {
-        from = center;
-        across = world.move_sweep(from, from + delta, half);
-        if across.start_solid {
-            return feet;
-        }
-    }
-    if across.fraction < 0.0001 {
-        return feet;
-    }
-    let end = from + delta * across.fraction;
-    let drop = Vec3::Z * (2. * step);
-    let down = world.move_sweep(end, end - drop, half);
-    if down.fraction >= 1. || down.normal.z < min_normal {
-        return feet;
-    }
-    let next = end.lerp(end - drop, down.fraction) - Vec3::Z * half.z;
-    let liquid = world.liquid_at(next + Vec3::Z);
-    // Lava (0x08) and slime (0x10): Actor::TryMove returns 7 / 6 unless the actor is immune.
-    if liquid & (0x08 | 0x10) & !allowed != 0 {
-        return feet;
-    }
-    // Water: only when it would reach waterlevel 3 from dry ground (TryMove returns 3).
-    let wet = liquid & crate::collision::LIQUID_MASK & !allowed;
-    if wet != 0
-        && world.liquid_at(feet) == 0
-        && world.liquid_at(next) & wet != 0
-        && world.liquid_at(next + Vec3::Z * eye) & wet != 0
-    {
-        return feet;
-    }
-    if corners && !check_bottom(world, next, half) {
-        return feet;
-    }
-    next
+    step_move_why(world, feet, delta, half, allowed, step, corners, min_normal, eye).0
+}
+/// `walk_body_eye` plus the reason a move was refused (see `Refusal`).
+pub(crate) fn walk_body_eye_why(
+    world: &World,
+    feet: Vec3,
+    delta: Vec3,
+    half: Vec3,
+    eye: f32,
+) -> (Vec3, Refusal) {
+    step_move_why(world, feet, delta, half, 0, ACTOR_STEP, true, ACTOR_FLOOR, eye)
 }
 /// fgamex86 M_CheckBottom (0x1007b270): point traces with the actor mask at the corners of
 /// the box scaled by 0.5 (0x1015be18). All four corners just under the feet inside solid
