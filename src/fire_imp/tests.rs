@@ -286,3 +286,24 @@ fn wforest_east_imp_vs_clip_positions() {
         eprintln!("EAST alice={a:?} dist={:.0} sightfrac={:.2} woke={woke} closest={best:.0} end={:?} {:?}", c.distance(eye), sight.fraction, p.feet, p.phase);
     }
 }
+
+#[test]
+fn wforest_ledge_imp_vs_clip_positions() {
+    let (Ok(bsp), Ok(pth)) = (std::env::var("WF_BSP"), std::env::var("WFOREST_PTH")) else { return };
+    let map = crate::bsp::Bsp::parse(&std::fs::read(bsp).unwrap()).unwrap();
+    let mut w = World::cast_world(&map).unwrap();
+    let g = crate::combat::pathnodes::PathGraph::parse(&std::fs::read(pth).unwrap()).unwrap();
+    w.paths = Some(std::sync::Arc::new(g));
+    for a in [vec3(3758., 1370., 265.), vec3(3730., 1375., 358.), vec3(3955., 1059., 348.)] {
+        let mut p = imp(1);
+        p.feet = vec3(3712., 1568., 544.);
+        p.yaw = 270f32.to_radians();
+        let mut out = Feedback::default();
+        let eye = a + Vec3::Z * 48.;
+        for i in 0..60 * 40 {
+            p.update(1. / 60., &w, eye, &Clips, &mut out);
+            if i % 120 == 0 { eprintln!("L {i} {:?} {:?}", p.feet, p.phase); }
+        }
+        eprintln!("LEDGE alice={a:?} end={:?} {:?}", p.feet, p.phase);
+    }
+}

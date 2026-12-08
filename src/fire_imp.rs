@@ -419,6 +419,10 @@ impl Imp {
                             Some(graph) => {
                                 let goal = self.feet + toward - Vec3::Z * half.z;
                                 let aim = self.chase.aim(&graph, world, self.feet, goal, half, step, STEP);
+                                if let Some(v) = self.chase.take_jump() {
+                                    self.flight = Some(v);
+                                    return;
+                                }
                                 let heading = (aim - self.feet).truncate().normalize_or_zero();
                                 let next = crate::combat::walk_body_liquids(
                                     world,

@@ -27,6 +27,11 @@ pub(crate) struct Link {
 pub(crate) struct PathGraph {
     pub pos: Vec<Vec3>,
     pub links: Vec<Vec<Link>>,
+    /// Node flags; 0x10 marks a jump node (spawnflags 16 on info_pathnode).
+    pub flags: Vec<i32>,
+    /// Per node: authored target string and node name (the jump destination's name).
+    pub target: Vec<String>,
+    pub name: Vec<String>,
 }
 
 struct Reader<'a> {
@@ -48,9 +53,9 @@ impl Reader<'_> {
     fn short(&mut self) -> Option<i16> {
         Some(i16::from_le_bytes(self.take(2)?.try_into().ok()?))
     }
-    fn string(&mut self) -> Option<()> {
+    fn string(&mut self) -> Option<String> {
         let n = usize::try_from(self.int()?).ok().filter(|&n| n < 256)?;
-        self.take(n).map(|_| ())
+        Some(String::from_utf8_lossy(self.take(n)?).into_owned())
     }
 }
 
@@ -71,11 +76,13 @@ impl PathGraph {
             if r.int()? != k as i32 {
                 return None;
             }
-            r.int()?;
+            let flags = r.int()?;
             let pos = vec3(r.float()?, r.float()?, r.float()?);
             r.take(12)?;
             r.int()?;
-            for _ in 0..5 {
+            let target = r.string()?;
+            let name = r.string()?;
+            for _ in 0..3 {
                 r.string()?;
             }
             let count = usize::try_from(r.int()?).ok().filter(|&c| c <= 16)?;
@@ -92,6 +99,9 @@ impl PathGraph {
             }
             graph.pos.push(pos);
             graph.links.push(links);
+            graph.flags.push(flags);
+            graph.target.push(target);
+            graph.name.push(name);
         }
         Some(graph)
     }
@@ -199,10 +209,27 @@ pub(crate) struct Chase {
     heading: [f32; 2],
     #[serde(default)]
     prev: [i16; 2],
+    /// Set when a jump node was reached: the launch velocity for the actor.
+    #[serde(skip)]
+    jump: Option<Vec3>,
+}
+/// Jump::Begin (0x100ec8b0) -> Actor jump solver 0x1000bd80: horizontal speed 200 (Jump +0x40
+/// default), flight time = distance / speed, vz = (dz + 16) / t + t * g / 2, at least 200.
+pub(crate) fn jump_velocity(from: Vec3, to: Vec3) -> Vec3 {
+    const SPEED: f32 = 200.;
+    const GRAVITY: f32 = 800.;
+    let flat = (to - from).truncate();
+    let t = (flat.length() / SPEED).max(1e-3);
+    let vz = ((to.z - from.z + 16.) / t + t * GRAVITY * 0.5).max(200.);
+    (flat.normalize_or_zero() * SPEED).extend(vz)
 }
 impl Chase {
     pub fn valid(&self) -> bool {
         self.path.len() <= 2048 && self.replan.is_finite() && (0. ..=2.).contains(&self.replan)
+    }
+    /// A launch velocity if the last `aim` reached a jump node.
+    pub fn take_jump(&mut self) -> Option<Vec3> {
+        self.jump.take()
     }
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -280,6 +307,18 @@ impl Chase {
             let p = graph.pos.get(n as usize).copied().unwrap_or(feet);
             if p.truncate().distance(feet.truncate()) <= step.max(8.) && (p.z - feet.z).abs() < 64. {
                 self.path.remove(0);
+                // FollowPath 0x100ebf50: a flagged (0x10) node whose target is the next node
+                // starts the Jump behaviour instead of a walk.
+                let i = n as usize;
+                if graph.flags.get(i).is_some_and(|f| f & 0x10 != 0) {
+                    if let Some(&m) = self.path.first() {
+                        let m = m as usize;
+                        if !graph.target[i].is_empty() && graph.name.get(m) == Some(&graph.target[i]) {
+                            self.jump = Some(jump_velocity(feet, graph.pos[m]));
+                            return feet;
+                        }
+                    }
+                }
             } else {
                 return p;
             }
@@ -344,6 +383,7 @@ mod tests {
                 vec![l(1, 100), l(3, 320)],
                 vec![l(0, 320), l(2, 320)],
             ],
+            ..Default::default()
         }
     }
     #[test]
