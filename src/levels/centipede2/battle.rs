@@ -268,10 +268,6 @@ impl Battle {
             }
         }
     }
-    /// Native CAN_JUMP_TO_ENEMY is Actor::CanWalkTo (fgamex86 0x1000ae40): the actor's own
-    /// bounding box is swept from its origin lifted 31 units to the target lifted 31 units
-    /// (stride is distance*8, so one step covers the whole line), a clear sweep is required,
-    /// and the ground reached must lie within 62 units of the target height.
     /// CAN_JUMP_TO_ENEMY: the centipede has no simplepathfinding flag, so the native stepped
     /// ground walk (fgamex86 0x1000ae40) applies, with its +-128 box.
     fn can_walk(&self, world: &World, to: Vec3) -> bool {
