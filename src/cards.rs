@@ -160,6 +160,9 @@ pub struct Guard {
     random: u32,
     #[serde(default)]
     detour: combat::navigation::Detour,
+    /// HOLD_POSITION entered through the native NO_PATH condition (cardguard_heart/spade.st).
+    #[serde(default)]
+    hold: bool,
     serial: u32,
 }
 impl Guard {
@@ -191,6 +194,7 @@ impl Guard {
             last_seen: feet,
             random: seed as u32,
             detour: Default::default(),
+            hold: false,
             serial: 0,
         }
     }
@@ -251,8 +255,9 @@ impl Guard {
             return "death_gib";
         }
         match (self.kind, self.phase) {
-            (_, Phase::Chase) => "walk",
-            (_, Phase::Run | Phase::Flee) => "run",
+            (_, Phase::Chase) if !self.hold => "walk",
+            (_, Phase::Run) if !self.hold => "run",
+            (_, Phase::Flee) => "run",
             (Kind::Heart, Phase::Alert) => "alert1",
             (Kind::Spade, Phase::Alert) => ["alert01", "alert02"][self.variant % 2],
             (Kind::Heart, Phase::Melee) => {
@@ -636,27 +641,53 @@ impl Guard {
                 if self.phase != phase {
                     self.set(phase);
                 }
-                if movement.truncate().length() > 50. {
+                if self.hold && !visible {
+                    // HOLD_POSITION -> APPROACH: !CAN_SEE_ENEMY !NO_PATH.
+                    self.hold = false;
+                }
+                let hunting_walk = self.phase != Phase::Flee;
+                if movement.truncate().length() > 50. && !(self.hold && hunting_walk) {
                     let stride = rig.speed(self.kind.model(), self.clip()) * STEP * self.scale;
                     let dir = movement.with_z(0.).normalize_or_zero();
                     let before = self.feet;
-                    self.feet = self.detour.walk_eye(
-                        world,
-                        self.feet,
-                        self.feet + dir * 200.,
-                        self.target(0).half,
-                        stride,
-                        STEP,
-                        self.kind.eye() * self.scale,
-                    );
+                    let half = self.target(0).half;
+                    let eye_offset = self.kind.eye() * self.scale;
+                    self.feet = if hunting_walk {
+                        // GetCloseToEnemy: native Chase over the map's .pth graph (falls back to
+                        // the bounded detour search on maps without one).
+                        self.detour.walk_path(
+                            world,
+                            self.feet,
+                            self.last_seen,
+                            half,
+                            stride,
+                            STEP,
+                            eye_offset,
+                        )
+                    } else {
+                        self.detour.walk_eye(
+                            world,
+                            self.feet,
+                            self.feet + dir * 200.,
+                            half,
+                            stride,
+                            STEP,
+                            eye_offset,
+                        )
+                    };
                     let moved = (self.feet - before).truncate().length_squared() > 0.0001;
-                    for angle in if moved { &[][..] } else { &[0., 0.65, -0.65, 1.1, -1.1][..] } {
+                    // APPROACH: HOLD_POSITION : NO_PATH CAN_SHOOT_ENEMY.
+                    if hunting_walk && visible && self.detour.no_path() {
+                        self.hold = true;
+                    }
+                    let sidestep = !moved && (!hunting_walk || world.paths.is_none());
+                    for angle in if sidestep { &[0., 0.65, -0.65, 1.1, -1.1][..] } else { &[][..] } {
                         let next = combat::walk_body_eye(
                             world,
                             self.feet,
                             Quat::from_rotation_z(*angle) * dir * stride,
-                            self.target(0).half,
-                            self.kind.eye() * self.scale,
+                            half,
+                            eye_offset,
                         );
                         if (next - self.feet).truncate().length_squared() > 0.0001 {
                             self.feet = next;
