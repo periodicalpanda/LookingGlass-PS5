@@ -120,6 +120,16 @@ impl Boss {
             half,
         }
     }
+    /// Native SIDE_CLEAR (fgamex86 0x1000dd40): the actor box swept one box width along its left
+    /// axis (negated for argument 0) must hit nothing. Dee uses "1" (left), dum "0" (right).
+    fn side_clear(&self, w: &World) -> bool {
+        let half = self.half();
+        let left = Vec3::new(-self.yaw.sin(), self.yaw.cos(), 0.);
+        let side = left * (half.x * 2.) * if self.family == 0 { 1. } else { -1. };
+        let from = self.at + Vec3::Z * half.z;
+        let trace = w.sweep(from, from + side, half);
+        !trace.start_solid && trace.fraction >= 1.
+    }
     fn half(&self) -> Vec3 {
         match (self.family, self.mini) {
             (0, false) => vec3(40., 40., 56.),
@@ -353,7 +363,11 @@ impl Boss {
                     self.set(Action::Knife);
                 } else if done {
                     let running = self.action == Action::Run;
-                    let split = !self.mini && live_minis < self.family + 2 && distance >= 150.;
+                    // c_tweedle_dee/dum.st RUSSIAN_SPLIT: NUM_SPAWNS and SIDE_CLEAR (dee "1", dum "0").
+                    let split = !self.mini
+                        && live_minis < self.family + 2
+                        && distance >= 150.
+                        && self.side_clear(w);
                     if !running && self.family == 1 && !self.mini && distance >= 250. {
                         self.choice_wait = 2. + self.chance() * 2.;
                         self.set(Action::Ready);
