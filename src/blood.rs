@@ -305,7 +305,20 @@ impl Blood {
         at: Vec3,
         normal: Vec3,
     ) {
-        let key = "boojum_impact_decal".to_string();
+        self.impact_mark(assets, specs, "boojum_impact_decal", 24., at, normal);
+    }
+    /// A native `impactmarkshader` decal (CG_ImpactMark): `radius` from the source's
+    /// `impactmarkradius`, oriented by the surface normal and faded like every decal poly.
+    pub fn impact_mark(
+        &mut self,
+        assets: &mut Assets,
+        specs: &BTreeMap<String, texture::MaterialSpec>,
+        shader: &str,
+        radius: f32,
+        at: Vec3,
+        normal: Vec3,
+    ) {
+        let key = shader.to_string();
         let loaded = self.textures.entry(key.clone()).or_insert_with(|| {
             let path = texture::resolve(assets, &key, specs)?;
             let image = texture::decode(assets, &path).ok()?;
@@ -327,7 +340,7 @@ impl Blood {
         self.decals.push(Decal {
             center: at + normal * 0.4,
             normal,
-            radius: 24.,
+            radius,
             spin: 0.,
             life: 10.,
             age: 0.,
