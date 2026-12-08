@@ -347,11 +347,13 @@ impl Boss {
         (self.random >> 8) as f32 / 16777216.
     }
     pub fn ranged(&self) -> Action {
-        // Ordered descending HEALTH conditions are treated as lower bounds; this keeps all three branches reachable.
-        if self.health >= 1000. {
+        // c_chess_king.st ATTACK_RANGED lists ATTACK_SEEKER : HEALTH "1000" before
+        // ATTACK_GRENADE : HEALTH "500" and ATTACK_BLAST : default. The HEALTH handler
+        // (fgamex86 0x1000e000) is true when health < arg, so the first match wins: below 1000 the
+        // king always fires the seeker (attack_4), otherwise the blast (attack_2); the grenade
+        // transition is unreachable in the shipped script.
+        if self.health < 1000. {
             Action::Beam
-        } else if self.health >= 500. {
-            Action::Grenade
         } else {
             Action::Diamond
         }
