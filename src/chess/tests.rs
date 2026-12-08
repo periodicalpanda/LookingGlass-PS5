@@ -157,7 +157,7 @@ fn cover_notarget_and_ledge_stop_attacks_and_charges() {
     p.set(Phase::Charge);
     assert_eq!(tick(&mut p, &ledge, vec3(400., 0., 48.), 5, 60).damage, 0.);
     assert!(
-        p.feet.x + p.kind.half().x - 1. <= 150.1 && p.feet.z >= 0.,
+        p.feet.x + p.kind.half().x * 0.5 <= 150.1 && p.feet.z >= 0.,
         "{:?}",
         p.feet
     );

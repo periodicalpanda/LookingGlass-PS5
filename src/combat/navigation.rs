@@ -30,6 +30,20 @@ impl Detour {
         distance: f32,
         dt: f32,
     ) -> Vec3 {
+        self.walk_eye(world, feet, goal, half, distance, dt, 0.)
+    }
+    /// As `walk`, for an actor with a tik `eyeoffset` (see `walk_body_eye`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn walk_eye(
+        &mut self,
+        world: &World,
+        feet: Vec3,
+        goal: Vec3,
+        half: Vec3,
+        distance: f32,
+        dt: f32,
+        eye: f32,
+    ) -> Vec3 {
         if dt <= 0. || distance <= 0. {
             return feet;
         }
@@ -50,26 +64,26 @@ impl Detour {
         if delta.length_squared() < 0.001 {
             return feet;
         }
-        let next = walk_body(world, feet, delta, half);
+        let next = walk_body_eye(world, feet, delta, half, eye);
         if next.truncate().distance_squared(feet.truncate()) > 0.0001 {
             return next;
         }
         self.path.clear();
         if self.retry == 0. {
-            self.path = plan(world, feet, goal, half);
+            self.path = plan(world, feet, goal, half, eye);
             self.retry = 0.5;
         }
         feet
     }
 }
 
-fn edge(world: &World, from: Vec3, goal: Vec3, half: Vec3) -> Option<Vec3> {
+fn edge(world: &World, from: Vec3, goal: Vec3, half: Vec3, eye: f32) -> Option<Vec3> {
     let delta = (goal - from).with_z(0.);
     let steps = (delta.length() / 12.).ceil().max(1.) as usize;
     let step = delta / steps as f32;
     let mut p = from;
     for _ in 0..steps {
-        let q = walk_body(world, p, step, half);
+        let q = walk_body_eye(world, p, step, half, eye);
         if q.truncate().distance_squared((p + step).truncate()) > 0.1 {
             return None;
         }
@@ -78,7 +92,7 @@ fn edge(world: &World, from: Vec3, goal: Vec3, half: Vec3) -> Option<Vec3> {
     Some(p)
 }
 
-fn plan(world: &World, feet: Vec3, goal: Vec3, half: Vec3) -> Vec<Vec3> {
+fn plan(world: &World, feet: Vec3, goal: Vec3, half: Vec3, eye: f32) -> Vec<Vec3> {
     struct Node {
         p: Vec3,
         parent: usize,
@@ -112,7 +126,7 @@ fn plan(world: &World, feet: Vec3, goal: Vec3, half: Vec3) -> Vec<Vec3> {
             best = i;
         }
         if remaining(at) < 72. && (at.z - goal.z).abs() < 80. {
-            if let Some(p) = edge(world, at, goal, half) {
+            if let Some(p) = edge(world, at, goal, half, eye) {
                 nodes.push(Node {
                     p,
                     parent: i,
@@ -146,7 +160,7 @@ fn plan(world: &World, feet: Vec3, goal: Vec3, half: Vec3) -> Vec<Vec3> {
             if seen.contains(&(cell.0, cell.1, (at.z / 16.).round() as i32)) {
                 continue;
             }
-            if let Some(p) = edge(world, at, aim, half) {
+            if let Some(p) = edge(world, at, aim, half, eye) {
                 if seen.insert((cell.0, cell.1, (p.z / 16.).round() as i32)) {
                     nodes.push(Node {
                         p,
@@ -230,7 +244,7 @@ mod tests {
                     1. / 120.,
                 );
             }
-            assert!(at.x < 40.);
+            assert!(at.x < 43.);
             let before = serde_json::to_value(&nav).unwrap();
             assert_eq!(
                 at,

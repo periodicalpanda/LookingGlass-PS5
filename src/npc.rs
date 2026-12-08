@@ -2556,7 +2556,7 @@ impl Npcs {
             },
             spores: BTreeMap::new(),
             resident_ambushes: resident_spawns::ambushes(map, name)?,
-            actor_world: (name == "grounds2").then(|| World::actor_world(map)).transpose()?,
+            actor_world: Some(World::cast_world(map)?),
             resident_initial: actors.iter().map(|a| a.resident.clone()).collect(),
             acorn: if actors.iter().any(|a| {
                 a.resident

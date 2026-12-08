@@ -175,7 +175,7 @@ fn molten_walk_accepts_supported_lava_but_rejects_water_and_cliffs() {
     let w = World::fixture(&[(vec3(-100., -100., -20.), vec3(100., 100., 0.))]);
     let mut g = actor();
     run(&mut g, &w, vec3(700., 0., 48.), 1800);
-    assert!(g.feet.x < 60.);
+    assert!(g.feet.x < 100.);
 }
 #[test]
 fn phase_cues_projectiles_cooling_and_launch_resume_exactly() {

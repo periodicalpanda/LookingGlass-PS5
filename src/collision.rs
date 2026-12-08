@@ -488,6 +488,12 @@ pub struct World {
     liquids: Vec<(i32, Hull)>,
     dynamic_liquids: Vec<Liquid>,
     hulls: Vec<Hull>,
+    /// Brush contents per static hull (empty: every hull blocks every trace).
+    contents: Vec<i32>,
+    /// Static hulls `sweep` (sight, projectiles, recoil) collides with.
+    trace_mask: i32,
+    /// Static hulls `move_sweep` (actor stepping) collides with.
+    move_mask: i32,
     tree: Option<Node>,
     pub brush_count: usize,
     pub patch_count: usize,
@@ -518,8 +524,21 @@ impl World {
     pub fn actor_world(map: &Bsp) -> Result<Self> {
         Self::from_bsp_mask(map, 1 | 0x20000)
     }
+    /// World for the placed enemy cast. Native actors move with clipmask 0x2020001
+    /// (solid | monster-clip | body; fgamex86 Actor ctor 0x10010428, `ignoremonsterclip`
+    /// 0x10003c00 clears 0x20000), so player-clip brushes never block them while
+    /// monster-clip brushes do. Sight (Actor::CanSeeFrom 0x100026d0, mask 0x40019) and
+    /// projectiles ("playerclip ... blocks player, but not projectiles") see through both
+    /// clips, so `sweep` keeps to solid brushes and only `move_sweep` adds monster clips.
+    pub fn cast_world(map: &Bsp) -> Result<Self> {
+        let mut world = Self::from_bsp_mask(map, 1 | 0x10000 | 0x20000)?;
+        world.trace_mask = 1;
+        world.move_mask = 1 | 0x20000;
+        Ok(world)
+    }
     fn from_bsp_mask(map: &Bsp, mask: i32) -> Result<Self> {
         let mut hulls = Vec::new();
+        let mut hull_contents = Vec::new();
         let mut slick = Vec::new();
         let mut sky = Vec::new();
         let mut liquids = Vec::new();
@@ -576,6 +595,7 @@ impl World {
                     sky.push(hull.clone());
                 }
                 hulls.push(hull);
+                hull_contents.push(contents);
             }
         }
         let brush_count = hulls.len();
@@ -596,6 +616,7 @@ impl World {
                         slick.push(hull.clone());
                     }
                     hulls.push(hull);
+                    hull_contents.push(shader.contents);
                 }
             }
         }
@@ -621,6 +642,9 @@ impl World {
             liquids,
             dynamic_liquids: Vec::new(),
             hulls,
+            contents: hull_contents,
+            trace_mask: -1,
+            move_mask: -1,
             tree,
             brush_count,
             patch_count,
@@ -714,7 +738,20 @@ impl World {
             .collect();
     }
     pub fn sweep_geometry(&self, start: Vec3, end: Vec3, half: Vec3) -> Trace {
-        let mut result = self.ledge_trace(start, end, half);
+        self.sweep_geometry_mask(start, end, half, self.trace_mask)
+    }
+    /// Actor stepping: static hulls filtered by the actor clip mask, plus every mover.
+    pub fn move_sweep(&self, start: Vec3, end: Vec3, half: Vec3) -> Trace {
+        let mut result = self.sweep_geometry_mask(start, end, half, self.move_mask);
+        for (_, collider) in &self.weapon_obstacles {
+            for h in collider.hulls().iter() {
+                clip_hull(h, start, end, half, &mut result);
+            }
+        }
+        result
+    }
+    fn sweep_geometry_mask(&self, start: Vec3, end: Vec3, half: Vec3, mask: i32) -> Trace {
+        let mut result = self.ledge_trace_mask(start, end, half, mask);
         for collider in &self.dynamic {
             let t = collider.trace(start, end, half);
             result.start_solid |= t.start_solid;
@@ -728,12 +765,15 @@ impl World {
     }
     /// Static support probes for hanging; moving/rotating entities are excluded.
     pub fn ledge_trace(&self, start: Vec3, end: Vec3, half: Vec3) -> Trace {
+        self.ledge_trace_mask(start, end, half, self.trace_mask)
+    }
+    fn ledge_trace_mask(&self, start: Vec3, end: Vec3, half: Vec3, mask: i32) -> Trace {
         let query = SweepBounds::new(start, end, half);
         let mut result = Trace::default();
         if let Some(tree) = &self.tree {
             tree.visit(&query, &mut |index| {
                 let hull = &self.hulls[index];
-                if query.overlaps(hull.bounds) {
+                if self.contents.get(index).is_none_or(|c| c & mask != 0) && query.overlaps(hull.bounds) {
                     clip_hull(hull, start, end, half, &mut result);
                 }
             });
@@ -933,6 +973,9 @@ impl World {
             brush_count: hulls.len(),
             patch_count: 0,
             hulls,
+            contents: Vec::new(),
+            trace_mask: -1,
+            move_mask: -1,
             tree,
             min: Vec3::splat(-10000.),
             max: Vec3::splat(10000.),

@@ -555,7 +555,7 @@ impl Automaton {
     }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32) {
         for angle in [0., 0.65, -0.65, 1.1, -1.1] {
-            let next = combat::walk_body(
+            let next = combat::walk_body_eye(
                 world,
                 self.feet,
                 Quat::from_rotation_z(angle)
@@ -563,6 +563,7 @@ impl Automaton {
                     * step
                     * self.scale,
                 HALF * self.scale,
+                72. * self.scale, // c_clockwork.tik eyeoffset "0 0 72"
             );
             if next.truncate().distance_squared(self.feet.truncate()) > 0.0001 {
                 self.feet = next;

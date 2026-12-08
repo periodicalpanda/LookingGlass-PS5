@@ -20,6 +20,13 @@ pub enum Kind {
     Spade,
 }
 impl Kind {
+    /// Tik `eyeoffset` height (cardguard_heart 88, cardguard_spade 80): native water test.
+    pub fn eye(self) -> f32 {
+        match self {
+            Self::Heart => 88.,
+            Self::Spade => 80.,
+        }
+    }
     pub fn from_model(model: &str) -> Option<Self> {
         match model {
             "cardguard_heart" => Some(Self::Heart),
@@ -633,21 +640,23 @@ impl Guard {
                     let stride = rig.speed(self.kind.model(), self.clip()) * STEP * self.scale;
                     let dir = movement.with_z(0.).normalize_or_zero();
                     let before = self.feet;
-                    self.feet = self.detour.walk(
+                    self.feet = self.detour.walk_eye(
                         world,
                         self.feet,
                         self.feet + dir * 200.,
                         self.target(0).half,
                         stride,
                         STEP,
+                        self.kind.eye() * self.scale,
                     );
                     let moved = (self.feet - before).truncate().length_squared() > 0.0001;
                     for angle in if moved { &[][..] } else { &[0., 0.65, -0.65, 1.1, -1.1][..] } {
-                        let next = combat::walk_body(
+                        let next = combat::walk_body_eye(
                             world,
                             self.feet,
                             Quat::from_rotation_z(*angle) * dir * stride,
                             self.target(0).half,
+                            self.kind.eye() * self.scale,
                         );
                         if (next - self.feet).truncate().length_squared() > 0.0001 {
                             self.feet = next;

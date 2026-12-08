@@ -1054,8 +1054,20 @@ fn walk(world: &World, feet: Vec3, delta: Vec3, scale: f32) -> Vec3 {
     let half = vec3(24., 24., 40.) * scale;
     walk_body(world, feet, delta, half)
 }
+/// Native actor step height: fgamex86 Actor::TryMove 0x10017020 raises the move by the
+/// static vector (0, 0, 31) (0x1015c370 = 31.0).
+pub(crate) const ACTOR_STEP: f32 = 31.;
+/// Native actor floor limit: TryMove refuses a landing whose normal.z < 0.7 (0x1015be90).
+pub(crate) const ACTOR_FLOOR: f32 = 0.7;
 pub(crate) fn walk_body(world: &World, feet: Vec3, delta: Vec3, half: Vec3) -> Vec3 {
     walk_body_liquids(world, feet, delta, half, 0)
+}
+/// As `walk_body`, for an actor whose tik sets `eyeoffset`: the native water test
+/// (fgamex86 0x10002fe0) probes the feet and feet + eyeoffset, so these actors wade into
+/// water until it reaches that height. Actors without `eyeoffset` (default 0 0 0, Actor
+/// ctor 0x10019ee9) refuse any water at the feet.
+pub(crate) fn walk_body_eye(world: &World, feet: Vec3, delta: Vec3, half: Vec3, eye: f32) -> Vec3 {
+    step_move(world, feet, delta, half, 0, ACTOR_STEP, true, ACTOR_FLOOR, eye)
 }
 /// Supported liquid bits only; solid support and cliff checks still apply.
 pub(crate) fn walk_body_liquids(
@@ -1065,7 +1077,7 @@ pub(crate) fn walk_body_liquids(
     half: Vec3,
     allowed: i32,
 ) -> Vec3 {
-    walk_body_lift(world, feet, delta, half, allowed, 16., true)
+    walk_body_lift(world, feet, delta, half, allowed, ACTOR_STEP, true)
 }
 /// As `walk_body_liquids`, with a taller step so a body can climb out of a pit.
 pub(crate) fn walk_body_lift(
@@ -1077,7 +1089,7 @@ pub(crate) fn walk_body_lift(
     step: f32,
     corners: bool,
 ) -> Vec3 {
-    walk_body_slope(world, feet, delta, half, allowed, step, corners, 0.65)
+    walk_body_slope(world, feet, delta, half, allowed, step, corners, ACTOR_FLOOR)
 }
 /// As `walk_body_lift`, with the steepest walkable ground normal chosen by the caller.
 #[allow(clippy::too_many_arguments)]
@@ -1091,42 +1103,90 @@ pub(crate) fn walk_body_slope(
     corners: bool,
     min_normal: f32,
 ) -> Vec3 {
-    let lift = Vec3::Z * step;
+    step_move(world, feet, delta, half, allowed, step, corners, min_normal, 0.)
+}
+/// fgamex86 Actor::TryMove (0x10017020) with the default flags (usegravity on, allowfall
+/// off). The body box is centred `half.z` above the feet, as everywhere in the port.
+/// - Move from feet + step to feet + step + delta; when that start is solid, retry from the
+///   feet. A move stopped at the start (fraction < 0.0001) fails; a partial move is kept.
+/// - Drop 2 * step from the end point: no floor (the floor is more than one step below the
+///   start), or a floor with normal.z < `min_normal`, fails.
+/// - Liquids at the new feet + 1: lava and slime fail unless `allowed`. An actor that is not
+///   already in liquid fails when the liquid also covers feet + `eye` (waterlevel 3).
+/// - M_CheckBottom (0x1007b270): the four corners of the half-size footprint each need a
+///   floor within 93 units, no more than 31 below the floor under the centre.
+#[allow(clippy::too_many_arguments)]
+fn step_move(
+    world: &World,
+    feet: Vec3,
+    delta: Vec3,
+    half: Vec3,
+    allowed: i32,
+    step: f32,
+    corners: bool,
+    min_normal: f32,
+    eye: f32,
+) -> Vec3 {
     let center = feet + Vec3::Z * (half.z + 0.1);
-    let up = world.sweep(center, center + lift, half);
-    if up.start_solid {
-        return feet;
-    }
-    let raised = center.lerp(center + lift, up.fraction);
-    let across = world.sweep(raised, raised + delta, half);
-    if across.start_solid || across.fraction < 1. {
-        return feet;
-    }
-    // The drop must reach back down past the lift: a fixed 34 only landed on ground within
-    // 30..64 of the feet, so a pit rim under 30 high was never found and the body stayed put.
-    let drop = Vec3::Z * (step + 18.);
-    let down = world.sweep(raised + delta, raised + delta - drop, half);
-    if down.start_solid || down.fraction >= 1. || down.normal.z < min_normal {
-        return feet;
-    }
-    let next = (raised + delta).lerp(raised + delta - drop, down.fraction) - Vec3::Z * half.z;
-    // Every hull corner needs ground, but within two stair treads: an 18-unit
-    // probe refused each descending stair (a 32-unit hull spans two 16-unit
-    // treads), stalling enemies at the top of steps. Real drops still stop them.
-    // A body climbing over a rim straddles the edge, so its far corners hang over the drop.
-    for x in [-half.x + 1., half.x - 1.].into_iter().filter(|_| corners) {
-        for y in [-half.y + 1., half.y - 1.] {
-            let p = next + vec3(x, y, 2.);
-            let support = world.sweep(p, p - Vec3::Z * 36., Vec3::ZERO);
-            if support.start_solid || support.fraction >= 1. || support.normal.z < min_normal {
-                return feet;
-            }
+    let mut from = center + Vec3::Z * step;
+    let mut across = world.move_sweep(from, from + delta, half);
+    if across.start_solid {
+        from = center;
+        across = world.move_sweep(from, from + delta, half);
+        if across.start_solid {
+            return feet;
         }
     }
-    if world.liquid_at(next + Vec3::Z * 4.) & !allowed != 0 {
+    if across.fraction < 0.0001 {
+        return feet;
+    }
+    let end = from + delta * across.fraction;
+    let drop = Vec3::Z * (2. * step);
+    let down = world.move_sweep(end, end - drop, half);
+    if down.fraction >= 1. || down.normal.z < min_normal {
+        return feet;
+    }
+    let next = end.lerp(end - drop, down.fraction) - Vec3::Z * half.z;
+    let liquid = world.liquid_at(next + Vec3::Z);
+    // Lava (0x08) and slime (0x10): Actor::TryMove returns 7 / 6 unless the actor is immune.
+    if liquid & (0x08 | 0x10) & !allowed != 0 {
+        return feet;
+    }
+    // Water: only when it would reach waterlevel 3 from dry ground (TryMove returns 3).
+    let wet = liquid & crate::collision::LIQUID_MASK & !allowed;
+    if wet != 0
+        && world.liquid_at(feet) == 0
+        && world.liquid_at(next) & wet != 0
+        && world.liquid_at(next + Vec3::Z * eye) & wet != 0
+    {
+        return feet;
+    }
+    if corners && !check_bottom(world, next, half) {
         return feet;
     }
     next
+}
+/// fgamex86 M_CheckBottom (0x1007b270): point traces with the actor mask at the corners of
+/// the box scaled by 0.5 (0x1015be18). All four corners just under the feet inside solid
+/// passes at once; otherwise the centre and every corner need a floor within 93 (3 * 31)
+/// units and no corner may lie more than 31 below the centre's floor.
+fn check_bottom(world: &World, feet: Vec3, half: Vec3) -> bool {
+    let corners = [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)]
+        .map(|(x, y)| vec3(feet.x + x * half.x * 0.5, feet.y + y * half.y * 0.5, feet.z));
+    if corners.iter().all(|&c| {
+        let p = c - Vec3::Z;
+        world.move_sweep(p, p, Vec3::ZERO).start_solid
+    }) {
+        return true;
+    }
+    let floor = |p: Vec3| {
+        let t = world.move_sweep(p, p - Vec3::Z * 93., Vec3::ZERO);
+        (t.fraction < 1.).then(|| p.z - 93. * t.fraction)
+    };
+    let Some(mid) = floor(feet) else { return false };
+    corners
+        .iter()
+        .all(|&c| floor(c).is_some_and(|z| mid - z <= ACTOR_STEP))
 }
 
 #[cfg(test)]
@@ -1435,7 +1495,7 @@ mod tests {
         for _ in 0..300 {
             feet = walk(&world, feet, Vec3::X, 1.);
         }
-        assert!(feet.x < 38. && feet.x > 25.);
+        assert!(feet.x < 49. && feet.x > 25.);
         let wall = World::fixture(&[
             (vec3(-100., -100., -20.), vec3(200., 100., 0.)),
             (vec3(60., -100., 0.), vec3(65., 100., 100.)),

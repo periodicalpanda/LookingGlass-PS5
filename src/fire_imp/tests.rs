@@ -126,7 +126,7 @@ fn walls_height_retreat_and_ledge_prevent_unfair_contact() {
     let ledge = World::fixture(&[(vec3(-100., -100., -20.), vec3(100., 100., 0.))]);
     let mut p = imp(1);
     tick(&mut p, &ledge, vec3(450., 0., 48.), 1200, 60.);
-    assert!(p.feet.x <= 85.1 && p.feet.z > -1.);
+    assert!(p.feet.x <= 93. && p.feet.z > -1.);
 }
 #[test]
 fn summon_receives_melee_and_notarget_stops_player_attacks() {

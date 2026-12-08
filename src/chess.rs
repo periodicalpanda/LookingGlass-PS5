@@ -46,6 +46,14 @@ impl Kind {
             Self::Rook => 200.,
         }
     }
+    /// Tik `eyeoffset` height (c_chess_red_*.tik): the native water test probes it.
+    pub fn eye(self) -> f32 {
+        match self {
+            Self::Pawn => 56.,
+            Self::Knight | Self::Rook => 72.,
+            Self::Bishop => 96.,
+        }
+    }
     pub fn half(self) -> Vec3 {
         match self {
             Self::Pawn => vec3(24., 24., 32.),
@@ -643,13 +651,14 @@ impl Piece {
             // Direct step first, then the persistent A* detour when the hull is blocked.
             let before = self.feet;
             let goal = self.feet + delta.truncate().extend(0.);
-            self.feet = self.detour.walk(
+            self.feet = self.detour.walk_eye(
                 world,
                 self.feet,
                 goal,
                 self.kind.half() * self.scale,
                 step * self.scale,
                 1. / 120.,
+                self.kind.eye() * self.scale,
             );
             return self.feet.truncate().distance_squared(before.truncate()) > 0.0001;
         }
@@ -658,11 +667,12 @@ impl Piece {
         } else {
             &[0.][..]
         } {
-            let next = crate::combat::walk_body(
+            let next = crate::combat::walk_body_eye(
                 world,
                 self.feet,
                 Quat::from_rotation_z(*angle) * direction * step * self.scale,
                 self.kind.half() * self.scale,
+                self.kind.eye() * self.scale,
             );
             if next.truncate().distance_squared(self.feet.truncate()) > 0.0001 {
                 self.feet = next;

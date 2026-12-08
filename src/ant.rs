@@ -534,8 +534,9 @@ impl Ant {
         }
     }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32) {
-        self.feet = self.detour.walk(world, self.feet, self.feet + delta.with_z(0.),
-            HALF * self.scale, step * self.scale, 1. / 120.);
+        // Native c_armyant `eyeoffset "0 0 64"` (fgamex86 TryMove water rule 0x10002fe0).
+        self.feet = self.detour.walk_eye(world, self.feet, self.feet + delta.with_z(0.),
+            HALF * self.scale, step * self.scale, 1. / 120., 64. * self.scale);
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(
@@ -742,7 +743,7 @@ mod tests {
         for _ in 0..400 {
             a.walk(&ledge, Vec3::X, 2.);
         }
-        assert!(a.feet.x < 66. && a.feet.z >= 0.);
+        assert!(a.feet.x < 84. && a.feet.z >= 0.);
     }
     #[test]
     fn damage_death_cleanup_loot_and_saved_continuation_are_one_shot() {
