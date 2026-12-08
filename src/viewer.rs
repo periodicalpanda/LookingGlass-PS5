@@ -1454,6 +1454,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         mouse_look.sensitivity = preferences.sensitivity;
         mouse_look.inverted = preferences.invert_mouse;
         let scripted_view = interactions.scripted()
+            || alice.glass_performing()
             || interactions.duchess.as_ref().is_some_and(|d| d.cinematic())
             || interactions
                 .school
@@ -2928,7 +2929,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             .frozen()
             .map(|(time, origin, yaw)| frozen_orbit.camera(&scene.world, time, origin, yaw));
         let glass_camera = alice.glass_performing().then(|| {
-            let center = player.feet + crate::collision::PLAYER_CENTER;
+            // bulletcam offsets are from the view origin (eye), not the body centre.
+            let center = player.feet + Vec3::Z * 66.;
             let rotation = Quat::from_rotation_z(direction.y.atan2(direction.x));
             // alice_torso.st LOOKINGGLASS: bulletcam -10 -65 40, target 0 0 -20 (radial: rotates with Alice).
             let t = (alice.glass_age() / 0.5).clamp(0., 1.);
