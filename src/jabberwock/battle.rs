@@ -40,6 +40,14 @@ pub(super) enum Action {
     Takeoff,
     Fly,
     FlyFire,
+    /// FLY_ENGAGE: a zero-time selector (c_jabberwock.st) resolved on the next think.
+    Engage,
+    /// FLY_CLIMB (FlyClimb "800").
+    Climb,
+    /// FLY_CIRCLE (FlyCircle "1").
+    Circle,
+    /// FLY_SEARCH (FlyCloseToEnemy "fly_glide" "6" "270" "32").
+    Search,
     Dive,
     DiveHit,
     Descend,
@@ -95,6 +103,19 @@ pub(super) struct Boss {
     pulse: f32,
     pain_wait: f32,
     contact: bool,
+    /// Flight pitch in degrees (the native movement object steers yaw and pitch separately).
+    #[serde(default)]
+    pitch: f32,
+    /// 20 Hz AI think accumulator.
+    #[serde(default)]
+    think: f32,
+    /// Altitude the current climb wants (enemy z + 800) and the stuck-climb watchdog.
+    #[serde(default)]
+    climb_goal: f32,
+    #[serde(default)]
+    climb_mark: (f32, f32),
+    #[serde(default)]
+    dive_dir: Vec3,
 }
 impl Boss {
     pub fn new(pose: Transform, kind: Kind) -> Self {
@@ -123,6 +144,11 @@ impl Boss {
             pulse: 0.,
             pain_wait: 0.,
             contact: false,
+            pitch: 0.,
+            think: 0.,
+            climb_goal: 0.,
+            climb_mark: (0., 0.),
+            dive_dir: Vec3::ZERO,
         }
     }
     pub fn set(&mut self, a: Action) {
@@ -152,7 +178,9 @@ impl Boss {
             Action::Walk => "walk_1",
             Action::Alert => "alert1",
             Action::Takeoff => "takeoff",
-            Action::Fly => "fly_1",
+            Action::Fly | Action::Engage => "fly_1",
+            Action::Climb => "fly_2",
+            Action::Circle | Action::Search => "fly_glide",
             Action::FlyFire => "fly_attack_breath",
             Action::Dive => "fly_attack_dive",
             Action::DiveHit => "fly_attack_dive_hit",
@@ -186,6 +214,10 @@ impl Boss {
             Action::Ready
                 | Action::Walk
                 | Action::Fly
+                | Action::Engage
+                | Action::Climb
+                | Action::Circle
+                | Action::Search
                 | Action::FlyFire
                 | Action::Fire
                 | Action::Beam
@@ -236,6 +268,42 @@ impl Boss {
         if !tr.start_solid {
             self.at += delta * tr.fraction;
         }
+    }
+    /// ALTITUDE condition (0x1000ce80): origin height above the floor straight below.
+    fn altitude(&self, w: &World) -> f32 {
+        let trace = w.sweep(self.at, self.at - Vec3::Z * 8096., Vec3::splat(1.));
+        8096. * trace.fraction
+    }
+    /// Native flight movement: yaw and pitch approach the goal by `turn` degrees per 20 Hz
+    /// think, then the boss advances along that heading at `speed`.
+    fn steer(&mut self, w: &World, goal: Vec3, turn: f32, speed: f32, dt: f32, blocked: bool) {
+        let to = goal - self.at;
+        if to.length_squared() < 1e-4 {
+            return;
+        }
+        let limit = (turn * dt / 0.05).to_radians();
+        let approach = |from: f32, to: f32| {
+            let diff = (to - from + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
+            from + diff.clamp(-limit, limit)
+        };
+        let flat = to.truncate().length();
+        if flat > 1e-3 {
+            self.yaw = approach(self.yaw, to.y.atan2(to.x));
+        }
+        self.pitch = approach(self.pitch.to_radians(), to.z.atan2(flat)).to_degrees();
+        let pitch = self.pitch.to_radians();
+        let mut heading = vec3(
+            pitch.cos() * self.yaw.cos(),
+            pitch.cos() * self.yaw.sin(),
+            pitch.sin(),
+        );
+        if blocked {
+            // The enemy body blocks the actor hull: hold the horizontal approach.
+            heading.x = 0.;
+            heading.y = 0.;
+        }
+        self.move_air(w, heading * speed * dt);
     }
     fn melee(&mut self, w: &World, eye: Vec3, damage: f32, push: f32, out: &mut Feedback) {
         let start = self.at + Vec3::Z * 54.;
@@ -310,7 +378,16 @@ impl Boss {
             self.target(0).center,
             eye,
             ignore,
-            !matches!(self.action, Action::Ready | Action::Walk | Action::Fly),
+            !matches!(
+                self.action,
+                Action::Ready
+                    | Action::Walk
+                    | Action::Fly
+                    | Action::Engage
+                    | Action::Climb
+                    | Action::Circle
+                    | Action::Search
+            ),
         );
         // A committed attack keeps its aim. Its physical path can still hit either body.
         let targets = if self.opponents.players.is_some() || !ignore {
@@ -320,6 +397,11 @@ impl Boss {
         };
         let before = self.time;
         self.time += dt;
+        self.think += dt;
+        let think = self.think >= 0.05;
+        if think {
+            self.think -= 0.05;
+        }
         self.pain_wait = (self.pain_wait - dt).max(0.);
         let duration = d.boss().duration(self.clip());
         if self.health <= 0. {
@@ -333,7 +415,16 @@ impl Boss {
         if clear
             && !matches!(
                 self.action,
-                Action::Beam | Action::Dive | Action::Jump | Action::Fall
+                Action::Beam
+                    | Action::Dive
+                    | Action::Jump
+                    | Action::Fall
+                    | Action::Fly
+                    | Action::FlyFire
+                    | Action::Engage
+                    | Action::Climb
+                    | Action::Circle
+                    | Action::Search
             )
         {
             let wanted = to.y.atan2(to.x);
@@ -449,42 +540,112 @@ impl Boss {
                 }
                 if self.time >= duration {
                     self.set(if self.flying {
-                        Action::Fly
+                        Action::Engage
                     } else {
                         Action::Ready
                     });
                     self.hold = 1.;
                 }
             }
-            Action::Fly | Action::FlyFire => {
-                if clear {
-                    let goal =
-                        eye + Vec3::Z * 350. - to.truncate().normalize_or_zero().extend(0.) * 330.;
-                    self.move_air(&d.arena, (goal - self.at).clamp_length_max(300. * dt));
+            Action::Engage => {
+                // FLY_ENGAGE (c_jabberwock.st): first true transition in script order.
+                let altitude = self.altitude(w);
+                let in_fov = combat::in_fov(self.yaw, to, 150., false);
+                if self.health <= 1000. {
+                    self.set(Action::Descend);
+                } else if in_fov
+                    && to.length() > 450.
+                    && altitude > 350.
+                    && self.rand() < 0.333
+                {
+                    self.aim = eye;
+                    self.dive_dir = to.normalize_or_zero();
+                    self.set(Action::Dive);
+                } else if in_fov {
+                    self.set(Action::Fly);
+                } else if altitude <= 400. {
+                    // FlyClimb Begin: goal = enemy z + 800 straight above the boss.
+                    self.climb_goal = eye.z - 48. + 800.;
+                    self.climb_mark = (self.at.z, 2.);
+                    self.set(Action::Climb);
+                } else {
+                    self.set(Action::Search);
                 }
-                if self.time >= self.hold {
-                    if self.health <= 1000. {
-                        self.set(Action::Descend);
-                    } else if clear
-                        && self.action == Action::Fly
-                        && self.rand() < 0.333
-                        && distance > 450.
-                    {
-                        self.aim = eye;
-                        self.set(Action::Dive);
-                    } else if clear && self.action == Action::Fly {
-                        self.set(Action::FlyFire);
-                        self.hold = 2. + self.rand();
+            }
+            Action::Fly | Action::FlyFire | Action::Search => {
+                // FlyCloseToEnemy: goal = enemy origin + offset + 32 (retargeted every think),
+                // turn / speed / offset = (8, 330, 32) APPROACH, (6, 300, 16) BREATH, (6, 270, 32) SEARCH.
+                let (turn, speed, offset) = match self.action {
+                    Action::Fly => (8., 330., 32.),
+                    Action::FlyFire => (6., 300., 16.),
+                    _ => (6., 270., 32.),
+                };
+                let goal = eye - Vec3::Z * 48. + Vec3::Z * (offset + 32.);
+                self.steer(&d.arena, goal, turn, speed, dt, distance < 90.);
+                let in_fov = combat::in_fov(self.yaw, to, 150., false);
+                match self.action {
+                    Action::FlyFire if self.time >= self.hold => self.set(Action::Engage),
+                    Action::Fly if think => {
+                        if !in_fov {
+                            self.set(Action::Engage);
+                        } else if to.length() <= 550. && self.rand() < 0.2 {
+                            self.set(Action::FlyFire);
+                            self.hold = 2. + self.rand();
+                        }
+                    }
+                    Action::Search if think && in_fov => self.set(Action::Engage),
+                    _ => {}
+                }
+                if think && ignore && matches!(self.action, Action::Fly | Action::Search) {
+                    self.set(Action::Descend);
+                }
+            }
+            Action::Climb => {
+                // FlyClimb: turn 10, default speed 480, done at the goal height or after 2 s
+                // without rising more than 2 units.
+                let goal = vec3(self.at.x, self.at.y, self.climb_goal);
+                self.steer(&d.arena, goal, 10., 480., dt, false);
+                let mut done = self.at.z >= self.climb_goal;
+                if !done && self.time > self.climb_mark.1 {
+                    if self.at.z > self.climb_mark.0 + 2. {
+                        self.climb_mark = (self.at.z, self.time + 2.);
                     } else {
-                        self.set(Action::Fly);
+                        done = true;
+                    }
+                }
+                if done {
+                    if self.rand() < 0.666 {
+                        self.set(Action::Circle);
                         self.hold = 2. + 2. * self.rand();
+                    } else {
+                        self.set(Action::Engage);
                     }
                 }
             }
+            Action::Circle => {
+                // FlyCircle "1": tangent around the enemy, blended toward it when the boss is
+                // high relative to the horizontal range; turn 5, default speed 480.
+                let flat = to.truncate();
+                let toward = flat.normalize_or_zero();
+                let tangent = vec2(-toward.y, toward.x);
+                let close = (self.at.z - (eye.z - 48.)) * 0.5 < flat.length();
+                let direction = if close {
+                    (tangent * 0.5 + toward * 0.5).normalize_or_zero()
+                } else {
+                    tangent
+                };
+                let goal = self.at + direction.extend(0.) * 200.;
+                self.steer(&d.arena, goal, 5., 480., dt, false);
+                if self.time >= self.hold {
+                    self.set(Action::Engage);
+                }
+            }
             Action::Dive => {
-                let delta = (self.aim - self.at).clamp_length_max(750. * dt);
+                // FlyDive "750" "25": a straight line through the enemy's position at Begin
+                // (10000 units out), turn 25. It ends when blocked or once below enemy z - 100.
                 let old = self.at;
-                self.move_air(&d.arena, delta);
+                let goal = old + self.dive_dir * 10000.;
+                self.steer(&d.arena, goal, 25., 750., dt, false);
                 if !self.contact && self.opponents.players.is_some() {
                     for target in &targets {
                         let at = target.center + Vec3::Z * 20.;
@@ -514,15 +675,16 @@ impl Boss {
                     out.impulse += to.normalize_or_zero() * 250.;
                     self.contact = true;
                 }
-                if self.time > 2.
-                    || self.at.distance(self.aim) < 90.
+                if self.contact
+                    || self.time > 4.
+                    || self.at.z <= eye.z - 48. - 100.
                     || old.distance(self.at) < 0.001
                 {
                     self.set(Action::DiveHit);
                 }
             }
             Action::DiveHit if self.time >= duration => {
-                self.set(Action::Fly);
+                self.set(Action::Engage);
                 self.hold = 1.;
             }
             Action::Descend => {
@@ -648,7 +810,7 @@ impl Boss {
                 if self.time >= duration =>
             {
                 self.set(if self.flying {
-                    Action::Fly
+                    Action::Engage
                 } else if kind == Kind::Lair {
                     Action::Ready
                 } else {
