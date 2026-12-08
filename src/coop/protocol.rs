@@ -295,6 +295,8 @@ impl RemoteInput {
                 // Not on the wire: co-op keeps the simulation identical on every peer.
                 view: Vec2::ZERO,
                 swim: self.last.swim,
+                // Not on the wire either: no ground water-move test or water jump in co-op.
+                facing: Vec3::ZERO,
                 rise: self.last.rise,
                 run: self.last.run,
                 jump,

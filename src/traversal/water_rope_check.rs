@@ -1,6 +1,8 @@
 //! Authored rope endpoints and explicit grabs from the real water surface.
 use super::*;
-use crate::movement::{Controls, FLOAT_DEPTH};
+use crate::movement::Controls;
+/// The swimmer fixture starts with its shoulders at the surface.
+const FLOAT_DEPTH: f32 = 44.;
 use anyhow::ensure;
 
 pub(super) fn check(assets: &mut crate::assets::Assets) -> Result<()> {

@@ -36,6 +36,22 @@ pub struct Art {
     /// loading or teleporting into water is not a splash.
     last_level: Option<u8>,
     last_fall: f32,
+    /// cgamex86 CG_Ripples sprites (`ripple_still`, `ripple_moving`).
+    ripple_art: Option<(crate::particles::PickupBurst, crate::particles::PickupBurst)>,
+    ripples: Vec<Ripple>,
+    /// Gameplay clock in ms, the last ripple time (centity+0x598) and the still counter (+0x59c).
+    ripple_clock: f32,
+    last_ripple: f32,
+    still_ripples: i32,
+}
+struct Ripple {
+    at: Vec3,
+    yaw: f32,
+    scale: f32,
+    rate: f32,
+    life: f32,
+    age: f32,
+    moving: bool,
 }
 struct Splash {
     fx: Attached,
@@ -326,10 +342,20 @@ impl Art {
                 .and_then(|(def, model)| crate::weapons::Prop::build(a, def, model, specs).ok()),
             last_level: None,
             last_fall: 0.,
+            ripple_art: crate::particles::PickupBurst::load_sprite(a, "ripple_still")
+                .ok()
+                .zip(crate::particles::PickupBurst::load_sprite(a, "ripple_moving").ok()),
+            ripples: Vec::new(),
+            ripple_clock: 0.,
+            last_ripple: f32::NEG_INFINITY,
+            still_ripples: 0,
         })
     }
     pub fn reset(&mut self) {
         self.splashes.clear();
+        self.ripples.clear();
+        self.last_ripple = f32::NEG_INFINITY;
+        self.still_ripples = 0;
         self.last_level = None;
         self.visible = false;
         self.warning = None;
@@ -370,6 +396,87 @@ impl Art {
         }
         self.last_level = Some(level);
         self.last_fall = player.velocity.z;
+    }
+    /// Native cgamex86 CG_Ripples (FUN_30021db0), run for every model entity each client frame
+    /// while `cg_shadows` is non-zero (its default 1). `d` is the horizontal distance the entity
+    /// moved between two server snapshots (sv_fps 20, so speed / 20). Spawn interval: 200 ms
+    /// when still (d < 1), else max(100 - d, 10) ms; a still entity only ripples on every third
+    /// interval. The feet must be in liquid (contents 0x38) and the point 64 above them clear
+    /// of solid and liquid (0x39); a trace down from there finds the surface. One flat sprite
+    /// (`angles 90 yaw 0`, yaw of the motion): `ripple_still` if d < 1 else `ripple_moving`,
+    /// scale min(d / 100 + 0.33, 1), scalerate min(d / 250 + 1, 1.4), life max(2000 - 10 d,
+    /// 1000) ms, fadein 0.5 s and fade.
+    pub fn ripple_step(&mut self, dt: f32, player: &Player, world: &crate::collision::World) {
+        for r in &mut self.ripples {
+            r.age += dt;
+        }
+        self.ripples.retain(|r| r.age < r.life);
+        self.ripple_clock += dt * 1000.;
+        let motion = player.velocity.truncate();
+        let d = motion.length() / 20.;
+        let interval = if d < 1. { 200. } else { (100. - d).max(10.) };
+        if self.ripple_clock < self.last_ripple + interval {
+            return;
+        }
+        self.last_ripple = self.ripple_clock;
+        if d < 1. {
+            if self.still_ripples < 0 {
+                return;
+            }
+            self.still_ripples += 1;
+            if self.still_ripples <= 2 {
+                return;
+            }
+            self.still_ripples = 0;
+        }
+        let feet = player.feet;
+        let top = feet + Vec3::Z * 64.;
+        if world.liquid_at(feet) & 0x38 == 0
+            || world.liquid_at(top) != 0
+            || world.sweep(top, top, Vec3::ZERO).start_solid
+        {
+            return;
+        }
+        // The "Ripples" trace from 64 above the feet down to them against liquid: the surface.
+        let (mut wet, mut dry) = (0_f32, 64_f32);
+        for _ in 0..16 {
+            let mid = (wet + dry) * 0.5;
+            if world.liquid_at(feet + Vec3::Z * mid) & 0x38 != 0 {
+                wet = mid;
+            } else {
+                dry = mid;
+            }
+        }
+        if self.ripples.len() >= 256 {
+            self.ripples.remove(0);
+        }
+        self.ripples.push(Ripple {
+            at: feet + Vec3::Z * dry,
+            yaw: if motion.length_squared() > 0. { motion.y.atan2(motion.x) } else { 0. },
+            scale: (d / 100. + 0.33).min(1.),
+            rate: (d / 250. + 1.).min(1.4),
+            life: (2000. - 10. * d).max(1000.) / 1000.,
+            age: 0.,
+            moving: d >= 1.,
+        });
+    }
+    pub fn draw_ripples(&self) {
+        let Some((still, moving)) = &self.ripple_art else {
+            return;
+        };
+        let (atmosphere, camera) = &*self.view.borrow();
+        for (art, wanted) in [(still, false), (moving, true)] {
+            let quads: Vec<_> = self
+                .ripples
+                .iter()
+                .filter(|r| r.moving == wanted)
+                .map(|r| {
+                    let alpha = (1. - r.age / r.life) * (r.age / 0.5).min(1.);
+                    (r.at, art.width() * 0.5 * (r.scale + r.rate * r.age), r.yaw, alpha)
+                })
+                .collect();
+            art.draw_flat(&quads, *camera, atmosphere);
+        }
     }
     pub fn draw_splashes(&mut self) {
         let (atmosphere, camera) = &*self.view.borrow();

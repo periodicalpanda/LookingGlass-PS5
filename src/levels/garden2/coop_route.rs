@@ -128,6 +128,7 @@ impl Driver {
                         view:Vec2::ZERO,
                         wish:if s.mode=="rise" {(d/100.).clamp_length_max(1.)} else {d.normalize_or_zero()},
                         swim:d.normalize_or_zero().extend(0.),
+                        facing:d.normalize_or_zero().extend(0.),
                         rise:if p.immersion.level>0 || s.mode=="leap" && self.ticks==0 {1.} else {0.},
                         run:true,jump,
                         use_pressed:s.mode=="grab" || s.mode=="leap" && self.ticks==0,
