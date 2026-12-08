@@ -330,7 +330,9 @@ impl Boss {
                     1000.
                 }
             && !tr.start_solid
-            && tr.fraction >= 1.;
+            && tr.fraction >= 1.
+            // c_tweedle_dee/dum.tik `fov 300`; any action past Idle already has its enemy.
+            && combat::in_fov(self.yaw, delta, 300., self.action != Action::Idle);
         if visible {
             let desired = aim.y.atan2(aim.x);
             let diff = (desired - self.yaw + std::f32::consts::PI)
