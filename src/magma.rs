@@ -62,6 +62,11 @@ pub struct Magma {
     /// Seconds since the stage timer (+0x658) was last reset.
     #[serde(default)]
     pub stage_age: f32,
+    /// Seconds left of HAVE_ENEMY after the enemy was last seen (max_inactive_time).
+    #[serde(default)]
+    pub memory: f32,
+    #[serde(default)]
+    pub last_seen: Vec3,
     /// Native lava flag (+0x654) from the previous think.
     #[serde(default)]
     pub lava: bool,
@@ -121,6 +126,8 @@ impl Magma {
             scale,
             health: 200.,
             phase: Phase::Idle,
+            memory: 0.,
+            last_seen: Vec3::ZERO,
             time: 0.,
             form: 0,
             stage_age: 0.,
@@ -594,7 +601,24 @@ impl Magma {
         // hidden behind the bank and never notice anyone standing at its edge.
         let sight = b.center + Vec3::Z * 40. * self.scale;
         let trace = world.sweep(sight, aim, Vec3::splat(0.5));
-        let visible = !notarget && distance < 800. && !trace.start_solid && trace.fraction >= 1.;
+        // c_magmamen.tik sets no fov: the Actor default 150 degree cone applies until hunting.
+        let visible = !notarget
+            && distance < 800.
+            && !trace.start_solid
+            && trace.fraction >= 1.
+            && combat::in_default_fov(self.yaw, delta, self.memory > 0.);
+        // HAVE_ENEMY outlives sight for max_inactive_time: APPROACH keeps chasing the last
+        // known position and only IDLE : !HAVE_ENEMY drops the hunt.
+        if visible {
+            self.memory = combat::MAX_INACTIVE_TIME;
+            self.last_seen = aim;
+        } else if notarget {
+            self.memory = 0.;
+        } else {
+            self.memory = (self.memory - DT).max(0.);
+        }
+        let hunt_goal = if visible { aim } else { self.last_seen };
+        let hunt = if visible { delta } else { hunt_goal - b.center };
         let routed = self.phase == Phase::Walk && !self.route.is_empty();
         if visible && !routed && matches!(self.phase, Phase::Idle | Phase::Walk | Phase::Alert) {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
@@ -649,11 +673,12 @@ impl Magma {
                 }
             }
             Phase::Walk => {
-                if !visible {
+                if !visible && self.memory == 0. {
                     self.set(Phase::Idle);
                     return;
                 }
-                if facing
+                if visible
+                    && facing
                     && self.cooldown == 0.
                     && distance < if self.form == 2 { 120. } else { 150. } * self.scale
                 {
@@ -662,7 +687,7 @@ impl Magma {
                     } else {
                         Phase::Punch
                     });
-                } else if self.form < 2 && facing && self.cooldown == 0. && self.time >= duration {
+                } else if visible && self.form < 2 && facing && self.cooldown == 0. && self.time >= duration {
                     // Native c_magmamen.st ANIM_DONE: 30% punch, else 50% spit beyond 250.
                     if self.roll() < 0.3 {
                         self.set(Phase::Punch);
@@ -685,7 +710,7 @@ impl Magma {
                         *yaw = (*yaw + err.clamp(-2.5 * DT, 2.5 * DT)).rem_euclid(std::f32::consts::TAU);
                         err - err.clamp(-2.5 * DT, 2.5 * DT)
                     };
-                    let direct = delta.with_z(0.).normalize_or_zero();
+                    let direct = hunt.with_z(0.).normalize_or_zero();
                     let forward = |yaw: f32, heading: Vec3| {
                         let f = vec3(yaw.cos(), yaw.sin(), 0.);
                         f * speed * f.dot(heading).max(0.35)
@@ -702,11 +727,11 @@ impl Magma {
                         if next == self.feet && motion != Vec3::ZERO {
                             // Still blocked: start a route toward the enemy.
                             self.route_age = 0.;
-                            let _ = self.route_toward(aim - Vec3::Z * 40. * self.scale);
+                            let _ = self.route_toward(hunt_goal - Vec3::Z * 40. * self.scale);
                         }
                     }
                     if !self.route.is_empty() {
-                        if let Some(way) = self.route_toward(aim - Vec3::Z * 40. * self.scale) {
+                        if let Some(way) = self.route_toward(hunt_goal - Vec3::Z * 40. * self.scale) {
                             let toward = (way - self.feet).with_z(0.).normalize_or_zero();
                             if toward != Vec3::ZERO {
                                 turn(&mut self.yaw, toward);
