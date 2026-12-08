@@ -5,6 +5,9 @@ use crate::clockwork::Rig;
 pub(super) struct Projectiles {
     prop: Prop,
     trail: Option<crate::particles::Attached>,
+    /// prj_heart `explosionmodel fx_heartburn.tik`, prj_spade `fx_explosion.tik`.
+    explosion: super::explosion_fx::Explosions,
+    explosion_model: &'static str,
 }
 impl Projectiles {
     pub fn load(
@@ -20,6 +23,13 @@ impl Projectiles {
                     Self {
                         prop: Prop::load_animation(assets, kind.projectile(), "idle", specs)?,
                         trail: crate::particles::Attached::load(assets, kind.projectile(), specs)?,
+                        explosion_model: if kind == Kind::Heart { "fx_heartburn" } else { "fx_explosion" },
+                        explosion: super::explosion_fx::Explosions::load(
+                            assets,
+                            &[if kind == Kind::Heart { "fx_heartburn" } else { "fx_explosion" }],
+                            specs,
+                        )
+                        .unwrap_or_else(|_| super::explosion_fx::Explosions::none()),
                     },
                 );
             }
@@ -83,17 +93,13 @@ impl Art {
                     );
             }
         }
-        // Bounded impact flare while nested source explosion meshes remain unsupported.
+        // The projectile's `explosionmodel`: nested fx_explodecyl / fx_bexplodecyl births sampled
+        // from the impact age (the Explosion tik lives 2 s, matching `Guard::impacts`).
         gl_use_default_material();
         for i in &g.impacts {
-            if i.age < 0.3 {
-                draw_sphere(
-                    i.position,
-                    12. * (1. - i.age / 0.3),
-                    None,
-                    Color::new(1., 0.2, 0.1, 1.),
-                );
-            }
+            props
+                .explosion
+                .draw(props.explosion_model, i.position, i.age, camera, atmosphere);
         }
         material.bind();
     }

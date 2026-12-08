@@ -11,6 +11,7 @@ mod boojum_art;
 mod burrow_art;
 pub mod burrow_check;
 mod card_art;
+mod explosion_fx;
 mod card_check;
 pub mod chess_check;
 pub(crate) mod chess_spawns;
