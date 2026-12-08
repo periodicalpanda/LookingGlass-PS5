@@ -154,6 +154,9 @@ pub struct Stats {
     #[serde(default)]
     pub notarget: bool,
     pub invisible: f32,
+    /// Seconds until `stealth 1` (fgamex86 FUN_1008d010 posts it 153 frames after pickup).
+    #[serde(default)]
+    glass_wait: f32,
     sanity: f32,
     will: f32,
     owned: [u8; 10],
@@ -177,6 +180,7 @@ impl Default for Stats {
             god: false,
             notarget: false,
             invisible: 0.,
+            glass_wait: 0.,
             sanity: 100.,
             will: 100.,
             owned: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -338,7 +342,7 @@ impl Stats {
         }
     }
     pub fn ignores_alice(&self) -> bool {
-        self.notarget || self.invisible > 0.
+        self.notarget || (self.invisible > 0. && self.glass_wait <= 0.)
     }
     pub fn fall(&mut self, speed: f32) -> f32 {
         let before = self.sanity;
@@ -377,6 +381,7 @@ impl Stats {
         }
         self.scripted_immunity = (self.scripted_immunity - dt).max(0.);
         self.invisible = (self.invisible - dt).max(0.);
+        self.glass_wait = (self.glass_wait - dt).max(0.);
         self.powers.update(dt);
         self.regen_delay = 0.;
         let (rate, cap) = self.difficulty.regen();
@@ -386,6 +391,7 @@ impl Stats {
     }
     pub fn restore(&mut self) {
         self.invisible = 0.;
+        self.glass_wait = 0.;
         self.powers.clear_effects();
         self.sanity = 100.;
         self.will = 100.;
@@ -421,7 +427,10 @@ impl Stats {
         match kind {
             crate::powerups::Kind::Rage => self.powers.rage = t,
             crate::powerups::Kind::Tea => self.powers.tea = t,
-            crate::powerups::Kind::Glass => self.invisible = t,
+            crate::powerups::Kind::Glass => {
+                self.invisible = t;
+                self.glass_wait = 153. * 0.05;
+            }
         }
         true
     }
