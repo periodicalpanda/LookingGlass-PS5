@@ -1231,21 +1231,6 @@ impl Scene {
                 if indices.is_empty() {
                     continue;
                 }
-                // Water shades its environment reflection and view-angle alpha per vertex. The map
-                // splits a pool into 128 unit faces, so interpolating those across a face shows
-                // straight angular bands along the face edges; finer vertices keep it smooth.
-                // Only small faces: a batch indexes its vertices with u16, and a large authored water
-                // face is already fine enough for its own size.
-                let extent = vertices.iter().fold((Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)), |(lo, hi), v| (lo.min(v.position), hi.max(v.position)));
-                let (vertices, indices) = if (extent.1 - extent.0).max_element() <= 256.
-                    && spec.is_some_and(|s| {
-                        s.deforms.iter().any(|d| matches!(d, crate::materials::Deform::WaveNormal(..)))
-                    })
-                {
-                    subdivide(vertices, indices, WATER_MAX_EDGE)
-                } else {
-                    (vertices, indices)
-                };
                 let min = vertices
                     .iter()
                     .fold(Vec3::splat(f32::INFINITY), |p, v| p.min(v.position));
@@ -2366,50 +2351,4 @@ mod billboard_tests {
             }
         }
     }
-}
-
-/// Longest water triangle edge once subdivided (the authored faces are 128 units).
-const WATER_MAX_EDGE: f32 = 32.;
-/// Split triangles at the midpoint of their longest edge until every edge is at most `max_edge`.
-fn subdivide(
-    mut vertices: Vec<crate::bsp::MapVertex>,
-    indices: Vec<u16>,
-    max_edge: f32,
-) -> (Vec<crate::bsp::MapVertex>, Vec<u16>) {
-    let mid = |a: &crate::bsp::MapVertex, b: &crate::bsp::MapVertex| {
-        let c = |x: u8, y: u8| ((x as u16 + y as u16) / 2) as u8;
-        crate::bsp::MapVertex {
-            position: (a.position + b.position) * 0.5,
-            normal: (a.normal + b.normal).normalize_or_zero(),
-            uv: (a.uv + b.uv) * 0.5,
-            light_uv: (a.light_uv + b.light_uv) * 0.5,
-            color: [c(a.color[0], b.color[0]), c(a.color[1], b.color[1]), c(a.color[2], b.color[2]), c(a.color[3], b.color[3])],
-        }
-    };
-    let mut pending: Vec<[u16; 3]> = indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
-    let mut done = Vec::new();
-    while let Some(t) = pending.pop() {
-        if vertices.len() > 4000 {
-            done.push(t);
-            continue;
-        }
-        let p = |i: usize| vertices[t[i] as usize].position;
-        let edges = [(0, 1), (1, 2), (2, 0)].map(|(a, b)| p(a).distance(p(b)));
-        let (longest, length) = edges
-            .iter()
-            .copied()
-            .enumerate()
-            .fold((0, 0.), |best, e| if e.1 > best.1 { e } else { best });
-        if length <= max_edge {
-            done.push(t);
-            continue;
-        }
-        let (a, b, c) = (t[longest], t[(longest + 1) % 3], t[(longest + 2) % 3]);
-        let m = vertices.len() as u16;
-        let v = mid(&vertices[a as usize], &vertices[b as usize]);
-        vertices.push(v);
-        pending.push([a, m, c]);
-        pending.push([m, b, c]);
-    }
-    (vertices, done.into_iter().flatten().collect())
 }
