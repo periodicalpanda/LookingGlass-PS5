@@ -1998,6 +1998,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     wish: wish.clamp_length_max(1.),
                     view: if alice.lock_strafe { flat } else { Vec2::ZERO },
                     swim: movement.clamp_length_max(1.),
+                    facing: forward,
                     rise: f32::from(held(KeyCode::Space)) - f32::from(held(KeyCode::LeftControl)),
                     jump: !overlay_before && pressed(KeyCode::Space),
                     run: preferences.run(held(KeyCode::LeftShift)),

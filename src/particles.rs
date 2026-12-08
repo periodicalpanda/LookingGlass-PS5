@@ -1221,6 +1221,44 @@ impl PickupBurst {
         })?;
         Ok(Self { texture, material })
     }
+    /// Texture width in pixels (engine sprite half-extent is width / 2 times the scale).
+    pub fn width(&self) -> f32 {
+        self.texture.width()
+    }
+    /// Flat (horizontal) additive sprites: (center, half-extent, yaw, opacity). The texture's
+    /// top edge faces `yaw`, as an `angles 90 yaw 0` oriented sprite.
+    pub fn draw_flat(&self, quads: &[(Vec3, f32, f32, f32)], camera: Vec3, atmosphere: &Atmosphere) {
+        if quads.is_empty() {
+            return;
+        }
+        atmosphere.apply(&self.material, camera);
+        gl_use_material(&self.material);
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        for &(center, half, yaw, alpha) in quads {
+            if half <= 0. || alpha <= 0. || vertices.len() + 4 > 65532 {
+                continue;
+            }
+            let up = vec3(yaw.cos(), yaw.sin(), 0.) * half;
+            let right = vec3(yaw.sin(), -yaw.cos(), 0.) * half;
+            let color: [u8; 4] = Color::new(1., 1., 1., alpha.min(1.)).into();
+            let base = vertices.len() as u16;
+            for (delta, uv) in [
+                (-right - up, vec2(0., 1.)),
+                (right - up, vec2(1., 1.)),
+                (right + up, vec2(1., 0.)),
+                (-right + up, vec2(0., 0.)),
+            ] {
+                vertices.push(Vertex { position: center + delta, uv, normal: Vec4::ZERO, color });
+            }
+            indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+        crate::render_fx::effect(
+            &Mesh { vertices, indices, texture: Some(self.texture.clone()) },
+            crate::materials::Blend::Add,
+        );
+        gl_use_default_material();
+    }
     /// fx_lookingglass `glasspoof`: 300 white puffs, offset crandom 12 / random 75, life up
     /// to 1.5 s, scale .2-1, fade in .2 s then out, falling at 100 u/s^2. Deterministic in age.
     pub fn draw_poof(&self, origin: Vec3, age: f32, camera: Vec3, atmosphere: &Atmosphere) {

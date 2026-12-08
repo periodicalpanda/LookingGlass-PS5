@@ -1,5 +1,5 @@
-//! Liquid membership and provisional swimming support, independent of original game code.
-use crate::{collision::World, movement::EYE_HEIGHT};
+//! Liquid membership and swimming support (native rules from fgamex86 pmove, see movement.rs).
+use crate::collision::World;
 use anyhow::{ensure, Result};
 use macroquad::prelude::*;
 
@@ -112,11 +112,16 @@ impl Breath {
         }
     }
 }
+/// Native standing viewheight (fgamex86 FUN_1004a220: 58, 45 crouched).
+pub const VIEW_HEIGHT: f32 = 58.;
 impl Immersion {
+    /// Native PM_SetWaterLevel (fgamex86 FUN_1004a0f0): contents (mask 0x38) at the feet + 1,
+    /// at feet + viewheight * 3 / 4 (integer maths: 43) and at feet + viewheight (58). Level 1 is
+    /// ankle to waist, 2 waist to eyes, 3 over the eyes.
     pub fn sample(world: &World, feet: Vec3) -> Self {
         let mut mask = 0;
         let mut level = 0;
-        for z in [1., 28., EYE_HEIGHT] {
+        for z in [1., ((VIEW_HEIGHT as i32 * 3) / 4) as f32, VIEW_HEIGHT] {
             let c = world.liquid_at(feet + Vec3::Z * z);
             if c == 0 {
                 break;

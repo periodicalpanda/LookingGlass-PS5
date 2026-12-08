@@ -397,7 +397,9 @@ impl Animator {
         } else if player.climbing() {
             Motion::Climb
         } else if player.swimming {
-            if player.velocity.length() > 20. {
+            // alice_legs.st: SWIM_FORWARD (swim_forward_frog) needs SWIMS_IN_WATER and FORWARD;
+            // otherwise the legs tread (swim_tred), also while wading on the bottom.
+            if player.swims_in_water && player.swim_forward {
                 Motion::Swim
             } else {
                 Motion::Tread
@@ -1057,6 +1059,7 @@ impl Character {
         }
         self.water_art.burn_step(dt, player);
         self.water_art.splash_step(dt, player);
+        self.water_art.ripple_step(dt, player, context.world);
         self.visuals.dice_count = weapon.dice.min(3);
         if weapon.selected == 6 && !self.visuals.dice.ready() {
             weapon.click = None;
@@ -1591,6 +1594,7 @@ impl Character {
         }
         self.water_art.draw_fire(feet, self.scale);
         self.water_art.draw_splashes();
+        self.water_art.draw_ripples();
         self.material.bind_appearance(Appearance { ghost, ..Default::default() });
         if !matches!(
             self.animator.motion,

@@ -454,6 +454,9 @@ impl Stats {
     pub fn prepare_player(&self, player: &mut crate::movement::Player) {
         player.tea = self.powers.tea > 0.;
         player.breath.shell = self.turtle_air;
+        // fgamex86 clears Player+0x328 (swimsinwater) when the player spawns; only a map script
+        // sets it (utemple's level controller re-applies it after this).
+        player.swims_in_water = false;
     }
     pub fn preview() -> Self {
         let mut s = Self {

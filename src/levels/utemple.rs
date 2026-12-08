@@ -381,6 +381,9 @@ impl LevelController for Temple {
         }
         stats.arrival_grants("utemple");
         stats.prepare_player(p);
+        // utemple.scr main(): `$player.swimsinwater(1)` (pm_flags 0x4000: frog swim, faster
+        // swimming and a 10 u/s idle sink). No other shipped script sets it.
+        p.swims_in_water = true;
         self.breathe(p);
     }
     fn upgraded(&mut self) {

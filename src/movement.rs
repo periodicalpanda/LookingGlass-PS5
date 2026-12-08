@@ -75,8 +75,20 @@ fn walkable(world: &World, at: Vec3, normal: Vec3) -> bool {
     let (_, v) = slide(world, at, -Vec3::Z / FIXED_DT, FIXED_DT, false);
     v.length() <= 0.1 / FIXED_DT
 }
-/// Upright swimmer's shoulders are near 44 units; keep the eye just above water.
-pub const FLOAT_DEPTH: f32 = 44.;
+/// Native ps.speed while the water level is over 1 (fgamex86 Player::ClientThink, 0x100bafab:
+/// `mov [ps+0x34], 0xc8`), whether walking or running.
+const WATER_SPEED: f32 = 200.;
+/// Native PM_WaterMove (FUN_10048860) accelerate (float 6.0) and swim scale (wishspeed is clamped
+/// to speed * 0.5, then doubled when the player `swimsinwater` flag sets pm_flags 0x4000).
+const WATER_ACCELERATE: f32 = 6.;
+const SWIM_SCALE: f32 = 0.5;
+/// Native PM_CheckWaterJump (FUN_100486e0): look 80 units ahead (flat yaw), at viewheight - 16,
+/// then 48 higher; launch with 150 forward and 600 up for at most 2000 ms.
+const WATER_JUMP_REACH: f32 = 80.;
+const WATER_JUMP_LIFT: f32 = 48.;
+const WATER_JUMP_FORWARD: f32 = 150.;
+const WATER_JUMP_UP: f32 = 600.;
+const WATER_JUMP_TIME: f32 = 2.;
 
 #[derive(Clone, Copy, Default)]
 pub struct Controls {
@@ -88,6 +100,9 @@ pub struct Controls {
     pub swim: Vec3,
     /// Held ascent/descent input; unlike jumping this is not edge-triggered.
     pub rise: f32,
+    /// Alice's view forward (yaw and pitch; zero: unknown). Native pmove uses it for the water
+    /// move test on the ground and the water jump direction.
+    pub facing: Vec3,
     pub jump: bool,
     pub run: bool,
 }
@@ -111,6 +126,15 @@ pub struct Player {
     pub ledge: Option<crate::ledge::Hang>,
     #[serde(default, skip_serializing_if = "zero")]
     ledge_cooldown: f32,
+    /// Native PMF_TIME_WATERJUMP with its pm_time (seconds left); see `check_water_jump`.
+    #[serde(default, skip_serializing_if = "zero")]
+    water_jump: f32,
+    /// The map script's `$player.swimsinwater(1)` (only utemple.scr): pm_flags 0x4000.
+    #[serde(skip)]
+    pub swims_in_water: bool,
+    /// Native FORWARD condition (forwardmove > 0) this tick, for the legs' SWIM_FORWARD state.
+    #[serde(skip)]
+    pub swim_forward: bool,
     #[serde(skip)]
     pub tea: bool,
     /// Standing on an ENV_SLIDING surface: the legs play `slide` and she cannot walk.
@@ -182,6 +206,7 @@ impl Player {
         self.breath.validate()?;
         anyhow::ensure!(
             (0.0..=0.1).contains(&self.updraft_time)
+                && (0.0..=WATER_JUMP_TIME).contains(&self.water_jump)
                 && (0.0..=0.5).contains(&self.rope_cooldown)
                 && (0.0..=0.25).contains(&self.knockback_time)
                 && self.rope.as_ref().is_none_or(|r| r.length.is_finite()
@@ -216,6 +241,9 @@ impl Player {
         Self {
             ledge: None,
             ledge_cooldown: 0.,
+            water_jump: 0.,
+            swims_in_water: false,
+            swim_forward: false,
             tea: false,
             sliding: false,
             back_tag: None,
@@ -473,89 +501,63 @@ impl Player {
             self.grounded = false;
         }
         let was_swimming = self.swimming;
+        let level = self.immersion.level;
         // Lava is not swimmable: a body in it falls to the floor and wades.
-        self.swimming = self.immersion.kind != crate::water::Liquid::Lava && (self.immersion.level == 3
-            // A jump from a shallow, supported pool must keep its ascent. Switching
-            // to swimming here clamps it back to the float line before it can clear
-            // an ordinary bank (notably Herbaceous Border's slime basin).
-            || (self.immersion.level >= 2 && !self.grounded
-                && (was_swimming || self.velocity.z <= 0.))
-            || (was_swimming && self.immersion.level == 1 && !self.grounded));
-        if ((self.swimming && input.rise > 0.)
-            || (self.grounded && (input.jump || input.use_pressed)))
+        let lava = self.immersion.kind == crate::water::Liquid::Lava;
+        // alice_legs.st: SWIM_IDLE / SWIM_FORWARD are entered at IN_WATER "1" (fgamex86 condition
+        // 0x100ace20 is `arg < waterlevel`, so level 2 or more) and left for STAND only on the
+        // ground at level 1 or less, or for RUN_JUMP_FALL only in the air at level 0.
+        self.swimming = !lava
+            && (level >= 2 || (was_swimming && !self.grounded && level >= 1));
+        let facing = input.facing.truncate().normalize_or_zero();
+        self.swim_forward = if facing == Vec2::ZERO {
+            input.wish.length_squared() > 0.01
+        } else {
+            input.wish.dot(facing) > 0.1
+        };
+        if self.water_jump > 0. {
+            self.water_jump_move(world, gravity);
+            return;
+        }
+        // The torso CLIMB_32/48/64 states need ONGROUND and !IN_WATER "2" (level under 3). The
+        // native way out of deeper water is the water jump below, not a climb.
+        if self.grounded
+            && (input.jump || input.use_pressed)
             && self.knockback_time <= 0.
-            && self.immersion.level < 3
+            && level < 3
             && self.try_climb(world, input.wish)
         {
             self.tick_climb(world);
             return;
         }
-        if self.swimming {
-            self.grounded = false;
-            if !was_swimming {
-                // A deep pool arrests a fall before its bottom can create a hard landing.
-                self.velocity = self.velocity.clamp_length_max(180.);
+        // Native PmoveSingle (FUN_1004a970): in the air, water level 2 or more swims; on the ground
+        // PM_WalkMove (FUN_100499d0) hands over to PM_WaterMove only at level 2 or more when the
+        // view forward points into the floor plane (forward . normal > 0) or up/down is held.
+        let water_move = !lava
+            && level >= 2
+            && (!self.grounded || input.facing.dot(self.ground_normal) > 0. || input.rise != 0.);
+        if water_move {
+            if self.knockback_time <= 0. && self.check_water_jump(world, input.facing) {
+                self.water_jump_move(world, gravity);
+                return;
             }
-            let wish = (input.swim + Vec3::Z * input.rise).clamp_length_max(1.);
-            let target =
-                wish * if input.run { 220. } else { 170. } * if self.tea { 2. } else { 1. };
-            if self.knockback_time <= 0. {
-                self.velocity += (target - self.velocity).clamp_length_max(700. * FIXED_DT);
-            }
-            world.traversal.push(self.feet, &mut self.velocity);
-            crate::traversal::current::apply(&world.traversal.currents, world, self.feet, &mut self.velocity);
-            let (mut next, mut velocity) = slide(world, self.feet, self.velocity, FIXED_DT, false);
-            let bank = world.body_trace(next, next - Vec3::Z * 2.);
-            let supported = !bank.start_solid
-                && bank.fraction < 1.
-                && bank.normal.z >= ground_z()
-                && Immersion::sample(world, next).level < 3;
-            // Float at chest depth. Space at an edge attempts the checked climb above;
-            // holding it in open water must not repeatedly launch Alice into the air.
-            if !supported
-                && world.liquid_at(next + Vec3::Z) != 0
-                && world.liquid_at(next + Vec3::Z * FLOAT_DEPTH) == 0
-            {
-                let (mut low, mut high) = (1., FLOAT_DEPTH);
-                for _ in 0..12 {
-                    let mid = (low + high) * 0.5;
-                    if world.liquid_at(next + Vec3::Z * mid) != 0 {
-                        low = mid;
-                    } else {
-                        high = mid;
-                    }
-                }
-                // Also settle a swimmer who entered above the float line. Merely
-                // testing an upward crossing lets a shallow entry rise out of water.
-                let capped = vec3_z(next, (next.z + low - FLOAT_DEPTH).max(self.feet.z - 2.));
-                // Capping height changes the slide endpoint. Re-sweep: a sloping bank
-                // can occupy the lowered endpoint even though the original slide was clear.
-                let hit = world.body_trace(self.feet, capped);
-                // Preserve the uncapped slide when it climbed a walkable bank.
-                if hit.fraction >= 1. || hit.normal.z < ground_z() {
-                    next = self.feet.lerp(capped, hit.fraction);
-                    velocity.z = velocity.z.min(0.);
-                }
-            }
-            self.feet = next;
-            self.velocity = velocity;
-            self.immersion = Immersion::sample(world, self.feet);
-            if supported {
-                self.grounded = true;
-                self.ground_normal = bank.normal;
-            }
-            if self.immersion.level == 0 || supported {
-                self.swimming = false;
-            }
+            self.water_move(world, input);
             return;
         }
-        let jump = input.jump && self.grounded;
+        // Waist-deep or more the legs are in SWIM_IDLE, which has no START_JUMP: no jump.
+        let jump = input.jump && self.grounded && level < 2;
         let wish = input.wish.clamp_length_max(1.);
-        let target = wish
-            * if input.run { RUN_SPEED } else { WALK_SPEED }
-            * direction_ratio(wish, input.view, input.run)
-            * if self.tea { 2. } else { 1. }
-            * if self.immersion.level > 0 { 0.7 } else { 1. };
+        // Native ps.speed is 200 at water level 2+ (Player::ClientThink); PM_WalkMove then caps
+        // wishspeed at speed * (1 - level / 3 * 0.5): 5/6 at level 1, 2/3 at 2, 1/2 at 3.
+        let speed = if level > 1 {
+            WATER_SPEED
+        } else {
+            (if input.run { RUN_SPEED } else { WALK_SPEED }) * if self.tea { 2. } else { 1. }
+        };
+        let mut target = wish * speed * direction_ratio(wish, input.view, input.run);
+        if level > 0 {
+            target = target.clamp_length_max(speed * (1. - level as f32 / 3. * 0.5));
+        }
         self.pulled = (self.pulled - FIXED_DT).max(0.);
         let mut horizontal = self.velocity.truncate();
         let on_ice = self.grounded && world.on_ice(self.feet);
@@ -743,6 +745,122 @@ impl Player {
         self.swimming = previous.swimming;
         self.immersion = previous.immersion;
     }
+    /// Native PM_CheckWaterJump (fgamex86 FUN_100486e0). Only at water level 2 (or deeper in
+    /// slime) with no pm_time running: a solid point 80 units ahead along the flat view yaw at
+    /// viewheight - 16, and a completely empty point 48 above it, launch Alice with 150 forward
+    /// and 600 up (PMF_TIME_WATERJUMP, pm_time 2000).
+    fn check_water_jump(&mut self, world: &World, facing: Vec3) -> bool {
+        let slime = self.immersion.kind == crate::water::Liquid::Slime;
+        let flat = facing.truncate().normalize_or_zero();
+        if self.water_jump > 0.
+            || self.immersion.level < 2
+            || (self.immersion.level == 3 && !slime)
+            || flat == Vec2::ZERO
+        {
+            return false;
+        }
+        let solid = |p: Vec3| world.sweep(p, p, Vec3::ZERO).start_solid;
+        let mut spot = self.feet
+            + flat.extend(0.) * WATER_JUMP_REACH
+            + Vec3::Z * (crate::water::VIEW_HEIGHT - 16.);
+        if !solid(spot) {
+            return false;
+        }
+        spot.z += WATER_JUMP_LIFT;
+        if solid(spot) || world.liquid_at(spot) != 0 {
+            return false;
+        }
+        self.velocity = (flat * WATER_JUMP_FORWARD).extend(WATER_JUMP_UP);
+        self.water_jump = WATER_JUMP_TIME;
+        self.grounded = false;
+        self.jumps += 1;
+        true
+    }
+    /// Native PM_WaterJumpMove (FUN_10048800): a gravity step-slide, then gravity is taken off
+    /// the vertical speed once more; the jump ends when that speed turns downward (or pm_time
+    /// runs out).
+    fn water_jump_move(&mut self, world: &World, gravity: f32) {
+        self.water_jump = (self.water_jump - FIXED_DT).max(0.);
+        self.grounded = false;
+        self.velocity.z -= gravity * FIXED_DT * 0.5;
+        let (next, velocity) = step_slide(world, self.feet, self.velocity, None);
+        self.feet = next;
+        self.velocity = velocity;
+        self.velocity.z -= gravity * FIXED_DT * 0.5;
+        self.velocity.z -= gravity * FIXED_DT;
+        if self.velocity.z < 0. {
+            self.water_jump = 0.;
+        }
+        self.after_liquid_move(world);
+    }
+    /// Native PM_WaterMove (fgamex86 FUN_10048860) with PM_Friction (FUN_100483d0) and
+    /// PM_Accelerate (FUN_10048530). There is no float line: with no input the wish is a 60 u/s
+    /// sink (10 in slime or with `swimsinwater`), and rising is the up input at swim speed.
+    fn water_move(&mut self, world: &World, input: Controls) {
+        let slime = self.immersion.kind == crate::water::Liquid::Slime;
+        let level = self.immersion.level as f32;
+        if slime && self.velocity.z < -10. {
+            self.velocity.z = -10.;
+        }
+        // PM_Friction: ground friction (6, or 0.25 on slick floors) only while walking, and water
+        // friction speed * level (5x in slime) per second.
+        let mut measured = self.velocity;
+        if self.grounded {
+            measured.z = 0.;
+        }
+        let speed = measured.length();
+        if speed < 1. {
+            self.velocity.x = 0.;
+            self.velocity.y = 0.;
+        } else {
+            let mut drop = 0.;
+            if self.grounded {
+                drop += speed.max(50.) * if world.on_ice(self.feet) { 0.25 } else { 6. } * FIXED_DT;
+            }
+            drop += speed * level * if slime { 5. } else { 1. } * FIXED_DT;
+            self.velocity *= (speed - drop).max(0.) / speed;
+        }
+        let wish = input.swim + Vec3::Z * input.rise;
+        let mut wish_velocity = if wish.length_squared() < 1e-6 {
+            Vec3::Z * if slime || self.swims_in_water { -10. } else { -60. }
+        } else {
+            wish.clamp_length_max(1.) * WATER_SPEED
+        };
+        if slime && self.immersion.level > 2 && wish_velocity.z < 0. {
+            wish_velocity.z = 0.;
+        }
+        let wish_speed = wish_velocity.length().min(WATER_SPEED * SWIM_SCALE)
+            * if self.swims_in_water { 2. } else { 1. };
+        let direction = wish_velocity.normalize_or_zero();
+        if self.knockback_time <= 0. {
+            let add = wish_speed - self.velocity.dot(direction);
+            if add > 0. {
+                self.velocity += direction * (WATER_ACCELERATE * FIXED_DT * wish_speed).min(add);
+            }
+        }
+        world.traversal.push(self.feet, &mut self.velocity);
+        crate::traversal::current::apply(&world.traversal.currents, world, self.feet, &mut self.velocity);
+        let (next, velocity) = slide(world, self.feet, self.velocity, FIXED_DT, false);
+        self.feet = next;
+        self.velocity = velocity;
+        self.after_liquid_move(world);
+    }
+    /// PmoveSingle's closing PM_GroundTrace and PM_SetWaterLevel after a swim or water jump.
+    fn after_liquid_move(&mut self, world: &World) {
+        let down = crate::collision::prefer_floor(|| {
+            world.body_trace(self.feet, self.feet - Vec3::Z * GROUND_PROBE)
+        });
+        self.grounded = self.water_jump <= 0.
+            && !down.start_solid
+            && down.fraction < 1.
+            && walkable(world, self.feet, down.normal)
+            && !kickoff(self.velocity, down.normal);
+        if self.grounded {
+            self.ground_normal = down.normal;
+        }
+        self.immersion = Immersion::sample(world, self.feet);
+        record_debug(world, self);
+    }
     pub fn climb_progress(&self) -> Option<f32> {
         self.climb
             .as_ref()
@@ -881,11 +999,31 @@ fn kickoff(velocity: Vec3, normal: Vec3) -> bool {
 fn zero(n: &f32) -> bool {
     *n == 0.
 }
-fn vec3_z(mut v: Vec3, z: f32) -> Vec3 {
-    v.z = z;
-    v
-}
 
+/// Native PM_StepSlideMove (FUN_10048090) for a body off the ground (the water jump): the same
+/// 31-unit step retry the walking move uses, with unwalking slides.
+fn step_slide(world: &World, start: Vec3, velocity: Vec3, ground: Option<Vec3>) -> (Vec3, Vec3) {
+    let walking = ground.is_some();
+    let (mut next, mut next_velocity, bumped) = slide_bumped(world, start, velocity, FIXED_DT, walking, ground);
+    if bumped {
+        let below = world.body_trace(start, start - Vec3::Z * STEP_UP);
+        let raised = start + Vec3::Z * STEP_UP;
+        if (next_velocity.z <= 0. || (below.fraction < 1. && below.normal.z >= 0.7))
+            && !world.body_trace(raised, raised).start_solid
+        {
+            let (step, step_velocity, _) = slide_bumped(world, raised, velocity, FIXED_DT, walking, ground);
+            let down = world.body_trace(step, step - Vec3::Z * STEP_UP);
+            if !down.start_solid && down.fraction < 1. && down.normal.z < ground_z() {
+                next.z = next.z.max(start.z);
+                next_velocity -= down.normal * next_velocity.dot(down.normal) * 1.001;
+            } else {
+                next = step - Vec3::Z * STEP_UP * down.fraction;
+                next_velocity = step_velocity;
+            }
+        }
+    }
+    (next, next_velocity)
+}
 fn slide(world: &World, position: Vec3, velocity: Vec3, dt: f32, walking: bool) -> (Vec3, Vec3) {
     let (p, v, _) = slide_bumped(world, position, velocity, dt, walking, None);
     (p, v)
