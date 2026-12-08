@@ -30,8 +30,16 @@ const RAGE: [&str; 9] = [
 const TEA: [&str; 1] = ["grasshoppertea"];
 /// alice.tik `darkened_lookingglass` (glass.ska): Alice admires the mirror.
 const GLASS: [&str; 1] = ["darkened_lookingglass"];
-/// Seconds into the pose before the mirror's shine and yellow light switch on (PC capture).
-pub const GLASS_SHINE: f32 = 3.5;
+/// DarkenedLookingGlass pickup (fgamex86 FUN_1008d010) posts its events in server frames
+/// (1 / sv_fps = 0.05 s): mirror `superpower` at 92, fx_lookingglass `splash` at 148, camfade
+/// (0.3 s, white) at 152, `stealth` 1 at 153, mirror detach/remove at 173/174.
+const FRAME: f32 = 0.05;
+pub const GLASS_SHINE: f32 = 92. * FRAME;
+pub const GLASS_SPLASH: f32 = 148. * FRAME;
+const GLASS_FLASH: f32 = 152. * FRAME;
+const GLASS_FLASH_TIME: f32 = 0.3;
+pub const GLASS_STEALTH: f32 = 153. * FRAME;
+pub const GLASS_MIRROR_END: f32 = 174. * FRAME;
 // Supplied SKAN durations, checked against the loaded clips in Performance::load.
 pub const RAGE_SECONDS: f32 = 12.5;
 const RAGE_LENGTHS: [f32; 9] = [1.55, 2.6, 1.3, 1.3, 1., 0.25, 1.4, 1.55, 1.55];
@@ -86,6 +94,13 @@ pub struct State {
     initialized: bool,
 }
 impl State {
+    /// White camfade overlay alpha (1 -> 0 over 0.3 s from frame 152).
+    pub fn glass_flash(&self) -> f32 {
+        if self.form != Some(Form::Glass) || !self.performing {
+            return 0.;
+        }
+        (1. - (self.age - GLASS_FLASH) / GLASS_FLASH_TIME).clamp(0., 1.) * (self.age >= GLASS_FLASH) as u8 as f32
+    }
     pub fn fresh() -> Self {
         Self {
             initialized: true,
@@ -446,7 +461,7 @@ impl Art {
     }
     /// alice's mirror emits a yellow dynamic light (tik: dlight 1 1 0 100) once its shine starts.
     pub fn glass_light(&self, state: &State, seconds: f32) -> Option<crate::lighting::Light> {
-        if state.form != Some(Form::Glass) || !state.performing || !(GLASS_SHINE..seconds).contains(&state.age) {
+        if state.form != Some(Form::Glass) || !state.performing || !(GLASS_SHINE..GLASS_MIRROR_END.min(seconds)).contains(&state.age) {
             return None;
         }
         self.mirror_at.get().map(|position| crate::lighting::Light {
@@ -481,16 +496,16 @@ impl Art {
         root: Transform,
         scale: f32,
         fullbright: bool,
-        glass_seconds: f32,
+        _glass_seconds: f32,
     ) {
         if state.form == Some(Form::Glass)
-            && state.age >= glass_seconds
-            && state.age < glass_seconds + 2.
+            && state.age >= GLASS_SPLASH
+            && state.age < GLASS_SPLASH + 2.
         {
             if let (Some(poof), Some((atmosphere, camera))) = (&self.poof, &*self.air.borrow()) {
                 poof.draw_poof(
                     root.translation + Vec3::Z * 10.,
-                    state.age - glass_seconds,
+                    state.age - GLASS_SPLASH,
                     *camera,
                     atmosphere,
                 );
@@ -509,7 +524,7 @@ impl Art {
                 false,
             );
         }
-        if state.form == Some(Form::Glass) && state.performing {
+        if state.form == Some(Form::Glass) && state.performing && state.age < GLASS_MIRROR_END {
             if let Some((prop, names, white)) = &mut self.mirror {
                 let tag = pose[self.cup.0];
                 let anchor = Transform {

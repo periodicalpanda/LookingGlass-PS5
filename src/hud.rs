@@ -196,9 +196,29 @@ impl Hud {
             ("demondice", 3..) => &self.dice_icons[1],
             _ => &self.icons[index],
         };
-        self.foldout_icon(texture, r, false, color);
+        self.foldout_icon(texture, r, false, color, 0.);
     }
-    fn foldout_icon(&self, texture: &Texture2D, r: Rect, mirror: bool, color: Color) {
+    /// alice.exe HUD_ItemFoldout::Update (FUN_0044ed70): opening plays folding.tan frames
+    /// (counter/200 ms)*50, i.e. 50 -> 0; while the power runs, frame = 65 + 35 * remaining/initial
+    /// (100 -> 65), so the icon folds shut as the power-up expires.
+    fn power_frame(kind: usize, remaining: f32) -> f32 {
+        thread_local!(static TRACK: std::cell::Cell<(usize, f32, f32)> = const { std::cell::Cell::new((usize::MAX, 0., 0.)) });
+        TRACK.with(|t| {
+            let (k, initial, opened) = t.get();
+            let (initial, opened) = if k != kind || remaining > initial {
+                (remaining, 0.)
+            } else {
+                (initial, opened + get_frame_time())
+            };
+            t.set((kind, initial, opened));
+            if opened < 0.2 {
+                (1. - opened / 0.2) * 50.
+            } else {
+                (65. + 35. * (remaining / initial.max(0.001)).clamp(0., 1.)).min(100.)
+            }
+        })
+    }
+    fn foldout_icon(&self, texture: &Texture2D, r: Rect, mirror: bool, color: Color, frame: f32) {
         let points = &self.foldout.surfaces[0].frames[0];
         let (min, max) = bounds(points);
         let scale = (r.w / (max.x - min.x)).min(r.h / (max.y - min.y));
@@ -208,7 +228,7 @@ impl Hud {
         );
         tan_picture(
             &self.foldout,
-            0.,
+            frame,
             texture,
             base,
             min,
@@ -425,12 +445,13 @@ impl Hud {
             (s, 24. * s, w - 48. * s, h - 64. * s - 385. * s)
         };
         let weapon_rect = self.meter_icon_rect(left, y, s, false);
-        if let Some((kind, _)) = stats.active_power() {
+        if let Some((kind, remaining)) = stats.active_power() {
             self.foldout_icon(
                 &self.power_icons[kind as usize],
                 self.meter_icon_rect(right, y, s, true),
                 true,
                 WHITE,
+                Self::power_frame(kind as usize, remaining),
             );
         }
         if let Some(selected) = stats.equipped() {

@@ -2930,15 +2930,14 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         let glass_camera = alice.glass_performing().then(|| {
             let center = player.feet + crate::collision::PLAYER_CENTER;
             let rotation = Quat::from_rotation_z(direction.y.atan2(direction.x));
-            // Pull in from the follow distance, then keep creeping closer.
-            let t = (alice.glass_age() / 0.9).clamp(0., 1.);
+            // alice_torso.st LOOKINGGLASS: bulletcam -10 -65 40, target 0 0 -20 (radial: rotates with Alice).
+            let t = (alice.glass_age() / 0.5).clamp(0., 1.);
             let t = t * t * (3. - 2. * t);
-            let creep = (alice.glass_age() * 0.04).min(0.12);
-            let near = vec3(-70., -40., 12.);
             let far = vec3(-150., -60., 30.);
+            let near = vec3(-10., -65., 40.);
             crate::cinematic::Camera::look(
-                center + rotation * (far.lerp(near, t) * (1. - creep)),
-                center + Vec3::Z * 14.,
+                center + rotation * far.lerp(near, t),
+                center + rotation * (Vec3::Z * -20. * t + Vec3::Z * 14. * (1. - t)),
             )
         });
         let bite_camera = bite_view.update(
@@ -3149,7 +3148,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         let pre_portals = crate::frame_profile::span("pre_portals");
         scene.prepare_camera_portals_with(&world_camera, environment_clock, fullbright, &transforms, &mut |fb| {
             if show_alice_in_mirror {
-                alice.draw_ghost(player.feet, fb, stats.invisible > 0. && !alice.glass_performing());
+                alice.draw_ghost(player.feet, fb, alice.glass_ghost(stats.invisible > 0.));
             }
         });
         drop(pre_portals);
@@ -3167,7 +3166,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         alice.atmosphere(&scene.atmosphere, camera);
         if show_alice && !plant_swallowed && !interactions.school.as_ref().is_some_and(|s| s.cinematic()) {
             { let _p = crate::frame_profile::span("a_alice");
-            alice.draw_ghost(player.feet, fullbright, stats.invisible > 0. && !alice.glass_performing()); }
+            alice.draw_ghost(player.feet, fullbright, alice.glass_ghost(stats.invisible > 0.)); }
             if stats.invisible <= 0. && !plant_swallowed {
                 let _p = crate::frame_profile::span("a_ashadow");
                 crate::lighting::figure_shadow(&scene.world, player.feet, &alice.shadow_triangles(), crate::lighting::FIGURE_LIGHT);
@@ -3479,6 +3478,10 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             let cover = camera_handoff.overlay();
             if cover.a > 0. {
                 draw_rectangle(0., 0., screen_width(), screen_height(), cover);
+            }
+            let flash = alice.glass_flash();
+            if flash > 0. {
+                draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(1., 1., 1., flash));
             }
             if let Some(f) = &interactions.fortress {
                 let (mut color, alpha) = f.cinema.fade(&f.state.cinema);

@@ -1360,6 +1360,14 @@ impl Character {
     pub fn glass_age(&self) -> f32 {
         self.power_pose.state.age
     }
+    /// White camfade overlay alpha during the pickup (0 when none).
+    pub fn glass_flash(&self) -> f32 {
+        self.power_pose.state.glass_flash()
+    }
+    /// Alice turns invisible (`stealth`) 7.65 s into the pose, not when it ends.
+    pub fn glass_ghost(&self, invisible: bool) -> bool {
+        invisible && (!self.glass_performing() || self.power_pose.state.age >= crate::power_pose::GLASS_STEALTH)
+    }
     pub fn glass_performing(&self) -> bool {
         self.power_pose.state.performing
             && self.power_pose.state.form == Some(crate::power_pose::Form::Glass)
