@@ -1925,6 +1925,8 @@ pub struct Npcs {
     resident_initial: Vec<Option<resident::Resident>>,
     acorn: Option<Prop>,
     resident_diamond: Option<Prop>,
+    /// prj_diamond `originemitter idle` (zappo.spr trail), sampled per bolt from its age.
+    diamond_trail: Option<crate::particles::Attached>,
     thorn: Option<Prop>,
     spore: Option<crate::particles::Attached>,
     spores: BTreeMap<(usize, u32), crate::particles::Attached>,
@@ -2542,6 +2544,15 @@ impl Npcs {
                     .is_some_and(|p| p.model() == "cardguard_diamond")
             }) {
                 Some(Prop::load_animation(assets, "prj_diamond", "idle", &specs)?)
+            } else {
+                None
+            },
+            diamond_trail: if actors.iter().any(|a| {
+                a.resident
+                    .as_ref()
+                    .is_some_and(|p| p.model() == "cardguard_diamond")
+            }) {
+                crate::particles::Attached::load(assets, "prj_diamond", &specs)?
             } else {
                 None
             },
@@ -3246,6 +3257,13 @@ impl Npcs {
             .flat_map(|r| r.take_puddles())
             .collect()
     }
+    pub fn take_card_marks(&mut self) -> Vec<(Vec3, Vec3)> {
+        self.actors
+            .iter_mut()
+            .filter_map(|a| a.resident.as_mut())
+            .flat_map(|r| r.take_card_marks())
+            .collect()
+    }
     pub fn take_chain_landings(&mut self) -> Vec<(Vec3, Vec3)> {
         self.actors
             .iter_mut()
@@ -3561,6 +3579,25 @@ impl Npcs {
                                 atmosphere,
                             );
                         }
+                    }
+                }
+                if let (resident::Body::Diamond(g), Some(template)) = (&p.body, &self.diamond_trail) {
+                    for shot in &g.shots {
+                        let transform = Transform {
+                            translation: shot.position,
+                            rotation: Quat::from_rotation_arc(Vec3::X, shot.direction),
+                        };
+                        template.fork().draw(
+                            shot.age,
+                            1.,
+                            |at, _| Transform {
+                                translation: shot.position - shot.direction * 700. * (shot.age - at),
+                                ..transform
+                            },
+                            |_, _, default| default,
+                            camera,
+                            atmosphere,
+                        );
                     }
                 }
                 p.effects(&mut self.acorn, &mut self.resident_diamond, fullbright);

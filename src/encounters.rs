@@ -434,6 +434,7 @@ pub struct Art {
     diamond: crate::npc::Puppet,
     boojum: crate::npc::Puppet,
     bolt: crate::weapons::Prop,
+    bolt_trail: Option<crate::particles::Attached>,
     material: crate::character::SkinMaterial,
     ladybug: crate::ladybug::Art,
     pub school_staging: bool,
@@ -510,6 +511,7 @@ impl Art {
                 &specs,
             )?,
             bolt: crate::weapons::Prop::load_animation(assets, "prj_diamond", "idle", &specs)?,
+            bolt_trail: crate::particles::Attached::load(assets, "prj_diamond", &specs)?,
             material: crate::character::skin_material()?,
         })
     }
@@ -551,6 +553,23 @@ impl Art {
                         art.draw_guard(g, fullbright, camera, atmosphere);
                     }
                     for shot in &g.shots {
+                        if let Some(template) = &self.bolt_trail {
+                            let transform = Transform {
+                                translation: shot.position,
+                                rotation: Quat::from_rotation_arc(Vec3::X, shot.direction),
+                            };
+                            template.fork().draw(
+                                shot.age,
+                                1.,
+                                |at, _| Transform {
+                                    translation: shot.position - shot.direction * 700. * (shot.age - at),
+                                    ..transform
+                                },
+                                |_, _, default| default,
+                                camera,
+                                atmosphere,
+                            );
+                        }
                         self.bolt.draw_frame(
                             Transform {
                                 translation: shot.position,

@@ -3201,6 +3201,10 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         for (at, normal) in npcs.take_chain_landings() {
             blood.chain_landing(&mut assets, &blood_specs, at, normal);
         }
+        // prj_heart / prj_spade: impactmarkshader card_impact_decal, impactmarkradius 32.
+        for (at, normal) in npcs.take_card_marks() {
+            blood.impact_mark(&mut assets, &blood_specs, "card_impact_decal", 32., at, normal);
+        }
         blood.update(if active { dt } else { 0. });
         blood.draw_decals(pickup_clock);
         blood.draw(camera, &scene.atmosphere);

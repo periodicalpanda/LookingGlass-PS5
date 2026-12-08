@@ -236,6 +236,13 @@ impl Resident {
         }
     }
     /// Phantasmagoria ice chain world hits (point, normal) awaiting their decal.
+    /// Card guard shots that hit the world, awaiting `card_impact_decal`.
+    pub fn take_card_marks(&mut self) -> Vec<(Vec3, Vec3)> {
+        match &mut self.body {
+            Body::Card(g) => std::mem::take(&mut g.marks),
+            _ => Vec::new(),
+        }
+    }
     pub fn take_chain_landings(&mut self) -> Vec<(Vec3, Vec3)> {
         match &mut self.body {
             Body::Wildlife(c) => std::mem::take(&mut c.landings),

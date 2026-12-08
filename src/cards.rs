@@ -148,6 +148,9 @@ pub struct Guard {
     pub notarget: bool,
     pub shots: Vec<Shot>,
     pub impacts: Vec<Impact>,
+    /// World hits (point, normal) awaiting their `card_impact_decal` scorch (radius 32).
+    #[serde(skip)]
+    pub marks: Vec<(Vec3, Vec3)>,
     pub vision: f32,
     recoil: combat::Recoil,
     falling: f32,
@@ -183,6 +186,7 @@ impl Guard {
             notarget: false,
             shots: vec![],
             impacts: vec![],
+            marks: Vec::new(),
             vision: if kind == Kind::Heart { 1200. } else { 1000. },
             recoil: Default::default(),
             falling: 0.,
@@ -479,6 +483,9 @@ impl Guard {
                             DamageKind::Other,
                         );
                     }
+                }
+                if hit.is_none() && !wall.start_solid && wall.fraction < 1. && self.marks.len() < 8 {
+                    self.marks.push((s.position, wall.normal));
                 }
                 if self.impacts.len() < 12 {
                     self.impacts.push(Impact {
