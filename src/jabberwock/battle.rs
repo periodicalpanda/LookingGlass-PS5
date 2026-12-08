@@ -541,16 +541,25 @@ impl Boss {
             Action::Land if self.time >= duration => self.set(Action::Ready),
             Action::Ready | Action::Walk => {
                 if self.action == Action::Walk && clear && distance > 175. {
-                    self.at = combat::walk_body(
+                    let step = to.truncate().normalize_or_zero().extend(0.)
+                        * d.boss().clips["walk_1"].distance
+                        * d.boss().def.scale
+                        / duration
+                        * dt;
+                    // Same TryMove as walk_body, keeping the refusal reason.
+                    let (next, why) = combat::walk_body_slope_why(
                         &d.arena,
                         self.at,
-                        to.truncate().normalize_or_zero().extend(0.)
-                            * d.boss().clips["walk_1"].distance
-                            * d.boss().def.scale
-                            / duration
-                            * dt,
+                        step,
                         vec3(72., 72., 114.),
                     );
+                    self.at = next;
+                    // c_jabberwock.st WALK: ATTACK_JUMP : MOVE_BLOCKED_FALL (a ledge or
+                    // missing floor stops the walk, so the boss leaps instead).
+                    if why == combat::Refusal::Fall {
+                        self.velocity = step.normalize_or_zero() * 400. + Vec3::Z * 320.;
+                        self.set(Action::Jump);
+                    }
                 }
                 if self.time >= duration {
                     if !clear {

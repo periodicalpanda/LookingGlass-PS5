@@ -1201,6 +1201,10 @@ fn step_move(
 ) -> Vec3 {
     step_move_why(world, feet, delta, half, allowed, step, corners, min_normal, eye).0
 }
+/// `walk_body` plus the reason a move was refused (see `Refusal`).
+pub(crate) fn walk_body_slope_why(world: &World, feet: Vec3, delta: Vec3, half: Vec3) -> (Vec3, Refusal) {
+    step_move_why(world, feet, delta, half, 0, ACTOR_STEP, true, ACTOR_FLOOR, 0.)
+}
 /// `walk_body_eye` plus the reason a move was refused (see `Refusal`).
 pub(crate) fn walk_body_eye_why(
     world: &World,
