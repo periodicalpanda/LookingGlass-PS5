@@ -494,6 +494,8 @@ pub struct World {
     trace_mask: i32,
     /// Static hulls `move_sweep` (actor stepping) collides with.
     move_mask: i32,
+    /// The map's native PathNode graph, when it ships one (`maps/<name>.pth`).
+    pub paths: Option<std::sync::Arc<crate::combat::pathnodes::PathGraph>>,
     tree: Option<Node>,
     pub brush_count: usize,
     pub patch_count: usize,
@@ -645,6 +647,7 @@ impl World {
             contents: hull_contents,
             trace_mask: -1,
             move_mask: -1,
+            paths: None,
             tree,
             brush_count,
             patch_count,
@@ -976,6 +979,7 @@ impl World {
             contents: Vec::new(),
             trace_mask: -1,
             move_mask: -1,
+            paths: None,
             tree,
             min: Vec3::splat(-10000.),
             max: Vec3::splat(10000.),

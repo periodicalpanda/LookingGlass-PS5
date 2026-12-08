@@ -78,6 +78,9 @@ pub struct Imp {
     last_seen: Vec3,
     pain: f32,
     random: u32,
+    /// GetCloseToEnemy's route over the map's native PathNode graph.
+    #[serde(default)]
+    chase: crate::combat::pathnodes::Chase,
 }
 impl Imp {
     pub fn new(feet: Vec3, yaw: f32, scale: f32, seed: usize, active: bool) -> Self {
@@ -107,6 +110,7 @@ impl Imp {
             last_seen: feet,
             pain: 0.,
             random: seed as u32,
+            chase: Default::default(),
         }
     }
     pub fn target(&self, id: usize) -> Target {
@@ -406,18 +410,45 @@ impl Imp {
                     }
                     if toward.truncate().length() > 24. {
                         let step = data.speed(MODEL, self.clip()) * STEP * self.scale;
-                        for angle in [0., 0.65, -0.65, 1.1, -1.1] {
-                            let next = crate::combat::walk_body(
-                                world,
-                                self.feet,
-                                Quat::from_rotation_z(angle)
-                                    * toward.truncate().extend(0.).normalize_or_zero()
-                                    * step,
-                                HALF * self.scale,
-                            );
-                            if next.truncate().distance_squared(self.feet.truncate()) > 0.0001 {
-                                self.feet = next;
-                                break;
+                        let half = HALF * self.scale;
+                        match world.paths.clone() {
+                            // Native Chase: straight at the enemy; blocked moves ask for a route
+                            // over the map's PathNode graph, which is followed node by node.
+                            Some(graph) => {
+                                let goal = self.feet + toward - Vec3::Z * half.z;
+                                let aim = self.chase.aim(&graph, world, self.feet, goal, half, step, STEP);
+                                let heading = (aim - self.feet).truncate().normalize_or_zero();
+                                let next = crate::combat::walk_body(
+                                    world,
+                                    self.feet,
+                                    heading.extend(0.) * step,
+                                    half,
+                                );
+                                let ok = next.truncate().distance_squared(self.feet.truncate()) > 0.0001;
+                                self.chase.moved(ok);
+                                if ok {
+                                    self.feet = next;
+                                    let turn = (heading.y.atan2(heading.x) - self.yaw + std::f32::consts::PI)
+                                        .rem_euclid(std::f32::consts::TAU)
+                                        - std::f32::consts::PI;
+                                    self.yaw += turn.clamp(-10. * STEP, 10. * STEP);
+                                }
+                            }
+                            None => {
+                                for angle in [0., 0.65, -0.65, 1.1, -1.1] {
+                                    let next = crate::combat::walk_body(
+                                        world,
+                                        self.feet,
+                                        Quat::from_rotation_z(angle)
+                                            * toward.truncate().extend(0.).normalize_or_zero()
+                                            * step,
+                                        half,
+                                    );
+                                    if next.truncate().distance_squared(self.feet.truncate()) > 0.0001 {
+                                        self.feet = next;
+                                        break;
+                                    }
+                                }
                             }
                         }
                     }

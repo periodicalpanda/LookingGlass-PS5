@@ -1,0 +1,304 @@
+//! The native PathNode graph (`maps/*.pth`) and the route search of GetCloseToEnemy's Chase.
+//!
+//! Reversed from fgamex86 (see docs/handoff/NATIVE_REFERENCE.md, "Enemy pathing"):
+//! - Archive loader 0x100a21b0. Per node: three ints (entity number, node index, flags), origin
+//!   and angles (6 floats), an int, a string, the node name, three more strings, then up to 16
+//!   authored links, each `i16 target, i16 cost, 16 size-class bytes, i32 door entity`.
+//! - Route build 0x100ed630: start = NearestNode(actor), goal = NearestNode(enemy); same node or
+//!   either missing means no route. Search 0x100ed540: A* with g = sum of link costs and
+//!   h = largest absolute axis distance (0x1002a8d0) to the goal node; a node reopens when a
+//!   cheaper g is found (0x100ed400).
+//! - NearestNode 0x100a0400: nodes in index order; the nearest by squared distance that the
+//!   actor box can reach (0x1009e350); a node closer than 4 units wins at once.
+//! - Reach test 0x1009e350 / 0x1009dfe0 (mask 0x20001 = solid | monster clip): a clear box sweep
+//!   passes; otherwise both ends are raised 31, that sweep must be clear, and the midpoint needs
+//!   floor within 62 below.
+//! - FollowPath think 0x100ebf50 takes the next node once the actor is within one tick of travel
+//!   of it. Chase (0x100ed7b0) counts blocked moves (> 1 asks for a path) and recovers after 2 s.
+//! Not modelled: the per-link size-class bytes and the door entity, which are unreversed.
+use super::*;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Link {
+    pub to: usize,
+    pub cost: i32,
+}
+#[derive(Debug, Default)]
+pub(crate) struct PathGraph {
+    pub pos: Vec<Vec3>,
+    pub links: Vec<Vec<Link>>,
+}
+
+struct Reader<'a> {
+    b: &'a [u8],
+    at: usize,
+}
+impl Reader<'_> {
+    fn take(&mut self, n: usize) -> Option<&[u8]> {
+        let s = self.b.get(self.at..self.at.checked_add(n)?)?;
+        self.at += n;
+        Some(s)
+    }
+    fn int(&mut self) -> Option<i32> {
+        Some(i32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn float(&mut self) -> Option<f32> {
+        Some(f32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn short(&mut self) -> Option<i16> {
+        Some(i16::from_le_bytes(self.take(2)?.try_into().ok()?))
+    }
+    fn string(&mut self) -> Option<()> {
+        let n = usize::try_from(self.int()?).ok().filter(|&n| n < 256)?;
+        self.take(n).map(|_| ())
+    }
+}
+
+impl PathGraph {
+    pub fn parse(bytes: &[u8]) -> Option<Self> {
+        const MARK: &[u8] = b"\x08\x00\x00\x00PathNode";
+        let starts: Vec<usize> = (0..bytes.len().saturating_sub(MARK.len()))
+            .filter(|&i| &bytes[i..i + MARK.len()] == MARK)
+            .collect();
+        let n = starts.len();
+        if n < 2 {
+            return None;
+        }
+        let mut graph = Self::default();
+        for (k, &s) in starts.iter().enumerate() {
+            let mut r = Reader { b: bytes, at: s + MARK.len() };
+            r.int()?;
+            if r.int()? != k as i32 {
+                return None;
+            }
+            r.int()?;
+            let pos = vec3(r.float()?, r.float()?, r.float()?);
+            r.take(12)?;
+            r.int()?;
+            for _ in 0..5 {
+                r.string()?;
+            }
+            let count = usize::try_from(r.int()?).ok().filter(|&c| c <= 16)?;
+            let mut links = Vec::with_capacity(count);
+            for _ in 0..count {
+                let to = usize::try_from(r.short()?).ok().filter(|&t| t < n)?;
+                let cost = i32::from(r.short()?);
+                r.take(16)?;
+                r.int()?;
+                links.push(Link { to, cost });
+            }
+            if !pos.is_finite() || starts.get(k + 1).is_some_and(|&next| r.at > next) {
+                return None;
+            }
+            graph.pos.push(pos);
+            graph.links.push(links);
+        }
+        Some(graph)
+    }
+    /// 0x1009e350 as called by NearestNode: can a body standing at `feet` get to `node`?
+    fn reach(&self, world: &World, feet: Vec3, node: Vec3, half: Vec3) -> bool {
+        let centre = |p: Vec3, lift: f32| p + Vec3::Z * (half.z + 0.1 + lift);
+        let direct = world.move_sweep(centre(feet, 0.), centre(node, 0.), half);
+        if !direct.start_solid && direct.fraction >= 1. {
+            return true;
+        }
+        let (a, b) = (centre(feet, 31.), centre(node, 31.));
+        let lifted = world.move_sweep(a, b, half);
+        if lifted.start_solid || lifted.fraction < 1. {
+            return false;
+        }
+        let mid = a.lerp(b, 0.5);
+        let ground = world.move_sweep(mid, mid - Vec3::Z * 62., half);
+        !ground.start_solid && ground.fraction < 1.
+    }
+    /// 0x100a0400.
+    pub fn nearest(&self, world: &World, feet: Vec3, half: Vec3) -> Option<usize> {
+        let mut best = None;
+        let mut best_d = 1e9;
+        for (i, &p) in self.pos.iter().enumerate() {
+            let d = p.distance_squared(feet);
+            if d < best_d && self.reach(world, feet, p, half) {
+                best = Some(i);
+                best_d = d;
+                if d < 16. {
+                    break;
+                }
+            }
+        }
+        best
+    }
+    fn heuristic(&self, from: usize, goal: usize) -> i32 {
+        let d = self.pos[goal] - self.pos[from];
+        (d.x as i32).abs().max((d.y as i32).abs()).max((d.z as i32).abs())
+    }
+    /// 0x100ed540: the node route from `start` to `goal`, start excluded. Empty when none.
+    pub fn route(&self, start: usize, goal: usize) -> Vec<usize> {
+        if start == goal || start >= self.pos.len() || goal >= self.pos.len() {
+            return Vec::new();
+        }
+        // 0 = unseen, 1 = open, 2 = closed (the native node state at +0x1b4).
+        let mut state = vec![0u8; self.pos.len()];
+        let mut g = vec![0i32; self.pos.len()];
+        let mut f = vec![0i32; self.pos.len()];
+        let mut parent = vec![usize::MAX; self.pos.len()];
+        state[start] = 1;
+        f[start] = self.heuristic(start, goal);
+        loop {
+            let Some(cur) = (0..state.len())
+                .filter(|&i| state[i] == 1)
+                .min_by_key(|&i| (f[i], i))
+            else {
+                return Vec::new();
+            };
+            if cur == goal {
+                let mut path = vec![goal];
+                let mut at = goal;
+                while parent[at] != start && parent[at] != usize::MAX {
+                    at = parent[at];
+                    path.push(at);
+                }
+                path.reverse();
+                return path;
+            }
+            state[cur] = 2;
+            for link in &self.links[cur] {
+                let ng = g[cur] + link.cost;
+                match state[link.to] {
+                    0 => {
+                        parent[link.to] = cur;
+                        g[link.to] = ng;
+                        f[link.to] = ng + self.heuristic(link.to, goal);
+                        state[link.to] = 1;
+                    }
+                    _ if ng < g[link.to] => {
+                        parent[link.to] = cur;
+                        g[link.to] = ng;
+                        f[link.to] = ng + self.heuristic(link.to, goal);
+                        state[link.to] = 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+/// GetCloseToEnemy's Chase: head straight for the enemy; two blocked moves in a row ask for a
+/// node route, which is followed node by node and then handed back to the direct chase.
+#[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Chase {
+    following: bool,
+    blocked: u8,
+    path: Vec<u16>,
+    /// Native stuck timeout (+0x228): a route is recomputed after 2 s.
+    replan: f32,
+}
+impl Chase {
+    pub fn valid(&self) -> bool {
+        self.path.len() <= 2048 && self.replan.is_finite() && (0. ..=2.).contains(&self.replan)
+    }
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+    /// A move toward the last aim point succeeded or failed.
+    pub fn moved(&mut self, ok: bool) {
+        if ok {
+            self.blocked = 0;
+        } else {
+            self.blocked = self.blocked.saturating_add(1);
+            if self.blocked > 1 {
+                self.blocked = 0;
+                self.following = true;
+                self.path.clear();
+                self.replan = 0.;
+            }
+        }
+    }
+    /// The point to head for this tick. `step` is the distance one tick moves the body.
+    #[allow(clippy::too_many_arguments)]
+    pub fn aim(
+        &mut self,
+        graph: &PathGraph,
+        world: &World,
+        feet: Vec3,
+        goal: Vec3,
+        half: Vec3,
+        step: f32,
+        dt: f32,
+    ) -> Vec3 {
+        if !self.following {
+            return goal;
+        }
+        self.replan = (self.replan - dt).max(0.);
+        if self.path.is_empty() && self.replan == 0. {
+            self.replan = 2.;
+            let route = graph
+                .nearest(world, feet, half)
+                .zip(graph.nearest(world, goal, half))
+                .map(|(a, b)| graph.route(a, b))
+                .unwrap_or_default();
+            if route.is_empty() {
+                self.following = false;
+                return goal;
+            }
+            self.path = route.into_iter().map(|n| n as u16).collect();
+        }
+        while let Some(&n) = self.path.first() {
+            let p = graph.pos.get(n as usize).copied().unwrap_or(feet);
+            if p.truncate().distance(feet.truncate()) <= step.max(8.) && (p.z - feet.z).abs() < 64. {
+                self.path.remove(0);
+            } else {
+                return p;
+            }
+        }
+        // Route finished: back to the direct chase.
+        self.following = false;
+        goal
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn graph() -> PathGraph {
+        // 0 - 1 - 2 and a longer 0 - 3 - 2.
+        let l = |to, cost| Link { to, cost };
+        PathGraph {
+            pos: vec![vec3(0., 0., 0.), vec3(100., 0., 0.), vec3(200., 0., 0.), vec3(100., 300., 0.)],
+            links: vec![
+                vec![l(1, 100), l(3, 320)],
+                vec![l(0, 100), l(2, 100)],
+                vec![l(1, 100), l(3, 320)],
+                vec![l(0, 320), l(2, 320)],
+            ],
+        }
+    }
+    #[test]
+    fn route_takes_the_cheaper_links() {
+        let g = graph();
+        assert_eq!(g.route(0, 2), vec![1, 2]);
+        assert_eq!(g.route(2, 0), vec![1, 0]);
+        assert!(g.route(1, 1).is_empty());
+    }
+    #[test]
+    fn chase_goes_around_a_blocked_move_by_following_the_route() {
+        let world = World::fixture(&[(vec3(-500., -500., -20.), vec3(500., 500., 0.))]);
+        let g = graph();
+        let half = vec3(16., 16., 32.);
+        let mut chase = Chase::default();
+        let goal = vec3(200., 0., 0.1);
+        assert_eq!(chase.aim(&g, &world, Vec3::Z * 0.1, goal, half, 5., 0.05), goal);
+        chase.moved(false);
+        chase.moved(false);
+        let aim = chase.aim(&g, &world, Vec3::Z * 0.1, goal, half, 5., 0.05);
+        assert_eq!(aim, vec3(100., 0., 0.));
+    }
+    #[test]
+    fn wforest_graph_parses_and_connects_the_cliff() {
+        let Ok(bytes) = std::fs::read(std::env::var("WFOREST_PTH").unwrap_or_default()) else { return };
+        let g = PathGraph::parse(&bytes).expect("pth parses");
+        assert_eq!(g.pos.len(), 158);
+        assert_eq!(g.links.iter().map(Vec::len).sum::<usize>(), 328);
+        assert_eq!(g.links[40], vec![Link { to: 39, cost: 206 }, Link { to: 41, cost: 198 }]);
+    }
+}

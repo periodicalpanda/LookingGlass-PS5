@@ -2556,7 +2556,16 @@ impl Npcs {
             },
             spores: BTreeMap::new(),
             resident_ambushes: resident_spawns::ambushes(map, name)?,
-            actor_world: Some(World::cast_world(map)?),
+            actor_world: {
+                let mut w = World::cast_world(map)?;
+                // The native PathNode graph; enemies that get stuck route over it.
+                w.paths = assets
+                    .read(&format!("maps/{name}.pth"))
+                    .ok()
+                    .and_then(|b| crate::combat::pathnodes::PathGraph::parse(&b))
+                    .map(std::sync::Arc::new);
+                Some(w)
+            },
             resident_initial: actors.iter().map(|a| a.resident.clone()).collect(),
             acorn: if actors.iter().any(|a| {
                 a.resident

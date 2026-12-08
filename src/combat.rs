@@ -2,6 +2,7 @@
 use crate::collision::World;
 use macroquad::prelude::*;
 pub(crate) mod navigation;
+pub(crate) mod pathnodes;
 
 /// The original Actor constructor (fgamex86 0x100195e0) sets `max_inactive_time`
 /// to 30 s (float at 0x1015ce5c). Per its event text, this is also how long an actor
