@@ -472,7 +472,7 @@ impl Art {
                 .filter(|r| r.moving == wanted)
                 .map(|r| {
                     let alpha = (1. - r.age / r.life) * (r.age / 0.5).min(1.);
-                    (r.at, art.width() * 0.5 * (r.scale + r.rate * r.age), r.yaw, alpha)
+                    (r.at, art.width() * 0.5 * r.scale * (r.rate * r.age).exp(), r.yaw, alpha)
                 })
                 .collect();
             art.draw_flat(&quads, *camera, atmosphere);
