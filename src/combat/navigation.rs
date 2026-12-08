@@ -9,8 +9,15 @@ pub(crate) struct Detour {
     /// Native GetCloseToEnemy Chase over the map's PathNode graph (used when the map has one).
     #[serde(default)]
     chase: pathnodes::Chase,
+    /// Ballistic velocity after a native Jump behaviour started at a flag-0x10 path node.
+    #[serde(default)]
+    flight: Option<Vec3>,
 }
 impl Detour {
+    /// Whether a path-node jump is in the air (the owner should not walk or turn to chase).
+    pub fn airborne(&self) -> bool {
+        self.flight.is_some()
+    }
     pub fn valid(&self) -> bool {
         self.path.len() <= 32
             && self
@@ -21,6 +28,7 @@ impl Detour {
             && self.retry.is_finite()
             && (0. ..=0.5).contains(&self.retry)
             && self.chase.valid()
+            && self.flight.is_none_or(|v| v.is_finite() && v.length() < 4000.)
     }
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -45,9 +53,28 @@ impl Detour {
         if dt <= 0. || distance <= 0. {
             return feet;
         }
+        if let Some(mut velocity) = self.flight {
+            // Native Jump behaviour: ballistic flight (gravity 800) until it lands on a floor.
+            velocity.z -= 800. * dt;
+            let centre = feet + Vec3::Z * half.z;
+            let trace = world.sweep(centre, centre + velocity * dt, half);
+            let next = if trace.start_solid { feet } else { feet + velocity * dt * trace.fraction };
+            if trace.start_solid || (trace.fraction < 1. && trace.normal.z > 0.65) {
+                self.flight = None;
+            } else {
+                if trace.fraction < 1. {
+                    velocity -= trace.normal * velocity.dot(trace.normal).min(0.);
+                }
+                self.flight = Some(velocity);
+            }
+            return next;
+        }
         let aim = self.chase.aim(&graph, world, feet, goal, half, distance, dt);
-        // Jump nodes need the owner's gravity; actors without flight skip the jump.
-        let _ = self.chase.take_jump();
+        // A flag-0x10 jump node starts the native Jump behaviour.
+        if let Some(velocity) = self.chase.take_jump() {
+            self.flight = Some(velocity);
+            return feet;
+        }
         let delta = (aim - feet).with_z(0.).clamp_length_max(distance);
         if delta.length_squared() < 0.001 {
             return feet;
