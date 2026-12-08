@@ -1111,9 +1111,24 @@ impl State {
                 } else if d.phase == Phase::Charge {
                     if gap < 8. {
                         d.set(Phase::ChargeHit);
-                    } else if !sees || !move_demon(d, ctx.world, t.center, data.speed(d).max(250.))
-                    {
+                    } else if !sees {
                         d.set(Phase::Move);
+                    } else {
+                        let speed = data.speed(d).max(250.);
+                        if !move_demon(d, ctx.world, t.center, speed) {
+                            // c_demonking.st CHARGE_ATTACK: CHASE only on MOVE_BLOCKED /
+                            // MOVE_BLOCKED_FALL; a wall refusal (TryMove code 9) sets neither.
+                            let way = (t.center - d.center()).with_z(0.).normalize_or_zero();
+                            let (_, why) = combat::walk_body_slope_why(
+                                ctx.world,
+                                d.feet,
+                                way * speed * STEP,
+                                d.target().half,
+                            );
+                            if why != combat::Refusal::Wall {
+                                d.set(Phase::Move);
+                            }
+                        }
                     }
                 } else if attacking {
                     let frames: &[u8] = match (d.kind, d.phase) {
