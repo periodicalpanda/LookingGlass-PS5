@@ -451,7 +451,8 @@ impl Art {
             self.ripples.remove(0);
         }
         self.ripples.push(Ripple {
-            at: feet + Vec3::Z * dry,
+            // Half a unit over the surface so the sprite does not z-fight the water plane.
+            at: feet + Vec3::Z * (dry + 0.5),
             yaw: if motion.length_squared() > 0. { motion.y.atan2(motion.x) } else { 0. },
             scale: (d / 100. + 0.33).min(1.),
             rate: (d / 250. + 1.).min(1.4),
@@ -465,18 +466,22 @@ impl Art {
             return;
         };
         let (atmosphere, camera) = &*self.view.borrow();
-        for (art, wanted) in [(still, false), (moving, true)] {
-            let quads: Vec<_> = self
-                .ripples
-                .iter()
-                .filter(|r| r.moving == wanted)
-                .map(|r| {
-                    let alpha = (1. - r.age / r.life) * (r.age / 0.5).min(1.);
-                    (r.at, art.width() * 0.5 * r.scale * (r.rate * r.age).exp(), r.yaw, alpha)
-                })
-                .collect();
-            art.draw_flat(&quads, *camera, atmosphere);
-        }
+        // Native ripple shaders are additive without depthwrite: overlapping coplanar ripples
+        // must not reject each other.
+        crate::render::depth_read_only(|| {
+            for (art, wanted) in [(still, false), (moving, true)] {
+                let quads: Vec<_> = self
+                    .ripples
+                    .iter()
+                    .filter(|r| r.moving == wanted)
+                    .map(|r| {
+                        let alpha = (1. - r.age / r.life) * (r.age / 0.5).min(1.);
+                        (r.at, art.width() * 0.5 * r.scale * (r.rate * r.age).exp(), r.yaw, alpha)
+                    })
+                    .collect();
+                art.draw_flat(&quads, *camera, atmosphere);
+            }
+        });
     }
     pub fn draw_splashes(&mut self) {
         let (atmosphere, camera) = &*self.view.borrow();
