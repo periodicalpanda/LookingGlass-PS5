@@ -1265,6 +1265,8 @@ pub struct Visuals {
     eye: Vec3,
     first_person: bool,
     view_scale: f32,
+    /// Looking Glass pose `resize` of the held weapon (1 -> 0.01 -> 1).
+    pub pose_scale: f32,
     combat_anchors: [Transform; 3],
     combat_aim: Vec3,
     pub shots: u64,
@@ -1555,6 +1557,7 @@ impl Visuals {
             eye: Vec3::ZERO,
             first_person: false,
             view_scale: 1.,
+            pose_scale: 1.,
             combat_aim: Vec3::X,
             combat_anchors: [Transform {
                 rotation: Quat::IDENTITY,
@@ -2231,6 +2234,7 @@ impl Visuals {
     }
     pub fn draw_held(&mut self, actions: &Actions, anchors: &[Transform; 3], fullbright: bool) {
         let (index, scale) = actions.equipment();
+        let scale = scale * self.pose_scale;
         if index == UNARMED {
             return;
         }

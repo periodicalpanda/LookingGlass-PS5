@@ -1607,8 +1607,17 @@ impl Character {
             self.animator.motion,
             Motion::Death | Motion::Rope | Motion::Cart | Motion::Airship
         ) && !self.acting.hide_weapon()
-            && !self.power_pose.state.performing
         {
+            // FUN_1008d010: weapon `resize` 1 -> 0.01 over 1 s at pickup, back 0.01 -> 1 at 7 s.
+            let st = &self.power_pose.state;
+            self.visuals.pose_scale = if st.performing && st.form == Some(crate::power_pose::Form::Glass) {
+                let a = st.age;
+                if a < 1. { 1. - 0.99 * a } else if a < 7. { 0.01 } else { (0.01 + 0.99 * (a - 7.)).min(1.) }
+            } else if st.performing {
+                0.001
+            } else {
+                1.
+            };
             self.visuals
                 .draw_held(&self.actions, &self.anchors, fullbright);
         }
