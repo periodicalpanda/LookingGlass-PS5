@@ -168,11 +168,12 @@ fn heart_seeking_is_bounded_and_does_not_retarget_missing_demon() {
         serial: 1,
         position: vec3(0., 0., 28.),
         direction: Vec3::X,
-        age: 0.,
+        // prj_heart `seeker 7` turns on the 0.1 s boundary only, by at most 7 degrees.
+        age: 0.1 - STEP / 2.,
         victim: crate::dice::ALICE,
     });
     g.projectiles(&floor(), vec3(200., 200., 48.), &mut Feedback::default());
-    assert!(g.shots[0].direction.y > 0. && g.shots[0].direction.y < 0.018);
+    assert!(g.shots[0].direction.y > 0. && g.shots[0].direction.y < 7f32.to_radians().sin() + 0.01);
     g.shots[0].victim = crate::dice::SUMMON;
     let direction = g.shots[0].direction;
     g.projectiles(&floor(), vec3(-200., -200., 48.), &mut Feedback::default());
