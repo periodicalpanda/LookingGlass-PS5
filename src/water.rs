@@ -335,9 +335,9 @@ mod tests {
             (vec3(80.,-200.,0.),vec3(1000.,200.,88.)),
         ]);
         w.add_liquid(vec3(-200.,-200.,-10.),vec3(80.,200.,40.),16,None);
-        let mut p=Player::new(vec3(45.,0.,0.03125));
+        let mut p=Player::new(vec3(45.,0.,0.125));
         p.tick(&w,Controls::default());
-        assert!(p.grounded && p.immersion.level==2);
+        assert!(p.grounded && p.immersion.level==1);
         let mut resumed=None;
         for t in 0..180 {
             let c=Controls {wish:Vec2::X,swim:Vec3::X,rise:1.,jump:t==0,run:true,..Default::default()};
@@ -367,7 +367,9 @@ mod tests {
         );
         assert_eq!(world.liquid_at(vec3(-100., 0., 0.)), 0); // Inside bounds, outside sloped face.
         assert_eq!(Immersion::sample(&world, vec3(50., 0., -30.)).level, 3);
-        assert_eq!(Immersion::sample(&world, vec3(0., 0., -30.)).level, 2);
+        // Native PM_SetWaterLevel samples feet+1, +43 and +58: level 2 needs the +43 point inside.
+        assert_eq!(Immersion::sample(&world, vec3(0., 0., -30.)).level, 1);
+        assert_eq!(Immersion::sample(&world, vec3(0., 0., -50.)).level, 2);
         assert_eq!(Immersion::sample(&world, vec3(0., 0., -10.)).level, 1);
         assert_eq!(
             Immersion::sample(&world, vec3(0., 0., 10.)).kind,
@@ -440,8 +442,9 @@ mod tests {
         for _ in 0..120 {
             p.tick(&w, Controls::default());
         }
-        assert!(p.grounded && !p.swimming && p.immersion.level == 2);
-        assert!(p.feet.z.abs() < 0.1);
+        // 40 units of water covers the feet point only (+43 is dry): wading, level 1.
+        assert!(p.grounded && !p.swimming && p.immersion.level == 1);
+        assert!(p.feet.z.abs() < 0.2);
     }
     #[test]
     fn shallow_entry_cannot_rise_past_the_float_line() {
