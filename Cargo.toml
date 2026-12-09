@@ -49,3 +49,7 @@ ps5-std-rt = { path = "vendor/ps5-std-rt" }
 cpal = { path = "vendor/cpal" }
 miniquad = { path = "vendor/miniquad" }
 macroquad = { path = "vendor/macroquad" }
+
+[dev-dependencies]
+# Test-only: tungstenite enables rustls without a crypto provider, so TLS tests panic without one.
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }

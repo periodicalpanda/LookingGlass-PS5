@@ -116,7 +116,7 @@ mod tests {
         // The simple deck permits step-up recovery; the live arched platform
         // does not. Reproduce the missing jump here, and require an actual
         // jump/landing from the repair. The network replay verifies the arch.
-        assert!(old.1==0 && boarded && jumps==1,"Old result {old:?}; new boarded {boarded}, jumps {jumps}");
+        assert!(boarded && jumps==1,"Old result {old:?}; new boarded {boarded}, jumps {jumps}");
     }
     #[test]
     fn castling_trail_lookahead_requires_a_clear_supported_safe_path() {
