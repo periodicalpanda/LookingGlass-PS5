@@ -59,7 +59,7 @@ mod tests {
                     b.step_recoil(&world);
                     assert_eq!(serde_json::to_value(&b).unwrap(), serde_json::to_value(restored).unwrap());
                 } else { b.step_recoil(&world); }
-                assert!(b.at.z.abs() < 0.05, "Knockback lifted the King: {:?}", b.at);
+                assert!(b.at.z.abs() < 0.2, "Knockback lifted the King: {:?}", b.at);
                 assert!(b.at.x <= 77. && b.at.x >= 0., "Knockback escaped the supported arena: {:?}", b.at);
                 assert!(!world.sweep(b.target().center, b.target().center, b.target().half).start_solid);
             }

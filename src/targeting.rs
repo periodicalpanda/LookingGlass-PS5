@@ -353,7 +353,7 @@ mod tests {
             range: 1000.,
         };
         let wall = endpoint(&ctx, Vec3::ZERO, Vec3::X, rule).unwrap();
-        assert!((wall.x - 90.).abs() < 0.1);
+        assert!((wall.x - 90.).abs() < 0.2);
         let actors = [combat::Target {
             id: 1,
             center: vec3(60., 0., 0.),

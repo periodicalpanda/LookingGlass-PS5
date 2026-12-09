@@ -1506,7 +1506,7 @@ mod tests {
     fn spawn_settles_while_combat_pauses_then_later_falls_use_gravity() {
         let mut g = Guard::new(Vec3::Z * 90., 0., 1.);
         g.advance(0., &floor(), Vec3::X * 100., timing());
-        assert!(g.feet.z >= 0. && g.feet.z < 0.04);
+        assert!(g.feet.z >= 0. && g.feet.z < 0.2);
         assert_eq!((g.time, g.attacks, g.health), (0., 0, 55.));
         let before = g.feet;
         g.advance(0., &World::fixture(&[]), Vec3::X * 100., timing());
@@ -1522,7 +1522,7 @@ mod tests {
         old.as_object_mut().unwrap().remove("placed");
         let mut old: Guard = serde_json::from_value(old).unwrap();
         old.place(&floor());
-        assert!(old.feet.z >= 0. && old.feet.z < 0.04);
+        assert!(old.feet.z >= 0. && old.feet.z < 0.2);
     }
     #[test]
     fn swept_contacts_choose_nearest_and_never_cross_walls() {

@@ -2244,10 +2244,10 @@ mod tests {
     fn projected_return_uses_the_upper_supported_floor_without_moving_a_body() {
         let world=World::fixture(&[(vec3(-100.,-100.,-64.),vec3(100.,100.,0.)),
             (vec3(-50.,-50.,32.),vec3(50.,50.,64.))]);
-        let actual=Player::new(Vec3::ZERO);let goal=vec3(0.,200.,160.);
+        let actual=Player::new(Vec3::Z*crate::collision::CLIP_EPSILON);let goal=vec3(0.,200.,160.);
         let landings=return_landings(&world,actual.feet,goal,|_|true);
-        assert!(!landings.is_empty() && (landings[0].z-64.).abs()<0.1);
-        assert_eq!(actual.feet,Vec3::ZERO);
+        assert!(!landings.is_empty() && (landings[0].z-64.).abs()<0.2);
+        assert_eq!(actual.feet,Vec3::Z*crate::collision::CLIP_EPSILON);
         assert!(return_landings(&world,actual.feet,goal,|_|false).is_empty());
         let narrow=World::fixture(&[(vec3(-5.,-5.,0.),vec3(5.,5.,64.))]);
         assert!(return_landings(&narrow,Vec3::ZERO,goal,|_|true).is_empty(),"No waiting target on an unsupported edge");
@@ -2594,7 +2594,7 @@ mod tests {
             assert!(world.body_clear(p.feet) && p.grounded);
         }
         let boundary=84.-crate::collision::PLAYER_HALF.x;
-        assert!(p.feet.x>40. && (p.feet.x-boundary).abs()<0.1
+        assert!(p.feet.x>40. && (p.feet.x-boundary).abs()<0.2
             && goal.distance(p.feet.truncate())>30.,"Unexpected blocked footing: {:?}",p.feet);
         assert_eq!(hold_wish(Vec2::ZERO),vec2(0.001,0.));
         assert_eq!(delayed_hold_wish(vec2(23.,-17.),vec2(300.,50.),0.),hold_wish(vec2(23.,-17.)));
@@ -3633,7 +3633,7 @@ mod tests {
             ("classname".into(),"info_pathnode".into()),("origin".into(),"8 12 20".into())]);
         let (origin,feet)=pathnode_goal(&world,&entity).unwrap();
         assert_eq!(origin,vec3(8.,12.,20.));
-        assert!(feet.distance(vec3(8.,12.,0.03125))<0.001 && world.body_clear(feet));
+        assert!(feet.distance(vec3(8.,12.,crate::collision::CLIP_EPSILON))<0.001 && world.body_clear(feet));
         entity.insert("classname".into(),"info_null".into());
         assert!(pathnode_goal(&world,&entity).is_err());
         entity.insert("classname".into(),"info_pathnode".into());

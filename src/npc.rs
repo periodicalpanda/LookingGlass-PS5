@@ -4814,7 +4814,7 @@ mod tests {
         a.spawn.scale = 2.;
         let identity = a.spawn.clone();
         a.ground(0., &world, &meta);
-        assert!((a.position().z - 8. - crate::collision::SKIN).abs() < 0.001);
+        assert!((a.position().z - 8. - crate::collision::CLIP_EPSILON).abs() < 0.001);
         assert_eq!(a.spawn, identity);
         let landed = a.position();
         a.ground(0., &World::fixture(&[]), &meta);
@@ -4841,7 +4841,7 @@ mod tests {
         let p = world
             .actor_footing(Vec3::Z * 100., center, half, 200.)
             .unwrap();
-        assert!((p.z - 30. - crate::collision::SKIN).abs() < 0.001);
+        assert!((p.z - 30. - crate::collision::CLIP_EPSILON).abs() < 0.001);
         assert!(world
             .actor_footing(Vec3::Z * 100., center, half, 10.)
             .is_none());

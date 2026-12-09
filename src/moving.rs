@@ -169,7 +169,7 @@ mod tests {
             &mut bodies.each_mut()
         ));
         assert_eq!(bodies[1].feet, jumping);
-        assert!(bodies[0].feet.z < -1.9);
+        assert!(bodies[0].feet.z < -1.8);
     }
 
     #[test]

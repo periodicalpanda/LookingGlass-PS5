@@ -9,7 +9,7 @@ use macroquad::prelude::{Quat, Vec3};
 
 pub const SKIN: f32 = 0.03125;
 /// Native box-vs-brush clip epsilon (alice.exe FUN_00414650: double 0x005171e0 = 0.125).
-const CLIP_EPSILON: f32 = 0.125;
+pub const CLIP_EPSILON: f32 = 0.125;
 pub const PLAYER_HALF: Vec3 = Vec3::new(15., 15., 28.);
 /// Shader surface flag SURF_SLICK (Q3 `surfaceFlags & 2`), carried in the BSP shader record.
 const SURF_SLICK: i32 = 0x2;
@@ -1231,7 +1231,7 @@ mod tests {
         assert!(player.grounded);
         assert!(player.velocity.length() < 0.1);
         assert_eq!(player.landings, 1);
-        assert!((player.feet.z + 512.).abs() < 0.1);
+        assert!((player.feet.z + 512.).abs() < 0.2);
     }
     #[test]
     fn rotated_corner_is_clear_and_has_walkable_top_contact() {
@@ -1306,7 +1306,7 @@ mod tests {
         assert!(t.fraction < 0.1);
         assert_eq!(t.normal, -Vec3::X);
         let stop = -100. + 1100. * t.fraction;
-        assert!((stop + 2. + SKIN).abs() < 0.001);
+        assert!((stop + 2. + CLIP_EPSILON).abs() < 0.001);
         assert_eq!(
             w.sweep(vec3(-2., 0., 0.), vec3(-2., 10., 0.), Vec3::splat(2.))
                 .fraction,

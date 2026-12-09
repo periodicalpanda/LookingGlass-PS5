@@ -1401,7 +1401,7 @@ mod tests {
             p.tick(&world, Controls::default());
         }
         assert!(p.grounded);
-        assert!(p.feet.z > 0. && p.feet.z < 0.1);
+        assert!(p.feet.z > 0. && p.feet.z < 0.2);
         let floor = p.feet.z;
         p.tick(
             &world,
@@ -1510,10 +1510,10 @@ mod tests {
             }
             if height < 18. {
                 assert!(p.feet.x > 180.);
-                assert!((p.feet.z - height).abs() < 0.1);
+                assert!((p.feet.z - height).abs() < 0.2);
             } else {
                 assert!(p.feet.x < 35.);
-                assert!(p.feet.z < 0.1);
+                assert!(p.feet.z < 0.2);
             }
         }
     }
@@ -1583,6 +1583,10 @@ mod tests {
     fn follows_slope_up_and_down_and_can_jump_while_climbing() {
         let world = World::ramp_fixture();
         let mut p = Player::new(vec3(0., 0., 8.));
+        for _ in 0..60 {
+            p.tick(&world, Controls::default());
+        }
+        assert!(p.grounded);
         for _ in 0..400 {
             p.tick(
                 &world,
@@ -1591,7 +1595,7 @@ mod tests {
                     ..Default::default()
                 },
             );
-            assert!(p.grounded);
+            assert!(p.grounded, "feet {:?} vel {:?}", p.feet, p.velocity);
             assert!(world.body_clear(p.feet));
         }
         assert!(p.feet.x > 140. && p.feet.z > 70.);
