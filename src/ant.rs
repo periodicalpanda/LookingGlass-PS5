@@ -547,9 +547,11 @@ impl Ant {
         let duration = data.duration(self.model(), self.clip());
         match self.phase {
             Phase::Melee | Phase::Saber => {
-                // c_armyantcorp.tik attack_1: `melee 20` at frames 13, 14 and 15 (three separate
-                // hits, handler 0x10015440 has no once-per-swing guard); soldier attack_1 frame 15;
-                // corporal attack_2: `9 melee 15`. Each event reaches 100 units (arg 4 y).
+                // c_armyantcorp.tik attack_1: `12 damage_once_start`, `melee 20` at frames 13, 14
+                // and 15, `16 damage_once_stop`. The melee handler (0x10015440) skips events while
+                // flag 0xd (damage once) and flag 0xe (already hit) are both set, so the window
+                // deals ONE hit; a miss leaves later frames free to connect. Soldier attack_1
+                // frame 15; corporal attack_2: `9 melee 15`. Each event reaches 100 units.
                 let (frames, damage): (&[f32], f32) = match (self.phase, self.corporal) {
                     (Phase::Saber, _) => (&[9.], 15.),
                     (_, true) => (&[13., 14., 15.], 20.),
@@ -574,6 +576,7 @@ impl Ant {
                             delta.normalize_or_zero() * 50.,
                             DamageKind::Other,
                         );
+                        self.hits = frames.len() as u8;
                     }
                 }
                 if self.time >= duration {
@@ -910,7 +913,7 @@ mod tests {
                 a.update(1. / 120., &floor(), eye, &Clips, &mut out);
             }
             // c_armyantcorp.tik attack_1 has three `melee 20` events (13/14/15); soldier has one.
-            assert_eq!(out.damage, if corporal { 60. } else { 20. });
+            assert_eq!(out.damage, 20.);
             a.validate().unwrap();
         }
     }
