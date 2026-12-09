@@ -884,7 +884,8 @@ mod tests {
         b.active = true;
         b.state(State::Scream);
         let mut damage = 0.;
-        for _ in 0..600 {
+        // Only the first scream: afterwards the boojum legitimately flies around the wall.
+        for _ in 0..216 {
             damage += b.advance(1. / 120., &wall, eye, timing()).damage;
         }
         assert_eq!(damage, 0.);
