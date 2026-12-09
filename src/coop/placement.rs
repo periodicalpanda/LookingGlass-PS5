@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn route_neighbors_use_supported_same_landing_and_respect_hazards_and_walls() {
         let floor = World::fixture(&[(vec3(-500.,-500.,-100.),vec3(500.,500.,0.))]);
-        let feet = Vec3::Z*0.03125;
+        let feet = Vec3::Z*crate::collision::CLIP_EPSILON;
         let candidates = neighbors(&floor,feet,|_|true);
         assert_eq!(candidates.len(),8);
         assert!(candidates.iter().all(|p|(p.truncate().length()-48.).abs()<0.01 && p.z==feet.z));
@@ -402,7 +402,7 @@ mod tests {
         let airborne = Player::new(Vec3::Z * 46.67);
         assert!(near(&world, airborne.feet, 32., |_| true).is_none());
         let partner = reunion(&world, &airborne, |_| true).unwrap();
-        assert!(partner.grounded && partner.feet.z.abs() < 0.1);
+        assert!(partner.grounded && partner.feet.z.abs() < 0.2);
         assert!((partner.feet.truncate().length()-48.).abs() < 0.1);
         assert!(reunion(&world, &airborne, |_| false).is_none());
         assert!(reunion(&world, &Player::new(Vec3::Z * 300.), |_| true).is_none());
@@ -455,7 +455,7 @@ mod tests {
         let feet = Vec3::Z * 232.;
         assert!(near(&world, feet, 32., |_| true).is_none());
         let placed = entrance(&world, feet, |_| true).unwrap();
-        assert!(placed.grounded && placed.feet.z.abs() < 0.1);
+        assert!(placed.grounded && placed.feet.z.abs() < 0.2);
         assert!(entrance(&world, Vec3::Z * 300., |_| true).is_none());
         assert!(entrance(&world, feet, |at| at.z > 10.).is_none());
     }

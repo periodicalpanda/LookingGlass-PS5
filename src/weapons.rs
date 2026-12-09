@@ -3367,7 +3367,7 @@ mod tests {
                 "distance={distance}, origin={origin:?}, direction={direction:?}, hit={hit:?}"
             );
             let target =
-                origin + direction * ((distance - crate::collision::SKIN - origin.x) / direction.x);
+                origin + direction * ((distance - crate::collision::CLIP_EPSILON - origin.x) / direction.x);
             assert!(target.y.abs() < 0.001 && target.z.abs() < 0.001);
         }
     }

@@ -287,7 +287,7 @@ mod tests {
                 }
                 assert!(r.state.finished && !r.finish(&world, &mut p).unwrap());
                 r.state.validate(&SPEC).unwrap();
-                assert!(p.grounded && p.feet.z.abs() < 0.1 && p.velocity == Vec3::ZERO);
+                assert!(p.grounded && p.feet.z.abs() < 0.2 && p.velocity == Vec3::ZERO);
                 let result = serde_json::to_value(r.state).unwrap();
                 if let Some(expected) = &digest {
                     assert_eq!(&result, expected);

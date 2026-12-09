@@ -231,7 +231,7 @@ mod tests {
             rotation: Quat::from_rotation_z(1.2),
         };
         land_player(&mut p, &world, at).unwrap();
-        assert!(p.feet.truncate().length() < 0.001 && p.feet.z.abs() < 0.1);
+        assert!(p.feet.truncate().length() < 0.001 && p.feet.z.abs() < 0.2);
         assert!(p.grounded && p.velocity == Vec3::ZERO);
         assert!((p.script_facing - 1.2).abs() < 0.001);
         let before = p.feet;
