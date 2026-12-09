@@ -326,13 +326,12 @@ impl Imp {
         );
         let delta = eye - body.center;
         let distance = delta.truncate().length();
-        let sight = world.sweep(body.center, eye, Vec3::splat(0.5));
+        let seen = crate::combat::can_see_from(world, self.feet, 0., eye);
         // c_fireimp.tik sets no visiondistance or fov, so the Actor defaults apply: 1536
         // units (ctor 0x10019ea0 stores 1536.0 at +0x3a8) inside a 150 degree cone.
         let visible = !notarget
             && delta.length() < 1536.
-            && !sight.start_solid
-            && sight.fraction >= 1.
+            && seen
             && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
         if visible {
             self.memory = crate::combat::MAX_INACTIVE_TIME;

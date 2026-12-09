@@ -380,10 +380,7 @@ impl Automaton {
         let visible = !notarget
             && delta.length() < 1000.
             && combat::in_default_fov(self.yaw, delta, self.memory > 0.)
-            && {
-                let t = world.sweep(body.center, eye, Vec3::splat(0.5));
-                !t.start_solid && t.fraction >= 1.
-            };
+            && combat::can_see_from(world, self.feet, 72. * self.scale, eye);
         if visible {
             self.memory = 3.;
             self.last_seen = eye;

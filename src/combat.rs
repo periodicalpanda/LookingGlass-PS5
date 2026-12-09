@@ -1135,6 +1135,19 @@ pub(crate) fn in_fov(yaw: f32, delta: Vec3, fov_degrees: f32, hunting: bool) -> 
         || vec2(yaw.cos(), yaw.sin()).dot(delta.truncate().normalize_or_zero())
             > (fov_degrees.to_radians() * 0.5).cos()
 }
+/// Native `Actor::CanSeeFrom` (fgamex86 0x100026d0): a zero-size trace from the actor origin plus
+/// its tik `eyeoffset` to the target's origin (feet); when that is blocked, a second one to the
+/// point straight above it at the top of the target's box. `target_eye` is the player eye
+/// (48 above its feet; box 56 tall). Entities never block, only the world.
+pub(crate) fn can_see_from(world: &World, feet: Vec3, eye_offset: f32, target_eye: Vec3) -> bool {
+    let start = feet + Vec3::Z * eye_offset;
+    let origin = target_eye - Vec3::Z * crate::movement::EYE_HEIGHT;
+    let clear = |end: Vec3| {
+        let t = world.sweep(start, end, Vec3::ZERO);
+        !t.start_solid && t.fraction >= 1.
+    };
+    clear(origin) || clear(origin + Vec3::Z * (crate::collision::PLAYER_HALF.z * 2.))
+}
 /// Native actor floor limit: TryMove refuses a landing whose normal.z < 0.7 (0x1015be90).
 pub(crate) const ACTOR_FLOOR: f32 = 0.7;
 pub(crate) fn walk_body(world: &World, feet: Vec3, delta: Vec3, half: Vec3) -> Vec3 {

@@ -479,11 +479,10 @@ impl Piece {
         );
         let delta = eye - self.target(0).center;
         let distance = delta.truncate().length();
-        let sight = world.sweep(self.target(0).center, eye, Vec3::splat(0.5));
+        let seen = crate::combat::can_see_from(world, self.feet, self.kind.eye() * self.scale, eye);
         let visible = !notarget
             && delta.length() < 800.
-            && !sight.start_solid
-            && sight.fraction >= 1.
+            && seen
             && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
         if visible {
             self.memory = crate::combat::MAX_INACTIVE_TIME;

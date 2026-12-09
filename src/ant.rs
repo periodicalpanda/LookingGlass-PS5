@@ -517,11 +517,11 @@ impl Ant {
         );
         let mut delta = eye - self.target(0).center;
         let distance = delta.truncate().length();
-        let sight = world.sweep(self.target(0).center, eye, Vec3::splat(0.5));
+        // c_armyant*.tik eyeoffset 64: Actor::CanSeeFrom starts there (feet + eyeoffset).
+        let seen = crate::combat::can_see_from(world, self.feet, 64. * self.scale, eye);
         let visible = !notarget
             && delta.length() < self.sight_range.unwrap_or(if self.corporal { 1200. } else { 1000. })
-            && !sight.start_solid
-            && sight.fraction >= 1.
+            && seen
             && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
         if visible {
             self.last_seen = Some(eye);

@@ -611,7 +611,8 @@ impl Creature {
                 .aim(world, b.center, eye, self.notarget, !self.loops());
         let mut delta = aim - b.center;
         let distance = delta.length();
-        let tr = world.sweep(b.center, aim, Vec3::splat(0.5));
+        // Phantasm flies and the sleeping kinds are not walkers; every tik here sets no eyeoffset.
+        let seen = crate::combat::can_see_from(world, self.feet, 0., aim);
         let visible = !notarget
             && distance
                 < if self.kind == Kind::Phantom {
@@ -621,8 +622,7 @@ impl Creature {
                 } else {
                     1000.
                 }
-            && !tr.start_solid
-            && tr.fraction >= 1.
+            && seen
             // c_spider.tik sets no fov: the Actor default (150 degrees) applies until the
             // spider is hunting (CAN_SEE_ENEMY 0x1000c600). Wall spiders keep full sight.
             && (self.kind != Kind::Spider

@@ -562,11 +562,10 @@ impl Guard {
         let delta = aim - from;
         let distance = delta.truncate().length();
         let facing = vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero());
-        let trace = world.sweep(from, aim, Vec3::splat(0.5));
+        let seen = combat::can_see_from(world, self.feet, 0., aim);
         let visible = !notarget
             && delta.length() < self.vision
-            && !trace.start_solid
-            && trace.fraction >= 1.
+            && seen
             && (self.memory > 0.
                 || facing
                     > if self.kind == Kind::Heart {
