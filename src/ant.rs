@@ -35,6 +35,7 @@ pub const CORPORAL: &[&str] = &[
     "walk_medium",
     "retreat_1",
     "attack_1",
+    "attack_2",
     "attack_3",
     "pain1",
     "pain2",
@@ -69,6 +70,8 @@ pub enum Phase {
     Chase,
     Retreat,
     Melee,
+    /// Corporal c_armyantcorp.st SABER_ATTACK (`attack_2`).
+    Saber,
     Ready,
     Fire,
     Recover,
@@ -117,6 +120,9 @@ pub struct Ant {
     /// HOLD_POSITION entered through the native NO_PATH condition.
     #[serde(default)]
     hold: bool,
+    /// Melee events already applied in the current attack clip.
+    #[serde(default)]
+    hits: u8,
     #[serde(skip)]
     pub notarget: bool,
     #[serde(default)]
@@ -152,6 +158,7 @@ impl Ant {
             memory: 0.,
             detour: Default::default(),
             hold: false,
+            hits: 0,
             notarget: false,
             id,
             corporal,
@@ -229,6 +236,7 @@ impl Ant {
             Phase::Chase => "walk_medium",
             Phase::Retreat => "retreat_1",
             Phase::Melee => "attack_1",
+            Phase::Saber => "attack_2",
             Phase::Ready if self.corporal => "attack_3",
             Phase::Ready => "attack_3_idle_2fire",
             Phase::Fire if self.corporal => "attack_3",
@@ -244,6 +252,7 @@ impl Ant {
         self.phase = phase;
         self.time = 0.;
         self.fired = false;
+        self.hits = 0;
     }
     pub fn hit(&mut self, hit: Hit) -> Option<&'static str> {
         if !self.enabled || self.health <= 0. || !hit.damage.is_finite() || hit.damage <= 0. {
@@ -315,6 +324,10 @@ impl Ant {
                 "sound/character/army_ant_corp/death3.wav",
             ],
         })[self.variant.min(2)]
+    }
+    fn chance_of(&mut self, p: f32) -> bool {
+        self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.random >> 8) as f32 / 16777216. < p
     }
     fn chance(&mut self) -> bool {
         self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -478,7 +491,7 @@ impl Ant {
             self.target(0).center,
             player_eye,
             self.notarget,
-            matches!(self.phase, Phase::Melee | Phase::Ready | Phase::Fire),
+            matches!(self.phase, Phase::Melee | Phase::Saber | Phase::Ready | Phase::Fire),
         );
         let mut delta = eye - self.target(0).center;
         let distance = delta.truncate().length();
@@ -501,7 +514,7 @@ impl Ant {
         if !visible && pursuing {
             delta = self.last_seen.unwrap_or(eye) - self.target(0).center;
         }
-        if pursuing && !matches!(self.phase, Phase::Melee | Phase::Fire | Phase::Pain) {
+        if pursuing && !matches!(self.phase, Phase::Melee | Phase::Saber | Phase::Fire | Phase::Pain) {
             let difference = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
@@ -511,12 +524,20 @@ impl Ant {
             vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero()) > 0.7;
         let duration = data.duration(self.model(), self.clip());
         match self.phase {
-            Phase::Melee => {
-                if !self.fired
-                    && self.time
-                        >= data.frame(self.model(), "attack_1")
-                            * if self.corporal { 13. } else { 15. }
+            Phase::Melee | Phase::Saber => {
+                // c_armyantcorp.tik attack_1: `melee 20` at frames 13, 14 and 15 (three separate
+                // hits, handler 0x10015440 has no once-per-swing guard); soldier attack_1 frame 15;
+                // corporal attack_2: `9 melee 15`. Each event reaches 100 units (arg 4 y).
+                let (frames, damage): (&[f32], f32) = match (self.phase, self.corporal) {
+                    (Phase::Saber, _) => (&[9.], 15.),
+                    (_, true) => (&[13., 14., 15.], 20.),
+                    _ => (&[15.], 20.),
+                };
+                let frame = data.frame(self.model(), self.clip());
+                while (self.hits as usize) < frames.len()
+                    && self.time >= frame * frames[self.hits as usize]
                 {
+                    self.hits += 1;
                     self.fired = true;
                     if visible
                         && distance < 120. * self.scale
@@ -527,7 +548,7 @@ impl Ant {
                     {
                         out.strike(
                             victim,
-                            20.,
+                            damage,
                             delta.normalize_or_zero() * 50.,
                             DamageKind::Other,
                         );
@@ -584,7 +605,9 @@ impl Ant {
                     && distance < 110. * self.scale
                     && delta.z.abs() < 72. * self.scale
                 {
-                    self.set(Phase::Melee);
+                    // c_armyantcorp.st MELEE_READY: MANDIBLE_ATTACK CHANCE 0.5, else SABER_ATTACK.
+                    let saber = self.corporal && self.chance_of(0.5);
+                    self.set(if saber { Phase::Saber } else { Phase::Melee });
                 } else if visible
                     && facing
                     && (self.phase == Phase::Idle || self.time >= duration)
@@ -811,7 +834,8 @@ mod tests {
             for _ in 0..85 {
                 a.update(1. / 120., &floor(), eye, &Clips, &mut out);
             }
-            assert_eq!(out.damage, 20.);
+            // c_armyantcorp.tik attack_1 has three `melee 20` events (13/14/15); soldier has one.
+            assert_eq!(out.damage, if corporal { 60. } else { 20. });
             a.validate().unwrap();
         }
     }
