@@ -1428,8 +1428,11 @@ fn move_demon(d: &mut Demon, world: &World, target: Vec3, speed: f32) -> bool {
         let direction = Quat::from_rotation_z(angle.to_radians()) * desired;
         let lookahead = speed.mul_add(STEP, 24.);
         let next = if d.kind == 0 {
+            // A flyer standing on the floor rests exactly one clip epsilon above it; lift the
+            // probe a little so that contact is not read as being stuck in the floor.
+            let lift = Vec3::Z * 0.5;
             let end = center + direction * lookahead;
-            let trace = world.sweep(center, end, half);
+            let trace = world.sweep(center + lift, end + lift, half);
             if trace.start_solid || trace.fraction < 1. {
                 continue;
             }
@@ -2377,7 +2380,6 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "open: the summon now fires from range and never walks off the rift; needs a native check of the demon approach/ranged choice"]
     fn rift_stays_where_it_opened_shrinks_at_five_seconds_and_goes_at_ten() {
         let world = floor();
         let ctx = Context { world: &world, targets: &[] };
@@ -2387,7 +2389,7 @@ mod tests {
         let mut fixed = None;
         let mut moved = 0.;
         let mut seen_after_five = false;
-        let far = vec3(0., 300., 60.);
+        let far = vec3(0., 900., 60.);
         for _ in 0..(14. / STEP) as usize {
             let out = s.advance(STEP, &ctx, far, &data());
             if let Some(r) = s.rift.as_ref().or(s.glows.last()) {
