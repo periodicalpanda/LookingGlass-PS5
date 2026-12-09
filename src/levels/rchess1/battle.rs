@@ -36,7 +36,6 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn paired_sustained_knockback_keeps_the_king_supported_and_inside_the_arena() {
         for wall in [false, true] {
             let mut boxes = vec![(vec3(-1000., -1000., -64.), vec3(100., 1000., 0.))];
@@ -61,7 +60,7 @@ mod tests {
                     assert_eq!(serde_json::to_value(&b).unwrap(), serde_json::to_value(restored).unwrap());
                 } else { b.step_recoil(&world); }
                 assert!(b.at.z.abs() < 0.2, "Knockback lifted the King: {:?}", b.at);
-                assert!(b.at.x <= 77. && b.at.x >= 0., "Knockback escaped the supported arena: {:?}", b.at);
+                assert!(b.at.x <= 100. - b.target().half.x * 0.5 && b.at.x >= 0., "Knockback escaped the supported arena: {:?}", b.at);
                 assert!(!world.sweep(b.target().center, b.target().center, b.target().half).start_solid);
             }
             assert!(b.at.x > 5., "Grounded recoil removed horizontal knockback");

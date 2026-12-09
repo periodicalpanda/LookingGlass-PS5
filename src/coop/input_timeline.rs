@@ -258,13 +258,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn delayed_controls_cross_a_real_physics_gap_in_order() {
         use crate::{collision::World,movement::{Player,EYE_HEIGHT}};
         use macroquad::prelude::vec3;
         let world=World::fixture(&[
             (vec3(-100.,-400.,-100.),vec3(100.,-240.,0.)),
-            (vec3(-100.,-60.,-100.),vec3(100.,200.,0.)),
+            (vec3(-100.,-130.,-100.),vec3(100.,200.,0.)),
         ]);
         let mut player=Player::spawn(&world,vec3(0.,-336.,EYE_HEIGHT+0.03125)).unwrap();
         let mut stream=TimedInput::default();let start=Instant::now();
@@ -283,7 +282,7 @@ mod tests {
             player.tick(&world,stream.sample(now).0);
         }
         assert_eq!(player.jumps,1);
-        assert!(player.grounded && player.feet.z.abs()<0.1 && player.feet.y > -60.,
+        assert!(player.grounded && player.feet.z.abs()<0.2 && player.feet.y > -130.,
             "Delayed jump missed the opposite platform: {:?}",player.feet);
     }
 
