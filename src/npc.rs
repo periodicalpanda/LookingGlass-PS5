@@ -4298,6 +4298,11 @@ impl crate::ant::Timing for Data {
         let c = &self.clips[clip];
         (c.distance * self.def.scale / c.duration()).max(1.)
     }
+    fn bayonet(&self, clip: &str, time: f32) -> Option<Vec3> {
+        let bone = self.skeleton.bones.iter().position(|b| b.name == "tag_bayonet")?;
+        let pose = self.skeleton.global_pose(&self.clips.get(clip)?.sample(time, false));
+        Some(pose[bone].translation * self.def.scale)
+    }
 }
 impl crate::clockwork::Rig for Data {
     fn tag(&self, clip: &str, time: f32, tag: &str) -> Transform {

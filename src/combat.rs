@@ -259,6 +259,10 @@ pub struct Feedback {
     pub swallow: Option<Vec3>,
     /// Alice is spat out from this origin with this velocity.
     pub launch: Option<(Vec3, Vec3)>,
+    /// DragEnemy: Alice is carried with her eye at this point (IS_GRABBED, `held`).
+    pub drag: Option<Vec3>,
+    /// `tossplayer`: velocity set on Alice (no position change).
+    pub toss: Option<Vec3>,
 }
 impl Feedback {
     pub fn freeze(&mut self, id: usize) {
@@ -282,6 +286,8 @@ impl Feedback {
         self.pull += other.pull;
         self.swallow = self.swallow.or(other.swallow);
         self.launch = self.launch.or(other.launch);
+        self.drag = self.drag.or(other.drag);
+        self.toss = self.toss.or(other.toss);
         self.summon_hits.extend(other.summon_hits);
         self.sounds.extend(other.sounds);
         self.spatial_sounds.extend(other.spatial_sounds);
@@ -302,6 +308,12 @@ impl Feedback {
     }
     pub fn swallow(&mut self, id: usize, at: Vec3) {
         if id == crate::dice::ALICE { self.swallow = Some(at) }
+    }
+    pub fn drag(&mut self, id: usize, eye: Vec3) {
+        if id == crate::dice::ALICE { self.drag = Some(eye) }
+    }
+    pub fn toss(&mut self, id: usize, velocity: Vec3) {
+        if id == crate::dice::ALICE { self.toss = Some(velocity) } else { self.strike(id, 0., velocity, DamageKind::Other) }
     }
     pub fn launch(&mut self, id: usize, from: Vec3, velocity: Vec3) {
         if id == crate::dice::ALICE { self.launch = Some((from, velocity)) } else { self.strike(id, 0., velocity, DamageKind::Other) }

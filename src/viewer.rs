@@ -2618,6 +2618,20 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             player.feet = at;
             player.velocity = Vec3::ZERO;
         }
+        if let Some(eye) = feedback.drag.filter(|_| stats.alive()) {
+            // DragEnemy: the bayonet carries Alice; keep her eye on the tag point.
+            player.feet += eye - player.eye();
+            player.velocity = Vec3::ZERO;
+            player.held = true;
+            player.ant_held = true;
+        } else if player.ant_held {
+            player.held = false;
+            player.ant_held = false;
+        }
+        if let Some(v) = feedback.toss.filter(|_| stats.alive()) {
+            player.velocity = v;
+            player.grounded = false;
+        }
         if let Some((from, v)) = feedback.launch.filter(|_| stats.alive()) {
             player.feet = from;
             player.velocity = v;

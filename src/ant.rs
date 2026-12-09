@@ -7,6 +7,11 @@ pub trait Timing {
     fn duration(&self, model: &str, clip: &str) -> f32;
     fn frame(&self, model: &str, clip: &str) -> f32;
     fn speed(&self, model: &str, clip: &str) -> f32;
+    /// `tag_bayonet` at `time` in `clip`, in the ant's local frame (already scaled by the model).
+    /// None where the host has no skeleton: the soldier then keeps only the mandible attack.
+    fn bayonet(&self, _clip: &str, _time: f32) -> Option<Vec3> {
+        None
+    }
 }
 fn unit_scale() -> f32 {
     1.
@@ -52,6 +57,9 @@ pub const REGULAR: &[&str] = &[
     "walk_fast",
     "retreat_1",
     "attack_1",
+    "attack_2_start",
+    "raise",
+    "attack_2_2idle",
     "attack_3_idle_2fire",
     "attack_3_fire",
     "attack_3_fire_2idle",
@@ -72,6 +80,12 @@ pub enum Phase {
     Melee,
     /// Corporal c_armyantcorp.st SABER_ATTACK (`attack_2`).
     Saber,
+    /// Soldier c_armyant.st STAB_ATTACK (`attack_2_start`).
+    Stab,
+    /// STAB_FLING: `raise` with DragEnemy "tag_bayonet" "tag_gut" 5.
+    Fling,
+    /// END_STAB (`attack_2_2idle`).
+    StabEnd,
     Ready,
     Fire,
     Recover,
@@ -123,6 +137,9 @@ pub struct Ant {
     /// Melee events already applied in the current attack clip.
     #[serde(default)]
     hits: u8,
+    /// DragEnemy: Alice's eye relative to tag_bayonet, in the ant's frame, captured once.
+    #[serde(default)]
+    drag: Option<Vec3>,
     #[serde(skip)]
     pub notarget: bool,
     #[serde(default)]
@@ -159,6 +176,7 @@ impl Ant {
             detour: Default::default(),
             hold: false,
             hits: 0,
+            drag: None,
             notarget: false,
             id,
             corporal,
@@ -237,6 +255,9 @@ impl Ant {
             Phase::Retreat => "retreat_1",
             Phase::Melee => "attack_1",
             Phase::Saber => "attack_2",
+            Phase::Stab => "attack_2_start",
+            Phase::Fling => "raise",
+            Phase::StabEnd => "attack_2_2idle",
             Phase::Ready if self.corporal => "attack_3",
             Phase::Ready => "attack_3_idle_2fire",
             Phase::Fire if self.corporal => "attack_3",
@@ -253,6 +274,7 @@ impl Ant {
         self.time = 0.;
         self.fired = false;
         self.hits = 0;
+        self.drag = None;
     }
     pub fn hit(&mut self, hit: Hit) -> Option<&'static str> {
         if !self.enabled || self.health <= 0. || !hit.damage.is_finite() || hit.damage <= 0. {
@@ -491,7 +513,7 @@ impl Ant {
             self.target(0).center,
             player_eye,
             self.notarget,
-            matches!(self.phase, Phase::Melee | Phase::Saber | Phase::Ready | Phase::Fire),
+            matches!(self.phase, Phase::Melee | Phase::Saber | Phase::Stab | Phase::Ready | Phase::Fire),
         );
         let mut delta = eye - self.target(0).center;
         let distance = delta.truncate().length();
@@ -514,7 +536,7 @@ impl Ant {
         if !visible && pursuing {
             delta = self.last_seen.unwrap_or(eye) - self.target(0).center;
         }
-        if pursuing && !matches!(self.phase, Phase::Melee | Phase::Saber | Phase::Fire | Phase::Pain) {
+        if pursuing && !matches!(self.phase, Phase::Melee | Phase::Saber | Phase::Stab | Phase::Fling | Phase::StabEnd | Phase::Fire | Phase::Pain) {
             let difference = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
@@ -554,6 +576,51 @@ impl Ant {
                         );
                     }
                 }
+                if self.time >= duration {
+                    self.set(Phase::Chase);
+                }
+            }
+            Phase::Stab => {
+                // STAB_ATTACK: attack_2_start (its `melee` is commented out), then STAB_FLING when
+                // the enemy is within RANGE 110, else END_STAB.
+                if self.time >= duration {
+                    if visible && distance < 110. * self.scale && delta.z.abs() < 72. * self.scale {
+                        self.set(Phase::Fling);
+                    } else {
+                        self.set(Phase::StabEnd);
+                    }
+                }
+            }
+            Phase::Fling => {
+                // DragEnemy "tag_bayonet" "tag_gut" 5: Begin deals 5 once; Evaluate attaches the
+                // enemy to tag_bayonet at its current offset (0x10042e30, runs once). The clip's
+                // `13 letgo` and `14 tossplayer "-240 -240 350"` end the hold.
+                let frame = data.frame(self.model(), "raise");
+                let tag = data.bayonet("raise", self.time);
+                let rotation = Quat::from_rotation_z(self.yaw);
+                if self.time < 13. * frame {
+                    if let Some(tag) = tag {
+                        let point = self.feet + rotation * tag * self.scale;
+                        if self.drag.is_none() {
+                            self.drag = Some(rotation.inverse() * (eye - point));
+                            out.strike(victim, 5., Vec3::ZERO, DamageKind::Other);
+                        }
+                        let offset = self.drag.unwrap_or(Vec3::ZERO);
+                        out.drag(victim, point + rotation * offset);
+                    }
+                } else if self.drag.is_some() && self.hits == 0 && self.time >= 14. * frame {
+                    self.hits = 1;
+                    let front = vec2(self.yaw.cos(), self.yaw.sin());
+                    out.toss(
+                        victim,
+                        front.extend(0.) * -240. + vec3(-front.y, front.x, 0.) * -240. + Vec3::Z * 350.,
+                    );
+                }
+                if self.time >= duration {
+                    self.set(Phase::Chase);
+                }
+            }
+            Phase::StabEnd => {
                 if self.time >= duration {
                     self.set(Phase::Chase);
                 }
@@ -607,7 +674,15 @@ impl Ant {
                 {
                     // c_armyantcorp.st MELEE_READY: MANDIBLE_ATTACK CHANCE 0.5, else SABER_ATTACK.
                     let saber = self.corporal && self.chance_of(0.5);
-                    self.set(if saber { Phase::Saber } else { Phase::Melee });
+                    // c_armyant.st MELEE_READY: MANDIBLE_ATTACK CHANCE 0.6, else STAB_ATTACK.
+                    let stab = !self.corporal && data.bayonet("raise", 0.).is_some() && !self.chance_of(0.6);
+                    self.set(if saber {
+                        Phase::Saber
+                    } else if stab {
+                        Phase::Stab
+                    } else {
+                        Phase::Melee
+                    });
                 } else if visible
                     && facing
                     && (self.phase == Phase::Idle || self.time >= duration)
@@ -838,6 +913,42 @@ mod tests {
             assert_eq!(out.damage, if corporal { 60. } else { 20. });
             a.validate().unwrap();
         }
+    }
+    struct Bayonet;
+    impl Timing for Bayonet {
+        fn duration(&self, _: &str, _: &str) -> f32 {
+            1.
+        }
+        fn frame(&self, _: &str, _: &str) -> f32 {
+            0.03
+        }
+        fn speed(&self, _: &str, _: &str) -> f32 {
+            100.
+        }
+        fn bayonet(&self, _: &str, _: f32) -> Option<Vec3> {
+            Some(vec3(60., 0., 40.))
+        }
+    }
+    #[test]
+    fn soldier_stab_drags_alice_on_the_bayonet_then_lets_go_and_tosses() {
+        let mut a = Ant::new(3, false, Vec3::Z * 0.1, 0.);
+        let eye = vec3(70., 0., 48.);
+        a.set(Phase::Fling);
+        let (mut dragged, mut damage, mut toss) = (0, 0., None);
+        for _ in 0..120 {
+            let mut out = Feedback::default();
+            a.update(1. / 120., &floor(), eye, &Bayonet, &mut out);
+            if out.drag.is_some() {
+                dragged += 1;
+                assert!(toss.is_none(), "dragging after the toss");
+            }
+            damage += out.damage;
+            toss = toss.or(out.toss);
+        }
+        assert!(dragged > 20, "never carried: {dragged}");
+        assert_eq!(damage, 5.);
+        assert_eq!(toss, Some(vec3(-240., -240., 350.) * vec3(1., 1., 1.) * vec3(1., -1., 1.) * vec3(1., -1., 1.) - Vec3::ZERO));
+        a.validate().unwrap();
     }
     #[test]
     fn pursuit_and_attacks_match_at_30_60_144_hz() {

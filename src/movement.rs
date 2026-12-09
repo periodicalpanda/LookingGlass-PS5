@@ -166,6 +166,9 @@ pub struct Player {
     /// An enemy has Alice (the original IS_GRABBED): she plays `held` and the camera goes top-down.
     #[serde(skip)]
     pub held: bool,
+    /// `held` was set by an ant bayonet (DragEnemy), so it is cleared when the drag ends.
+    #[serde(skip)]
+    pub ant_held: bool,
     /// Seconds left of a SuckEnemy pull: ground friction and accelerate go native (6 / 10) so the
     /// pull is not cancelled by the port's stiff 1800 braking.
     #[serde(skip)]
@@ -257,6 +260,7 @@ impl Player {
             script_rope_length: None,
             script_facing: 0.,
             held: false,
+            ant_held: false,
             pulled: 0.,
             steam: false,
             feet,

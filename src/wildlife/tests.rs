@@ -213,7 +213,13 @@ fn sleeping_jabber_wakes_and_beam_is_a_bounded_pulse() {
     assert_eq!(g.phase, Phase::Wake);
     assert_eq!(g.clip(), "idle_sleep_2_ready");
     g.set(Phase::Ranged);
-    assert_eq!(run(&mut g, &floor(), vec3(300., 0., 48.), 175).damage, 5.);
+    // FireBeam scatter (+-0.05 on two axes) can miss at 300 units, but never deals more than one hit.
+    let far = run(&mut g, &floor(), vec3(300., 0., 48.), 175).damage;
+    assert!(far == 0. || far == 5., "{far}");
+    assert!(g.beam.is_none());
+    // At close range the scatter stays inside the body, so the single hit lands.
+    g.set(Phase::Ranged);
+    assert_eq!(run(&mut g, &floor(), vec3(90., 0., 48.), 175).damage, 5.);
     assert!(g.beam.is_none());
 }
 #[test]
