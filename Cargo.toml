@@ -27,6 +27,8 @@ serde_json = { version = "=1.0.145", features = ["float_roundtrip"] }
 glam = { version = "=0.27.0", features = ["serde"] }
 sha2 = "=0.10.9"
 tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
+# tungstenite enables rustls without a crypto provider; ring is installed explicitly before any wss handshake.
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 getrandom = "=0.3.4"
 # Already present through ZIP; use the same pinned codec for bounded co-op state.
 flate2 = { version = "=1.1.10", default-features = false, features = ["rust_backend"] }
@@ -51,5 +53,3 @@ miniquad = { path = "vendor/miniquad" }
 macroquad = { path = "vendor/macroquad" }
 
 [dev-dependencies]
-# Test-only: tungstenite enables rustls without a crypto provider, so TLS tests panic without one.
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }

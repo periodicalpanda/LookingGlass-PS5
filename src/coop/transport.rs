@@ -454,6 +454,8 @@ fn connect(invite: &Invite, shared: &Shared, readiness: bool)
         request.headers_mut().insert(READY_PROBE, value.parse()?);
         Some(value)
     } else { None };
+    // tungstenite's default TLS connector panics without a process-wide crypto provider.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let result = tungstenite::client_tls_with_config(request, ConnectStream(stream), Some(config(MAX_STATE)), None);
     anyhow::ensure!(!shared.stopped(), "Connection cancelled");
     if let (Some(challenge), Err(tungstenite::HandshakeError::Failure(Error::Http(response)))) = (&challenge, &result) {
