@@ -797,7 +797,7 @@ impl Creature {
                             }
                         }
                     }
-                } else if visible && facing && self.cooldown == 0. {
+                } else if visible && ((facing && self.cooldown == 0.) || self.kind.jabber()) {
                     if self.kind != Kind::Phantom {
                         if distance < if self.kind.spider() { 110. } else { 130. } * self.scale {
                             self.variant = self.random() % 3;
@@ -949,19 +949,24 @@ impl Creature {
                     }
                 } else if self.kind == Kind::Phantom {
                     self.ice_chains(world, eye, aim, data, out);
-                } else if self.time >= frame && self.time < frame + 0.5 && visible {
-                    let from = self.feet
-                        + Quat::from_rotation_z(self.yaw)
-                            * data.tag(self.clip(), self.time, "tag_beam").translation
-                            * self.scale;
-                    let direction = (aim - from).normalize_or_zero();
-                    let muzzle = world.sweep(b.center, from, Vec3::splat(0.5));
-                    if !muzzle.start_solid && muzzle.fraction >= 1. {
-                        let end = from + direction * 1000.;
-                        let ray = world.sweep(from, end, Vec3::splat(0.5));
-                        self.beam = Some(from.lerp(end, ray.fraction));
-                        if self.cues == 0 {
-                            self.cues = 1;
+                } else {
+                    // attack_head_fire frame 1: `beamattack tag_beam 5 0.5 0 1000.0`. The short
+                    // form (handler 0x100144f0, no beam shader) is one BeamAttack trace through
+                    // FUN_100fbf70: damage on a hit, fx_lightning_hit at the end of the trace,
+                    // and no persistent beam. The port keeps the endpoint for 0.3 s so the
+                    // impact burst can draw.
+                    if self.cues == 0 && self.time >= frame {
+                        self.cues = 1;
+                        let from = self.feet
+                            + Quat::from_rotation_z(self.yaw)
+                                * data.tag(self.clip(), self.time, "tag_beam").translation
+                                * self.scale;
+                        let direction = (aim - from).normalize_or_zero();
+                        let muzzle = world.sweep(b.center, from, Vec3::splat(0.5));
+                        if !muzzle.start_solid && muzzle.fraction >= 1. {
+                            let end = from + direction * 1000.;
+                            let ray = world.sweep(from, end, Vec3::splat(0.5));
+                            let mut at = from.lerp(end, ray.fraction);
                             let targets = self.opponents.bodies(eye);
                             if let Some((id, f)) = combat::contact(
                                 &combat::Context {
@@ -972,13 +977,15 @@ impl Creature {
                                 end,
                                 0.5,
                             ) {
-                                self.beam = Some(from.lerp(end, f));
+                                at = from.lerp(end, f);
                                 out.strike(id, 5., direction * 20., DamageKind::Other);
                             }
+                            self.beam = Some(at);
                         }
                     }
-                } else {
-                    self.beam = None;
+                    if self.time >= frame + 0.3 {
+                        self.beam = None;
+                    }
                 }
                 if self.time >= duration {
                     self.set(if self.kind == Kind::Phantom {

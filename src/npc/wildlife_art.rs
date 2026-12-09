@@ -58,7 +58,7 @@ impl Art {
             if g.kind == crate::wildlife::Kind::Phantom {
                 beams.mana_beam(from, end, camera, g.time, atmosphere);
             } else if g.kind.jabber() {
-                beams.lightning(from, end, camera, (g.time-data.clips[g.clip()].frame_time).max(0.), 1000., false, atmosphere);
+                beams.lightning_impact(from, end, camera, g.time - data.clips[g.clip()].frame_time, atmosphere);
             } else {
                 draw_line_3d(from, end, Color::new(0.45, 0.75, 1., 0.7));
             }
