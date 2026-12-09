@@ -101,7 +101,14 @@ impl Boss {
     }
     pub fn scale(&self) -> f32 {
         if self.mini {
-            0.65
+            // russian_jump `0 resize 0.0 0.6 0.1 1.0 0` (handler 0x1006b760: scaletime 0.6,
+            // start 0.1, end 1.0): the mini grows out of the split while it jumps.
+            let grow = if self.action == Action::Jump {
+                0.1 + 0.9 * (self.time / 0.6).clamp(0., 1.)
+            } else {
+                1.
+            };
+            0.65 * grow
         } else {
             1.
         }
