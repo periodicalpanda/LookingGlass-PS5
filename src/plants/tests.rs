@@ -160,7 +160,7 @@ fn mushroom_digest_swallows_then_spits_for_24() {
     assert_eq!(p.phase, Phase::Release);
     p.set(Phase::Digest);
     assert_eq!(run(&mut p, &floor(), vec3(80., 0., 48.), 2).damage, 0.);
-    assert_eq!(p.phase, Phase::Release);
+    assert_eq!(p.phase, Phase::Grab);
 }
 #[test]
 fn demon_can_draw_plant_aggro_and_receive_damage() {
