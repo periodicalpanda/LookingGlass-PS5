@@ -5,7 +5,23 @@ use macroquad::prelude::*;
 pub mod burst;
 pub mod card;
 pub const CUT_FRAME_TIME: f32 = 0.05;
-pub const LIFE: f32 = 5.;
+/// Native fgamex86 timings (reversed): the spawned Gib gets `_fadeout` at 10.0 s and again at
+/// 10.5 s, and every `_fadeout` step (one per FRAMETIME 0.05 s) takes 0.03 off its scale and alpha,
+/// so the two chains overlap and the piece is gone at 11.05 s. The dying actor's own body gets
+/// `actorfade` 1.5 s after death (actor +0x428 default), whose single chain ends at 3.15 s.
+pub const LIFE: f32 = 11.05;
+pub const BODY_FADE_START: f32 = 1.5;
+pub const BODY_END: f32 = 3.15;
+const PIECE_FADE_STARTS: [f32; 2] = [10., 10.5];
+const FADE_STEP: f32 = 0.05;
+const FADE_AMOUNT: f32 = 0.03;
+fn fade_steps(age: f32, start: f32) -> f32 {
+    if age < start {
+        0.
+    } else {
+        ((age - start) / FADE_STEP + 1e-3).floor() + 1.
+    }
+}
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Variant {
     #[default]
@@ -244,8 +260,14 @@ impl State {
             }
         }
     }
+    /// Shrink and alpha loss of the spawned piece (two overlapping `_fadeout` chains).
     pub fn fade(&self) -> f32 {
-        ((self.age - (LIFE - 1.)) / 1.).clamp(0., 1.)
+        let steps: f32 = PIECE_FADE_STARTS.iter().map(|s| fade_steps(self.age, *s)).sum();
+        (steps * FADE_AMOUNT).clamp(0., 1.)
+    }
+    /// Shrink of the dying body (one `_fadeout` chain started by `actorfade`).
+    pub fn body_fade(&self) -> f32 {
+        (fade_steps(self.age, BODY_FADE_START) * FADE_AMOUNT).clamp(0., 1.)
     }
 }
 impl Fragment {
@@ -550,6 +572,18 @@ mod tests {
         old.validate_save().unwrap();
     }
     #[test]
+    fn native_fade_chains_match_the_reversed_events() {
+        let at = |age: f32| State { severed: true, age, fragment: None };
+        assert_eq!(at(9.99).fade(), 0.);
+        assert!((at(10.0).fade() - 0.03).abs() < 1e-5);
+        assert!((at(10.5).fade() - 0.36).abs() < 1e-5);
+        assert!(at(LIFE).fade() >= 1.);
+        assert!(at(LIFE - 0.06).fade() < 1.);
+        assert_eq!(at(1.49).body_fade(), 0.);
+        assert!((at(1.5).body_fade() - 0.03).abs() < 1e-5);
+        assert!(at(BODY_END).body_fade() >= 1.);
+    }
+    #[test]
     fn piece_obeys_walls_pause_restoration_and_cleanup_without_respawn() {
         let world = World::fixture(&[
             (vec3(-1000., -1000., -100.), vec3(1000., 1000., 0.)),
@@ -566,7 +600,7 @@ mod tests {
         s.update(0., 2., Vec3::ZERO, 0., 1., &world, None);
         assert_eq!(encoded, serde_json::to_vec(&s).unwrap());
         let mut restored: State = serde_json::from_slice(&encoded).unwrap();
-        for _ in 0..650 {
+        for _ in 0..((LIFE + 1.) * 120.) as usize {
             for state in [&mut s, &mut restored] {
                 state.update(1. / 120., 2., Vec3::ZERO, 0., 1., &world, None);
             }

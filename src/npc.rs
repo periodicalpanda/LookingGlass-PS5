@@ -1307,7 +1307,7 @@ impl Model {
         let scale = if g.frozen {
             g.scale * (2.5 - g.time).clamp(0., 1.)
         } else if g.cut {
-            g.scale * (1. - g.dismember.fade())
+            g.scale * (1. - g.dismember.body_fade())
         } else if g.health <= 0. {
             g.scale * (clip.duration() - g.time).clamp(0., 1.)
         } else {
@@ -1361,7 +1361,7 @@ impl Model {
                 )
             });
         }
-        if g.cut && g.dismember.age < crate::dismember::LIFE {
+        if g.cut && g.dismember.age < crate::dismember::BODY_END {
             self.draw_effects(
                 g.clip(),
                 g.time,
