@@ -2484,7 +2484,6 @@ mod tests {
         assert_eq!(aim.tracker.velocity(7),Vec3::ZERO);
     }
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn combat_dodge_uses_supported_safe_space_without_entering_the_partner() {
         let world=World::fixture(&[(vec3(-250.,-250.,-100.),vec3(250.,250.,0.))]);
         let mut p=Player::new(vec3(0.,0.,0.03125));p.grounded=true;
@@ -2904,7 +2903,6 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn walking_routes_wait_for_progress_before_turning_past_an_obstacle() {
         let floors=[(vec3(-40.,-160.,-100.),vec3(140.,40.,0.)),
             (vec3(110.,-160.,-100.),vec3(260.,-90.,0.))];
@@ -3103,7 +3101,6 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn navigation_keeps_lateral_jump_input_until_above_the_landing() {
         // The altar return crosses a gap and turns left late in its jump.
         // A clear horizontal trace in mid-air does not mean the body is over
@@ -3346,7 +3343,6 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn navigation_brakes_before_a_delayed_landing_without_cutting_through_walls() {
         let floor=(vec3(-100.,-24.,-100.),vec3(100.,200.,0.));
         let world=World::fixture(&[floor]);
@@ -3387,7 +3383,6 @@ mod tests {
         assert!(landing_control(&world,&airborne,goal,0.2,8.).is_none());
     }
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn shortened_route_brakes_on_its_intermediate_landing_before_replanning() {
         let world=World::fixture(&[(vec3(-48.,-48.,-100.),vec3(48.,48.,0.))]);
         let intermediate=vec3(0.,0.,0.03125);
@@ -3417,7 +3412,6 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "open: tuned before the native Pmove commits of 2026-12-05 (air accelerate, step slide); needs retuning against current movement"]
     fn delayed_corridor_landing_brakes_before_the_snapshot_descends() {
         let world=World::fixture(&[(vec3(-48.,-48.,-100.),vec3(48.,48.,0.))]);
         let goal=vec3(0.,0.,0.03125);
