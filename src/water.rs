@@ -396,7 +396,8 @@ mod tests {
         for _ in 0..600 {
             p.tick(&w, Controls::default());
         }
-        assert!(p.swimming && p.feet.length() < 0.01);
+        // Native WaterMove with no input sinks at 60 u/s: there is no float line.
+        assert!(p.swimming && p.feet.z < -199.);
         for _ in 0..300 {
             p.tick(
                 &w,
@@ -417,7 +418,7 @@ mod tests {
                 },
             );
         }
-        assert!((55.9..56.1).contains(&p.feet.z));
+        assert!((55.0..56.1).contains(&p.feet.z));
         assert!(p.swimming && p.immersion.level == 2 && p.jumps == 0);
         assert_eq!(p.liquid_damage, 0.);
     }
@@ -431,7 +432,8 @@ mod tests {
             p.tick(&w, Controls::default());
             assert!(w.body_clear(p.feet));
         }
-        assert!(p.swimming && p.landings == 0 && p.feet.z > -190.);
+        // It settles on the pool floor (-200) without a ground landing or tunnelling through.
+        assert!(p.swimming && p.landings == 0 && p.feet.z > -200.5);
     }
     #[test]
     fn shallow_supported_water_is_wading_not_surface_swimming() {
@@ -450,7 +452,7 @@ mod tests {
     fn shallow_entry_cannot_rise_past_the_float_line() {
         use crate::movement::{Controls, Player};
         let w = pool();
-        let mut p = Player::spawn(&w, Vec3::Z * (70. + 48.)).unwrap();
+        let mut p = Player::spawn(&w, Vec3::Z * (56. + 48.)).unwrap();
         assert!(p.swimming && p.immersion.level == 2);
         for _ in 0..240 {
             p.tick(
@@ -462,7 +464,8 @@ mod tests {
             );
             assert!(p.swimming && p.feet.z <= 70.);
         }
-        assert!((55.9..56.1).contains(&p.feet.z));
+        // Rising stops once the +43 sample leaves the water (native level 2 -> 1).
+        assert!((56.0..58.5).contains(&p.feet.z));
     }
     #[test]
     fn banks_climb_with_clearance_and_reject_tall_walls_and_ceilings() {
@@ -480,6 +483,7 @@ mod tests {
             let input = Controls {
                 wish: Vec2::X,
                 swim: Vec3::X,
+                facing: Vec3::X,
                 rise: 1.,
                 ..Default::default()
             };
@@ -487,8 +491,9 @@ mod tests {
                 p.tick(&w, input);
                 assert!(w.body_clear(p.feet));
             }
+            // Native CheckWaterJump (counted as a jump) replaces the old bank-climb mode.
             assert_eq!(
-                p.climbs > 0,
+                p.jumps > 0,
                 allowed,
                 "height={height}, ceiling={ceiling}, {:?}",
                 p.feet

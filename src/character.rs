@@ -3438,6 +3438,8 @@ mod tests {
         p.swimming = true;
         a.update(0.1, &p, false);
         assert_eq!(a.motion, Motion::Tread);
+        p.swims_in_water = true;
+        p.swim_forward = true;
         p.velocity = Vec3::Z * 150.;
         a.update(0.1, &p, false);
         assert_eq!(a.motion, Motion::Swim);

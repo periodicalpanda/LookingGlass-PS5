@@ -452,13 +452,14 @@ mod tests {
         for _ in 0..240 {
             stopped.tick(&w, Controls::default());
         }
-        assert_eq!(stopped.feet, Vec3::ZERO);
+        // Native water: an idle swimmer sinks at 60 u/s, but is not pushed sideways.
+        assert_eq!(stopped.feet.truncate(), Vec2::ZERO);
         stopped.feet = vec3(-200., 0., 0.);
         w.traversal.pushes[0].enabled = true;
         for _ in 0..120 {
             stopped.tick(&w, Controls::default());
         }
-        assert_eq!(stopped.feet, vec3(-200., 0., 0.));
+        assert_eq!(stopped.feet.truncate(), vec2(-200., 0.));
     }
     #[test]
     fn target_pad_reaches_authored_apex_without_cancelling_crosswise_current_velocity() {
