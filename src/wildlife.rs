@@ -961,7 +961,17 @@ impl Creature {
                             + Quat::from_rotation_z(self.yaw)
                                 * data.tag(self.clip(), self.time, "tag_beam").translation
                                 * self.scale;
-                        let direction = (aim - from).normalize_or_zero();
+                        let mut direction = (aim - from).normalize_or_zero();
+                        // FireBeam scatter, as in dice.rs FireBeam mode 0 (0x100144f0 path):
+                        // +-0.05 on two perpendicular axes (+-0.01 on Hard/Nightmare, which this
+                        // actor does not know yet).
+                        let right = direction.cross(Vec3::Z).normalize_or_zero();
+                        let up = right.cross(direction).normalize_or_zero();
+                        for axis in [right, up] {
+                            let r = (self.random() % 32768) as f32 / 32767. * 2. - 1.;
+                            direction += axis * r * 0.05;
+                        }
+                        direction = direction.normalize_or_zero();
                         let muzzle = world.sweep(b.center, from, Vec3::splat(0.5));
                         if !muzzle.start_solid && muzzle.fraction >= 1. {
                             let end = from + direction * 1000.;
