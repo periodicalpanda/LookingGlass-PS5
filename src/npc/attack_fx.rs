@@ -155,6 +155,31 @@ impl Art {
         let repeat = (from.distance(to) / 160.).max(0.1);
         self.draw("textures/special/icechain", from, to, camera, 3., age, repeat);
     }
+    /// fx_lightning_hit.tik at the end of a one-shot BeamAttack trace (no beam line).
+    pub fn lightning_impact(
+        &self,
+        from: Vec3,
+        to: Vec3,
+        camera: Vec3,
+        age: f32,
+        atm: &Atmosphere,
+    ) {
+        let mut effect = self.impact.fork();
+        effect.draw(
+            age.max(0.),
+            1.,
+            |_, _| Transform {
+                translation: to,
+                rotation: Quat::from_rotation_arc(
+                    Vec3::Z,
+                    (from - to).try_normalize().unwrap_or(Vec3::Z),
+                ),
+            },
+            |_, _, on| on,
+            camera,
+            atm,
+        );
+    }
     pub fn lightning(
         &self,
         from: Vec3,
