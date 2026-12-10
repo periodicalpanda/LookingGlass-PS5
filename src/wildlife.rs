@@ -461,7 +461,16 @@ impl Creature {
         }
         self.opponents.demon |= hit.kind.is_demon();
         self.health = (self.health - hit.damage).max(0.);
-        self.recoil.hit(hit.knockback, 200.);
+        // Native mass from the tik: c_jabberspawn*.tik author `mass 500`.
+        let mass = if matches!(
+            self.kind,
+            Kind::Jabber | Kind::Jabber2 | Kind::Jabber3 | Kind::Sleeping | Kind::Sleeping2 | Kind::Sleeping3
+        ) {
+            500.
+        } else {
+            200.
+        };
+        self.recoil.hit(hit.knockback, mass);
         self.variant = self.random() % 3;
         if self.health == 0. {
             self.frozen = hit.kind.means() == DamageKind::Ice;
