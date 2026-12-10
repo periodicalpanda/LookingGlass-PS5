@@ -1043,7 +1043,10 @@ fn clip_hull(hull: &Hull, start: Vec3, end: Vec3, half: Vec3, result: &mut Trace
             continue;
         }
         if a > b {
-            let fraction = (a - CLIP_EPSILON) / (a - b);
+            // Native CM_TraceThroughBrush (alice.exe 0x414650, box path 0x4149ad): the entry
+            // fraction is clamped to 0 per plane before it is compared with the best so far, so
+            // among planes the start already touches the first one in brush order keeps the hit.
+            let fraction = ((a - CLIP_EPSILON) / (a - b)).max(0.);
             if fraction > enter {
                 enter = fraction;
                 normal = p.normal;
@@ -1269,7 +1272,9 @@ mod tests {
                 !t.start_solid && !t.all_solid && t.fraction < 1.,
                 "{degrees}: {t:?}"
             );
-            assert_eq!(t.normal, Vec3::Z, "{degrees}");
+            // The first touching plane in brush order keeps the hit (native clamp-then-compare),
+            // so a rotated top reports its own tilted face rather than the axial bound.
+            assert!(t.normal.z > 0.999 && t.normal.angle_between(Vec3::Z) < 1_f32.to_radians() + degrees.abs().to_radians(), "{degrees}: {:?}", t.normal);
             let mut p = crate::movement::Player::new(feet + Vec3::Z * 40.);
             for _ in 0..240 {
                 p.tick(&world, Default::default());
