@@ -15,13 +15,29 @@
 //!   floor within 62 below.
 //! - FollowPath think 0x100ebf50 takes the next node once the actor is within one tick of travel
 //!   of it. Chase (0x100ed7b0) counts blocked moves (> 1 asks for a path) and recovers after 2 s.
-//! Not modelled: the per-link size-class bytes and the door entity, which are unreversed.
+//! Link size-class bytes: ValidLink 0x1002a980 (see `Link::fits`). The door entity (link +0x14,
+//! Door::CanBeOpenedBy 0x10062740) is parsed but not modelled: enemies are not stopped by doors.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Link {
     pub to: usize,
     pub cost: i32,
+    /// The 16 authored size-class bytes (0x80 = clear for any height up to 128, 0 = too narrow).
+    pub clear: [u8; 16],
+}
+impl Link {
+    /// PathSearch::ValidLink 0x1002a980: for an actor `width` (int of max(maxs.x, maxs.y)) under
+    /// 128 the link's byte at offset 3 + width / 8 must be at least the actor `height` (int of
+    /// maxs.z). The array starts at offset 4, so width / 8 == 0 reads the cost's high byte.
+    pub fn fits(&self, width: i32, height: i32) -> bool {
+        if !(0..128).contains(&width) {
+            return true;
+        }
+        let class = (width / 8) as usize;
+        let byte = if class == 0 { ((self.cost >> 8) & 0xff) as u8 } else { self.clear[class - 1] };
+        i32::from(byte) >= height
+    }
 }
 #[derive(Debug, Default)]
 pub(crate) struct PathGraph {
@@ -90,9 +106,9 @@ impl PathGraph {
             for _ in 0..count {
                 let to = usize::try_from(r.short()?).ok().filter(|&t| t < n)?;
                 let cost = i32::from(r.short()?);
-                r.take(16)?;
+                let clear: [u8; 16] = r.take(16)?.try_into().ok()?;
                 r.int()?;
-                links.push(Link { to, cost });
+                links.push(Link { to, cost, clear });
             }
             if !pos.is_finite() || starts.get(k + 1).is_some_and(|&next| r.at > next) {
                 return None;
@@ -142,7 +158,7 @@ impl PathGraph {
         (d.x as i32).abs().max((d.y as i32).abs()).max((d.z as i32).abs())
     }
     /// 0x100ed540: the node route from `start` to `goal`, start excluded. Empty when none.
-    pub fn route(&self, start: usize, goal: usize) -> Vec<usize> {
+    pub fn route(&self, start: usize, goal: usize, width: i32, height: i32) -> Vec<usize> {
         if start == goal || start >= self.pos.len() || goal >= self.pos.len() {
             return Vec::new();
         }
@@ -171,7 +187,7 @@ impl PathGraph {
                 return path;
             }
             state[cur] = 2;
-            for link in &self.links[cur] {
+            for link in self.links[cur].iter().filter(|l| l.fits(width, height)) {
                 let ng = g[cur] + link.cost;
                 match state[link.to] {
                     0 => {
@@ -344,7 +360,8 @@ impl Chase {
                 .nearest(world, feet, half)
                 .zip(graph.nearest(world, floor, half))
                 .map(|(a, b)| {
-                    let rest = graph.route(a, b);
+                    // PathSearch::SetSizes (0x100ed707): width = int(max(maxs.x, maxs.y)), height = int(maxs.z).
+                    let rest = graph.route(a, b, half.x.max(half.y) as i32, (half.z * 2.) as i32);
                     if rest.is_empty() { rest } else { std::iter::once(a).chain(rest).collect() }
                 })
                 .unwrap_or_default();
@@ -451,7 +468,7 @@ mod tests {
     use super::*;
     fn graph() -> PathGraph {
         // 0 - 1 - 2 and a longer 0 - 3 - 2.
-        let l = |to, cost| Link { to, cost };
+        let l = |to, cost| Link { to, cost, clear: [0x80; 16] };
         PathGraph {
             pos: vec![vec3(0., 0., 0.), vec3(100., 0., 0.), vec3(200., 0., 0.), vec3(100., 300., 0.)],
             links: vec![
@@ -464,11 +481,26 @@ mod tests {
         }
     }
     #[test]
+    fn narrow_links_refuse_wide_or_tall_actors() {
+        let mut g = graph();
+        // The short 0-1 link only passes widths up to 79 (nine 0x80 size bytes).
+        let mut narrow = [0u8; 16];
+        narrow[..9].fill(0x80);
+        g.links[0][0].clear = narrow;
+        assert_eq!(g.route(0, 2, 16, 64), vec![1, 2]);
+        // width 80 is size class 10, byte 9 is zero: that link is refused and 0-3-2 is used.
+        assert_eq!(g.route(0, 2, 80, 64), vec![3, 2]);
+        // taller than the 0x80 clearance byte
+        assert!(g.route(0, 2, 16, 129).is_empty());
+        // widths of 128 or more are never checked
+        assert_eq!(g.route(0, 2, 128, 200), vec![1, 2]);
+    }
+    #[test]
     fn route_takes_the_cheaper_links() {
         let g = graph();
-        assert_eq!(g.route(0, 2), vec![1, 2]);
-        assert_eq!(g.route(2, 0), vec![1, 0]);
-        assert!(g.route(1, 1).is_empty());
+        assert_eq!(g.route(0, 2, 16, 64), vec![1, 2]);
+        assert_eq!(g.route(2, 0, 16, 64), vec![1, 0]);
+        assert!(g.route(1, 1, 16, 64).is_empty());
     }
     #[test]
     fn chase_goes_around_a_blocked_move_by_following_the_route() {
@@ -489,6 +521,9 @@ mod tests {
         let g = PathGraph::parse(&bytes).expect("pth parses");
         assert_eq!(g.pos.len(), 158);
         assert_eq!(g.links.iter().map(Vec::len).sum::<usize>(), 328);
-        assert_eq!(g.links[40], vec![Link { to: 39, cost: 206 }, Link { to: 41, cost: 198 }]);
+        assert_eq!(
+            g.links[40].iter().map(|l| (l.to, l.cost)).collect::<Vec<_>>(),
+            vec![(39, 206), (41, 198)]
+        );
     }
 }
