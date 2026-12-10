@@ -326,9 +326,16 @@ impl Chase {
                 return goal;
             }
             // The route starts at the node the actor was found to reach, so walk to it first.
+            // 0x100ed7b0 Chase: the goal node is the node nearest to the point where a trace
+            // from the enemy's origin straight down 1000 units meets the world (FUN_10002b10), not
+            // to the enemy itself, so an enemy hanging over a pit routes to the pit floor.
+            let floor = {
+                let t = world.move_sweep(goal, goal - Vec3::Z * 1000., Vec3::ZERO);
+                goal - Vec3::Z * 1000. * t.fraction
+            };
             let route = graph
                 .nearest(world, feet, half)
-                .zip(graph.nearest(world, goal, half))
+                .zip(graph.nearest(world, floor, half))
                 .map(|(a, b)| {
                     let rest = graph.route(a, b);
                     if rest.is_empty() { rest } else { std::iter::once(a).chain(rest).collect() }
