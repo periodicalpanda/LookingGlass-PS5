@@ -189,6 +189,10 @@ pub struct Piece {
     sight_timer: f32,
     #[serde(default)]
     sight_cache: bool,
+    /// Yaw of the last path step: GetCloseToEnemy turns the actor toward where it walks, not
+    /// toward the enemy, so a piece led away by the node route has Alice behind it.
+    #[serde(default)]
+    heading: Option<f32>,
     /// Planned detours around obstacles and step edges (shared with spiders/ants).
     #[serde(default)]
     detour: crate::combat::navigation::Detour,
@@ -222,6 +226,7 @@ impl Piece {
             random: seed as u32,
             sight_timer: 0.,
             sight_cache: false,
+            heading: None,
             detour: Default::default(),
         }
     }
@@ -518,7 +523,11 @@ impl Piece {
             self.last_seen - self.target(0).center
         };
         if pursuing && !matches!(self.phase, Phase::Pain | Phase::Block | Phase::BlockEnd) {
-            let turn = (toward.y.atan2(toward.x) - self.yaw + std::f32::consts::PI)
+            let aim = match self.heading {
+                Some(h) if self.phase == Phase::Chase && !visible => h,
+                _ => toward.y.atan2(toward.x),
+            };
+            let turn = (aim - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
             self.yaw += turn.clamp(-10. * dt, 10. * dt);
@@ -676,7 +685,13 @@ impl Piece {
                 1. / 120.,
                 self.kind.eye() * self.scale,
             );
-            return self.feet.truncate().distance_squared(before.truncate()) > 0.0001;
+            let step = self.feet.truncate() - before.truncate();
+            if step.length_squared() > 0.0001 {
+                self.heading = Some(step.y.atan2(step.x));
+                return true;
+            }
+            self.heading = None;
+            return false;
         }
         for angle in if sidestep {
             &[0., 0.65, -0.65, 1.1, -1.1][..]
