@@ -203,7 +203,8 @@ impl Imp {
                 ][self.variant],
             );
         }
-        if self.pain >= 25. && self.phase != Phase::Pain {
+        // c_fireimp.tik painthreshold 25: Actor::Pain rolls on this hit's damage alone.
+        if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 25.) {
             self.pain = 0.;
             self.variant = (self.random() >> 16) as usize % 2;
             self.set(Phase::Pain);

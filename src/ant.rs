@@ -315,7 +315,7 @@ impl Ant {
             }
             self.set(Phase::Dead);
             Some(self.sound(true))
-        } else if self.phase != Phase::Pain {
+        } else if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 20.) {
             // Pain sound belongs to the pain clip's frame-0 event: silent while it plays.
             self.set(Phase::Pain);
             Some(self.sound(false))
@@ -859,6 +859,7 @@ mod tests {
     }
     #[test]
     fn scripted_ants_take_damage_without_starting_their_encounter() {
+        crate::combat::always_flinch();
         let mut a = Ant::new(1, false, Vec3::Z * 0.1, 0.);
         a.script_wait = script_wait("centipede1", "ant_runner1");
         assert!(a.script_wait);
@@ -989,6 +990,7 @@ mod tests {
     }
     #[test]
     fn damage_death_cleanup_loot_and_saved_continuation_are_one_shot() {
+        crate::combat::always_flinch();
         for corporal in [false, true] {
             for kind in [DamageKind::Other, DamageKind::Ice] {
                 let mut a = Ant::new(1, corporal, Vec3::Z * 0.1, 0.);

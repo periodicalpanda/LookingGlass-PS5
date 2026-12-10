@@ -481,14 +481,16 @@ impl Creature {
                 Phase::Dead
             });
         } else if self.pain == 0.
-            && hit.damage
-                >= if self.kind == Kind::Phantom {
+            && crate::combat::pain_roll(
+                hit.damage,
+                if self.kind == Kind::Phantom {
                     50.
                 } else if self.kind.spider() {
                     25.
                 } else {
                     30.
-                }
+                },
+            )
         {
             self.pain = 0.4;
             self.set(Phase::Pain);

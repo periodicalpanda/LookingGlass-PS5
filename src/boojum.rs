@@ -316,10 +316,12 @@ impl Boojum {
             Some("sound/character/boojum/death.wav")
         } else {
             self.engaged = true;
-            if self.state != State::Pain {
+            // c_boojum.tik has no painthreshold (Actor default 20); the pain sound plays with the clip.
+            if self.state != State::Pain && combat::pain_roll(damage, 20.) {
                 self.state(State::Pain);
+                return Some("sound/character/boojum/pain01.wav");
             }
-            Some("sound/character/boojum/pain01.wav")
+            None
         }
     }
     pub fn clip(&self, timing: Timing) -> (&'static str, f32, bool) {

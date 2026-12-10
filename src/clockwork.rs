@@ -214,7 +214,8 @@ impl Automaton {
                 ][self.variant],
             );
         }
-        if self.pain >= 65. && self.phase != Phase::Pain {
+        // c_clockwork.tik painthreshold 65: Actor::Pain rolls on this hit's damage alone.
+        if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 65.) {
             self.pain = 0.;
             self.variant = (self.random() >> 16) as usize % 3;
             self.set(Phase::Pain);

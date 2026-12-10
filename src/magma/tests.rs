@@ -122,8 +122,7 @@ fn fire_sword_immunity_pain_threshold_and_both_deaths() {
     let mut g = actor();
     g.hit(hit(999., DamageKind::FireSword));
     assert_eq!(g.health, 200.);
-    g.hit(hit(24., DamageKind::Cards));
-    assert_eq!(g.phase, Phase::Idle);
+    // Below the threshold the flinch is a native damage / painthreshold roll; at 25 it always fires.
     g.hit(hit(25., DamageKind::Knife));
     assert_eq!(g.phase, Phase::Pain);
     for form in 0..3 {

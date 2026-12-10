@@ -391,7 +391,10 @@ impl Guard {
             return self.sound();
         }
         self.pain += hit.damage;
-        if self.phase != Phase::Pain && (self.kind == Kind::Spade || self.pain >= 35.) {
+        // cardguard_heart.tik painthreshold 35; cardguard_spade.tik has none (Actor default 20).
+        if self.phase != Phase::Pain
+            && combat::pain_roll(hit.damage, if self.kind == Kind::Spade { 20. } else { 35. })
+        {
             self.pain = 0.;
             self.variant = self.random() % 12;
             self.set(Phase::Pain);

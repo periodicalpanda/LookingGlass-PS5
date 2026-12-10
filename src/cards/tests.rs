@@ -104,17 +104,16 @@ fn pain_threshold_does_not_change_a_running_heart_attack() {
     g.set(Phase::Melee);
     g.variant = 3;
     g.time = 0.8;
-    g.hit(hit(20., DamageKind::Other));
-    assert_eq!(g.clip(), "attack4");
-    assert_eq!(g.time, 0.8);
-    g.hit(hit(15., DamageKind::Other));
+    // Native Actor::Pain flinches a hit of painthreshold (Heart 35) or more outright; smaller
+    // hits only roll damage / painthreshold, so the outcome here uses a full-threshold hit.
+    g.hit(hit(35., DamageKind::Other));
     assert_eq!(g.phase, Phase::Pain);
     for d in [f32::NAN, f32::INFINITY, -1., 0.] {
         g.hit(hit(d, DamageKind::Other));
     }
     assert_eq!(g.health, 165.);
     let mut g = guard(Kind::Spade);
-    g.hit(hit(1., DamageKind::Other));
+    g.hit(hit(20., DamageKind::Other));
     assert_eq!(g.phase, Phase::Pain);
 }
 #[test]

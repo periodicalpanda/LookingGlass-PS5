@@ -9,6 +9,32 @@ pub(crate) mod pathnodes;
 /// keeps hunting an enemy it can no longer see; `GetCloseToEnemy` heads for the
 /// enemy itself, not the last sighting.
 pub const MAX_INACTIVE_TIME: f32 = 30.;
+#[cfg(test)]
+thread_local! { static ALWAYS_FLINCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// Tests that exercise the pain pose with small hits make every roll succeed on this thread.
+#[cfg(test)]
+pub fn always_flinch() {
+    ALWAYS_FLINCH.with(|f| f.set(true));
+}
+thread_local! { static PAIN_RNG: std::cell::Cell<u32> = const { std::cell::Cell::new(0x2545_f491) }; }
+/// Native Actor::Pain (fgamex86 0x10021d50): a hit of at least `painthreshold` always flinches;
+/// a smaller one flinches with probability damage / painthreshold, from `rand() & 0x7fff` / 32768.
+/// The roll uses this hit's damage alone, never a running total.
+pub fn pain_roll(damage: f32, threshold: f32) -> bool {
+    if damage >= threshold {
+        return true;
+    }
+    #[cfg(test)]
+    if ALWAYS_FLINCH.with(|f| f.get()) {
+        return true;
+    }
+    let roll = PAIN_RNG.with(|r| {
+        let next = r.get().wrapping_mul(1664525).wrapping_add(1013904223);
+        r.set(next);
+        ((next >> 16) & 0x7fff) as f32 / 32768.
+    });
+    damage / threshold > roll
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
@@ -755,6 +781,9 @@ impl Guard {
             } else {
                 "sound/character/cardguard/club/death1.wav"
             })
+        } else if !pain_roll(damage, if self.ranged { 35. } else { 25. }) {
+            // cardguard_club.tik painthreshold 25, cardguard_diamond.tik 35.
+            None
         } else {
             // Repeated pellets do not endlessly restart the pain pose.
             self.set_state(State::Pain);

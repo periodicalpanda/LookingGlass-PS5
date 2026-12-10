@@ -379,7 +379,7 @@ impl Magma {
             } else {
                 "sound/character/magma_man/death.wav"
             });
-        } else if hit.damage >= 25. && self.pain == 0. {
+        } else if self.pain == 0. && crate::combat::pain_roll(hit.damage, 25.) {
             self.pain = 0.4;
             self.set(Phase::Pain);
             return Some(if self.form == 2 {

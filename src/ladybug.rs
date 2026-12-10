@@ -259,7 +259,8 @@ impl Ladybug {
             self.enter(State::Dead);
             Some(SOUNDS[2])
         } else {
-            if self.state != State::Pain {
+            // c_ladybug.tik painthreshold 25.
+            if self.state != State::Pain && combat::pain_roll(damage, 25.) {
                 self.enter(State::Pain);
                 return Some(SOUNDS[1]);
             }
@@ -1005,6 +1006,7 @@ mod tests {
     }
     #[test]
     fn pain_interrupts_attack_and_death_drops_only_the_carried_bomb() {
+        crate::combat::always_flinch();
         let world = floor();
         let mut b = bug();
         for _ in 0..20 {

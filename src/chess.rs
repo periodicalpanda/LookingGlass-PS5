@@ -38,6 +38,15 @@ impl Kind {
             Self::Rook => "Red rook",
         }
     }
+    /// c_chess_red_*.tik painthreshold.
+    pub fn pain_threshold(self) -> f32 {
+        match self {
+            Self::Pawn => 25.,
+            Self::Knight => 50.,
+            Self::Bishop => 90.,
+            Self::Rook => 75.,
+        }
+    }
     pub fn health(self) -> f32 {
         match self {
             Self::Pawn => 75.,
@@ -402,10 +411,11 @@ impl Piece {
         if self.health == 0. {
             self.frozen = hit.kind.means() == DamageKind::Ice;
             self.set(Phase::Dead);
-        } else if self.phase != Phase::Pain {
+        } else if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, self.kind.pain_threshold()) {
             self.set(Phase::Pain);
         }
-        (!was_pain || self.health == 0.).then(|| self.sound())
+        let flinched = !was_pain && self.phase == Phase::Pain;
+        (flinched || self.health == 0.).then(|| self.sound())
     }
     fn sound(&self) -> &'static str {
         match (self.kind, self.health <= 0.) {
