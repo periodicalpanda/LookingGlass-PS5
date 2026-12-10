@@ -19,6 +19,10 @@ pub struct Art {
     fire: Option<Attached>,
     burn: Option<f32>,
     burn_left: f32,
+    /// Seconds of hit-ignited fire left (native Sentient_Status_Fire; separate from lava contact).
+    ignited: f32,
+    burn_tick: f32,
+    burn_damage: f32,
     events: crate::animation_events::Model,
     warning_duration: f32,
     warning_frame: f32,
@@ -330,6 +334,9 @@ impl Art {
             fire: Attached::load(a, "fx_catchfire", specs).ok().flatten(),
             burn: None,
             burn_left: 0.,
+            ignited: 0.,
+            burn_tick: 0.,
+            burn_damage: 0.,
             events: crate::animation_events::Model::load(a, "models/fx_alicebreath.tik")?,
             warning_duration,
             warning_frame,
@@ -372,6 +379,8 @@ impl Art {
     fn stop_burning(&mut self) {
         self.burn = None;
         self.burn_left = 0.;
+        self.ignited = 0.;
+        self.burn_tick = 0.;
         if let Some(f) = &mut self.fire {
             f.restart();
         }
@@ -528,7 +537,36 @@ impl Art {
         self.burn.is_some()
     }
     /// Advance the lava fire on the gameplay clock (never while paused).
+    /// Native Sentient_Status_Fire (fgamex86 0x100e01f0) on Alice: unless already burning, fire
+    /// lasts 4.0 + rand * 2.0 s (float 0x1015be38 / 0x1015be20) and the first tick lands
+    /// 0.15 + rand * 0.2 s later.
+    pub fn ignite(&mut self, roll_a: f32, roll_b: f32) {
+        if self.ignited > 0. || self.burn.is_some() {
+            return;
+        }
+        self.ignited = 4. + roll_a * 2.;
+        self.burn_tick = 0.15 + roll_b * 0.2;
+        self.burn_left = self.burn_left.max(self.ignited);
+        self.burn.get_or_insert(0.);
+    }
+    /// Burn damage accrued since the last call: 0.15 per tick (float 0x10165550, player).
+    pub fn take_burn_damage(&mut self) -> f32 {
+        std::mem::take(&mut self.burn_damage)
+    }
     pub fn burn_step(&mut self, dt: f32, player: &Player) {
+        if self.ignited > 0. {
+            // Fire dies in water or slime (pointcontents & 0x30).
+            if player.immersion.level >= 1 && player.immersion.kind != crate::water::Liquid::Lava {
+                self.stop_burning();
+                return;
+            }
+            self.ignited = (self.ignited - dt).max(0.);
+            self.burn_tick -= dt;
+            while self.burn_tick <= 0. && self.ignited > 0. {
+                self.burn_damage += 0.15;
+                self.burn_tick += 0.15 + crate::combat::unit_roll() * 0.2;
+            }
+        }
         if player.immersion.level >= 1 && player.immersion.kind == crate::water::Liquid::Lava {
             self.burn_left = 3.;
             self.burn.get_or_insert(0.);
