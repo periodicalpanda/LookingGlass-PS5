@@ -63,6 +63,7 @@ fn dormant_plants_respect_sight_range_and_invulnerability() {
 }
 #[test]
 fn rose_growth_survives_pain_and_ignores_knockback() {
+    crate::combat::always_flinch();
     let mut p = plant(Kind::Rose);
     run(&mut p, &floor(), vec3(300., 0., 80.), 30);
     let grown = p.growth;

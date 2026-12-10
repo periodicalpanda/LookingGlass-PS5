@@ -280,7 +280,10 @@ impl Plant {
             });
         }
         self.pain += hit.damage;
-        if self.phase != Phase::Pain && (self.kind == Kind::Rose || self.pain >= 25.) {
+        // c_evilmushroom.tik painthreshold 25; c_bloodrose.tik has none (Actor default 20).
+        if self.phase != Phase::Pain
+            && crate::combat::pain_roll(hit.damage, if self.kind == Kind::Rose { 20. } else { 25. })
+        {
             self.pain = 0.;
             if self.kind == Kind::Mushroom && hit.knockback.truncate().length_squared() > 1e-4 {
                 // c_evilmushroom.st PAIN legs: PAIN_YAW is true when (actor yaw - yaw toward the
