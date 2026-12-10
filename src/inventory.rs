@@ -463,9 +463,10 @@ impl Stats {
     pub fn prepare_player(&self, player: &mut crate::movement::Player) {
         player.tea = self.powers.tea > 0.;
         player.breath.shell = self.turtle_air;
-        // fgamex86 clears Player+0x328 (swimsinwater) when the player spawns; only a map script
-        // sets it (utemple's level controller re-applies it after this).
-        player.swims_in_water = false;
+        // Player+0x328 is the `hasmockturtleshell` flag (event 0x102e0870, handler 0x100aadc0),
+        // the SWIMS_IN_WATER condition (0x100a74f0) of alice_legs.st and pm_flags 0x4000: a
+        // player with the shell frog-swims, swims faster and sinks slowly in every map.
+        player.swims_in_water = self.turtle_air;
     }
     pub fn preview() -> Self {
         let mut s = Self {
