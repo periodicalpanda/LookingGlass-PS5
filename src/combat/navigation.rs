@@ -12,6 +12,9 @@ pub(crate) struct Detour {
     /// Ballistic velocity after a native Jump behaviour started at a flag-0x10 path node.
     #[serde(default)]
     flight: Option<Vec3>,
+    /// PathNode graph supplied by an owner whose world does not carry one (rchess1 level).
+    #[serde(skip)]
+    graph: Option<std::sync::Arc<pathnodes::PathGraph>>,
 }
 impl std::fmt::Debug for Detour {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -20,6 +23,12 @@ impl std::fmt::Debug for Detour {
 }
 impl Detour {
     /// Whether a path-node jump is in the air (the owner should not walk or turn to chase).
+    pub fn graph(&self) -> Option<&std::sync::Arc<pathnodes::PathGraph>> {
+        self.graph.as_ref()
+    }
+    pub fn set_graph(&mut self, graph: Option<std::sync::Arc<pathnodes::PathGraph>>) {
+        self.graph = graph;
+    }
     pub fn airborne(&self) -> bool {
         self.flight.is_some()
     }
@@ -52,7 +61,7 @@ impl Detour {
         dt: f32,
         eye: f32,
     ) -> Vec3 {
-        let Some(graph) = world.paths.clone() else {
+        let Some(graph) = world.paths.clone().or_else(|| self.graph.clone()) else {
             return self.walk_eye(world, feet, goal.with_z(feet.z), half, distance, dt, eye);
         };
         if dt <= 0. || distance <= 0. {

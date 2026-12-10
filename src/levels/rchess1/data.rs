@@ -110,6 +110,8 @@ pub(super) struct Data {
     pub pieces: Vec<(usize, crate::chess::Piece)>,
     pub usable_doors: BTreeSet<usize>,
     pub fire_ids: Vec<crate::entity::Id>,
+    /// maps/rchess1.pth: the native PathNode graph the pieces' Chase follows.
+    pub paths: Option<std::sync::Arc<crate::combat::pathnodes::PathGraph>>,
 }
 impl Data {
     pub fn load(a: &mut Assets, map: &Bsp) -> Result<Self> {
@@ -354,6 +356,11 @@ impl Data {
             pieces,
             usable_doors,
             fire_ids,
+            paths: a
+                .read("maps/rchess1.pth")
+                .ok()
+                .and_then(|b| crate::combat::pathnodes::PathGraph::parse(&b))
+                .map(std::sync::Arc::new),
         })
     }
     pub fn boss(&self) -> &Rig {

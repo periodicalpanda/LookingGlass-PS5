@@ -434,7 +434,7 @@ impl Piece {
             return;
         }
         self.accumulator += dt.min(0.1);
-        self.debug_log(dt, world.paths.as_ref().map(|g| g.pos.len()));
+        self.debug_log(dt, world.paths.as_ref().or(self.detour.graph()).map(|g| g.pos.len()));
         while self.accumulator + 0.000001 >= 1. / 120. {
             self.accumulator = (self.accumulator - 1. / 120.).max(0.);
             if let Some(delay) = &mut self.spawn_delay {
@@ -683,6 +683,10 @@ impl Piece {
         }
     }
     /// Appends bishop positions to chess_debug.log next to the exe (4 lines a second, temporary).
+    /// The map's PathNode graph for owners whose `World` does not carry it.
+    pub(crate) fn set_paths(&mut self, graph: Option<std::sync::Arc<crate::combat::pathnodes::PathGraph>>) {
+        self.detour.set_graph(graph);
+    }
     fn debug_log(&mut self, dt: f32, nodes: Option<usize>) {
         use std::sync::atomic::{AtomicU32, Ordering};
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

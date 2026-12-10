@@ -115,7 +115,7 @@ impl Encounter {
             piece.notarget=false;piece.opponents.summon=None;
             piece.opponents.players=Some(targets);
             piece.opponents.selected_player=state.piece_players.get(id).copied();
-            piece.update(dt.min(0.1),world,targets[0].eye,&self.data,&mut out);
+            piece.set_paths(self.data.paths.clone());piece.update(dt.min(0.1),world,targets[0].eye,&self.data,&mut out);
             if let Some(slot)=piece.opponents.selected_player {state.piece_players.insert(*id,slot);}
             else {state.piece_players.remove(id);}
         }

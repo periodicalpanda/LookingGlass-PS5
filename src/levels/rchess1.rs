@@ -385,6 +385,7 @@ impl LevelController for Encounter {
             p.notarget = c.notarget;
             p.opponents.summon = c.summon;
             p.threatened((c.threatens)(&p.target(BASE + 100 + *id)));
+            p.set_paths(self.data.paths.clone());
             p.update(c.dt, c.world, c.player.eye(), &self.data, &mut out);
         }
         crate::chess::Piece::separate(
