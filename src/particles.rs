@@ -73,6 +73,8 @@ struct Spec {
     accel: [Range; 3],
     forward: f32,
     image: String,
+    /// Every name of a multi-model `model a.spr b.spr ...` line; native picks one per particle.
+    images: Vec<String>,
     fade: bool,
     /// `parentlink`: tempmodels move with the parent model (cgamex86 tempmodel help text).
     parent_link: bool,
@@ -112,6 +114,7 @@ impl Default for Spec {
             accel: [Range::default(); 3],
             forward: 0.,
             image: String::new(),
+            images: Vec::new(),
             fade: false,
             parent_link: false,
             fade_in: 0.,
@@ -159,7 +162,27 @@ fn parse(text: &str) -> Vec<Spec> {
                     && !s.image.is_empty()))
                 && out.len() < 16
             {
-                out.push(s);
+                // A multi-model line picks one name per particle (uniformly, repeats weight the
+                // pick): one emitter per distinct name, its spawn rate scaled by that weight.
+                let names: Vec<&String> = s.images.iter().collect();
+                if names.len() > 1 && s.light.is_none() && !names.iter().any(|n| n.ends_with(".tik")) {
+                    let mut seen: Vec<&String> = Vec::new();
+                    for name in &names {
+                        if seen.contains(name) {
+                            continue;
+                        }
+                        seen.push(name);
+                        let count = names.iter().filter(|n| *n == name).count();
+                        let mut part = s.clone();
+                        part.image = (*name).clone();
+                        part.rate = s.rate * count as f32 / names.len() as f32;
+                        if out.len() < 32 {
+                            out.push(part);
+                        }
+                    }
+                } else {
+                    out.push(s);
+                }
             }
             continue;
         }
@@ -203,7 +226,12 @@ fn parse(text: &str) -> Vec<Spec> {
                 s.image = t
                     .get(1)
                     .map(|v| v.trim_end_matches(".spr").into())
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+                s.images = t[1..]
+                    .iter()
+                    .take(16)
+                    .map(|v| v.trim_end_matches(".spr").to_owned())
+                    .collect();
             }
             "scale" => s.size = Range::fixed(n(1).unwrap_or(0.3)),
             "scalemin" => s.size.low = n(1).unwrap_or(s.size.low),
@@ -988,7 +1016,9 @@ impl Steam {
             {
                 p.age = p.life;
             }
-            if self.emitters[p.emitter].spec.image == "bubble" && world.liquid_at(next) == 0 {
+            if self.emitters[p.emitter].spec.images.iter().any(|i| i == "bubble")
+                && world.liquid_at(next) == 0
+            {
                 p.age = p.life;
             }
             p.position = next;
@@ -1756,6 +1786,16 @@ impl Attached {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn multi_model_lines_split_into_weighted_emitters() {
+        let text = "TIKI\ninit\n{\n client\n {\n originemitter bubbles\n (\n spawnrate 40\n model bubble.spr meta.spr bubble.spr bubble.spr\n scale 0.25\n life 7 random 4\n )\n }\n}\n";
+        let specs = parse(text);
+        assert_eq!(specs.len(), 2);
+        assert_eq!(specs[0].image, "bubble");
+        assert!((specs[0].rate - 30.).abs() < 1e-4);
+        assert_eq!(specs[1].image, "meta");
+        assert!((specs[1].rate - 10.).abs() < 1e-4);
+    }
     #[test]
     fn constrained_pixie_moves_reverses_and_stays_inside_after_pause() {
         let mut fixture = attached_fixture(1);
