@@ -26,6 +26,10 @@ fn is_slick_shader(shader: &crate::bsp::Shader) -> bool {
 pub const PLAYER_CENTER: Vec3 = Vec3::new(0., 0., 28.);
 // Solid plus player-clip. Water, triggers, and monster-only clips are not solid.
 const PLAYER_MASK: i32 = 1 | 0x10000;
+/// Native third-person camera trace (cgamex86 0x30025a40 ... 0x30025da2: mask 0x2040039, or
+/// 0x2040009 when submerged): solid and CONTENTS_CAMERACLIP (0x40000), but not playerclip
+/// (0x10000). Liquid bits are not modelled here.
+const CAMERA_MASK: i32 = 1 | 0x40000;
 pub const LIQUID_MASK: i32 = 0x08 | 0x10 | 0x20;
 
 #[derive(Clone, Copy, Debug)]
@@ -505,7 +509,11 @@ pub struct World {
 
 impl World {
     pub fn from_bsp(map: &Bsp) -> Result<Self> {
-        Self::from_bsp_mask(map, PLAYER_MASK)
+        // Camera-clip brushes are kept for `camera_sweep` only; player traces filter them out.
+        let mut world = Self::from_bsp_mask(map, PLAYER_MASK | CAMERA_MASK)?;
+        world.trace_mask = PLAYER_MASK;
+        world.move_mask = PLAYER_MASK;
+        Ok(world)
     }
     /// Static world for native entity light rays: contents mask 1 (solid) only, no player clips
     /// (alice.exe FUN_004a48d0 / FUN_004a37a0 call the trace with mask 1).
@@ -715,7 +723,12 @@ impl World {
         self.camera_obstacles = obstacles;
     }
     pub fn camera_sweep(&self, start: Vec3, end: Vec3, half: Vec3) -> Trace {
-        let mut result = self.sweep(start, end, half);
+        let mut result = self.sweep_geometry_mask(start, end, half, CAMERA_MASK);
+        for (_, collider) in &self.weapon_obstacles {
+            for h in collider.hulls().iter() {
+                clip_hull(h, start, end, half, &mut result);
+            }
+        }
         for collider in &self.camera_obstacles {
             let trace = collider.trace(start, end, half);
             result.start_solid |= trace.start_solid;
