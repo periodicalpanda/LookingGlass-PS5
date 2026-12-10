@@ -434,7 +434,7 @@ impl Piece {
             return;
         }
         self.accumulator += dt.min(0.1);
-        self.debug_log(dt);
+        self.debug_log(dt, world.paths.as_ref().map(|g| g.pos.len()));
         while self.accumulator + 0.000001 >= 1. / 120. {
             self.accumulator = (self.accumulator - 1. / 120.).max(0.);
             if let Some(delay) = &mut self.spawn_delay {
@@ -683,7 +683,7 @@ impl Piece {
         }
     }
     /// Appends bishop positions to chess_debug.log next to the exe (4 lines a second, temporary).
-    fn debug_log(&mut self, dt: f32) {
+    fn debug_log(&mut self, dt: f32, nodes: Option<usize>) {
         use std::sync::atomic::{AtomicU32, Ordering};
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         static CLOCK: AtomicU32 = AtomicU32::new(0);
@@ -711,8 +711,8 @@ impl Piece {
             let (following, recover, no_path, route) = self.detour.debug();
             let _ = writeln!(
                 f,
-                "pos {:.0} {:.0} {:.0} yaw {:.2} phase {:?} follow {} recover {:.1} nopath {} route {} sight {} cd {:.1}",
-                self.feet.x, self.feet.y, self.feet.z, self.yaw, self.phase, following, recover,
+                "pos {:.0} {:.0} {:.0} yaw {:.2} phase {:?} graph {:?} follow {} recover {:.1} nopath {} route {} sight {} cd {:.1}",
+                self.feet.x, self.feet.y, self.feet.z, self.yaw, self.phase, nodes, following, recover,
                 no_path, route, self.sight_cache, self.beam_cooldown
             );
         }
