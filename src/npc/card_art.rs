@@ -193,7 +193,7 @@ impl Model {
             let scale = if g.kind == Kind::Heart || g.frozen {
                 g.scale * fade
             } else {
-                feet.z -= (1. - fade) * 100. * g.scale;
+                feet.z -= g.sink();
                 g.scale
             };
             material.bind();
@@ -216,7 +216,12 @@ impl Model {
                 self.draw_frozen();
             }
         }
-        if let Some(fragment) = &g.dismember.fragment {
+        if let Some(fragment) = g
+            .dismember
+            .fragment
+            .as_ref()
+            .filter(|_| g.dismember.age < crate::dismember::SINK_PIECE_LIFE)
+        {
             let clip = &self.data.clips["death_top"];
             let local = clip.sample(g.dismember.age, false);
             let visual = self.data.events.visual(
@@ -226,7 +231,7 @@ impl Model {
                 clip.frame_time,
                 false,
             );
-            material.draw_dissolving(g.dismember.fade(), || {
+            material.draw_dissolving(0., || {
                 self.draw_pose(
                     &local,
                     0.,

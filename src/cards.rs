@@ -299,13 +299,27 @@ impl Guard {
             self.time
         }
     }
-    pub fn fade(&self, rig: &impl Rig) -> f32 {
+    pub fn fade(&self, _rig: &impl Rig) -> f32 {
         if self.health > 0. {
             1.
         } else if self.frozen {
             (3. - self.time).clamp(0., 1.)
         } else {
-            (1. - (self.time - rig.duration(self.kind.model(), self.clip())) / 2.).clamp(0., 1.)
+            match self.kind {
+                // deathshrink / deathsink as reversed from the native `dead` and `actorfade` events.
+                Kind::Heart => 1. - dismember::shrink_fade(self.time),
+                Kind::Spade => {
+                    f32::from(dismember::sink_depth(self.time, self.target(0).half.z * 2.).is_some())
+                }
+            }
+        }
+    }
+    /// Units the dead Spade body has sunk (native `deathsinkstart`: 1 unit every 0.05 s).
+    pub fn sink(&self) -> f32 {
+        if self.kind == Kind::Spade && self.health <= 0. && !self.frozen {
+            dismember::sink_depth(self.time, self.target(0).half.z * 2.).unwrap_or(0.)
+        } else {
+            0.
         }
     }
     fn sound(&self) -> Option<&'static str> {

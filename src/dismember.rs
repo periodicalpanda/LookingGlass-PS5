@@ -12,6 +12,29 @@ pub const CUT_FRAME_TIME: f32 = 0.05;
 pub const LIFE: f32 = 11.05;
 pub const BODY_FADE_START: f32 = 1.5;
 pub const BODY_END: f32 = 3.15;
+/// `deathsink` guards (Spade): the spawned piece has no fade chain, `immediateremove` hits it at
+/// 10.5 s. The body gets `deathsinkstart`, which drops it 1 unit per 0.05 s and removes it after
+/// height / 20 s (height 0..=200, else 1 s).
+pub const SINK_PIECE_LIFE: f32 = 10.5;
+pub fn sink_duration(height: f32) -> f32 {
+    if height > 0. && height <= 200. {
+        height / 20.
+    } else {
+        1.
+    }
+}
+/// Units the sinking body has dropped `age` seconds after death (None once removed).
+pub fn sink_depth(age: f32, height: f32) -> Option<f32> {
+    if age >= BODY_FADE_START + sink_duration(height) {
+        None
+    } else {
+        Some(fade_steps(age, BODY_FADE_START))
+    }
+}
+/// Shrink of a `deathshrink` body `age` seconds after death.
+pub fn shrink_fade(age: f32) -> f32 {
+    (fade_steps(age, BODY_FADE_START) * FADE_AMOUNT).clamp(0., 1.)
+}
 const PIECE_FADE_STARTS: [f32; 2] = [10., 10.5];
 const FADE_STEP: f32 = 0.05;
 const FADE_AMOUNT: f32 = 0.03;
@@ -267,7 +290,7 @@ impl State {
     }
     /// Shrink of the dying body (one `_fadeout` chain started by `actorfade`).
     pub fn body_fade(&self) -> f32 {
-        (fade_steps(self.age, BODY_FADE_START) * FADE_AMOUNT).clamp(0., 1.)
+        shrink_fade(self.age)
     }
 }
 impl Fragment {
@@ -582,6 +605,16 @@ mod tests {
         assert_eq!(at(1.49).body_fade(), 0.);
         assert!((at(1.5).body_fade() - 0.03).abs() < 1e-5);
         assert!(at(BODY_END).body_fade() >= 1.);
+    }
+    #[test]
+    fn sinking_body_follows_deathsinkstart() {
+        assert_eq!(sink_duration(88.), 4.4);
+        assert_eq!(sink_duration(0.), 1.);
+        assert_eq!(sink_duration(300.), 1.);
+        assert_eq!(sink_depth(1.49, 88.), Some(0.));
+        assert_eq!(sink_depth(1.5, 88.), Some(1.));
+        assert!(sink_depth(5.89, 88.).is_some());
+        assert_eq!(sink_depth(5.9, 88.), None);
     }
     #[test]
     fn piece_obeys_walls_pause_restoration_and_cleanup_without_respawn() {
