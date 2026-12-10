@@ -106,6 +106,8 @@ pub struct Insect {
     pub opponents: Opponents,
     pub notarget: bool,
     recoil: combat::Recoil,
+    #[serde(default)]
+    detour: combat::navigation::Detour,
     velocity: Vec3,
     placed: bool,
     contacts: u8,
@@ -143,6 +145,7 @@ impl Insect {
             opponents: Default::default(),
             notarget: false,
             recoil: Default::default(),
+            detour: Default::default(),
             velocity: Vec3::ZERO,
             placed: false,
             contacts: 0,
@@ -353,6 +356,22 @@ impl Insect {
     }
     fn walk(&mut self, world: &World, delta: Vec3, speed: f32) {
         let dir = delta.with_z(0.).normalize_or_zero();
+        if world.paths.is_some() {
+            // GetCloseToEnemy follows the native Chase path over the map's .pth graph.
+            let next = self.detour.walk_path(
+                world,
+                self.feet,
+                self.feet + delta.with_z(0.),
+                self.target(0).half,
+                speed.min(600.) * STEP * self.scale,
+                STEP,
+                0.,
+            );
+            if world.liquid_at(next + Vec3::Z * 2.) == 0 {
+                self.feet = next;
+            }
+            return;
+        }
         for angle in [0., 0.65, -0.65, 1.1, -1.1] {
             let next = combat::walk_body(
                 world,

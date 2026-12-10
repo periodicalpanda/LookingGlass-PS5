@@ -92,6 +92,8 @@ pub struct Automaton {
     steam_hits: u8,
     repeat: bool,
     recoil: Recoil,
+    #[serde(default)]
+    detour: combat::navigation::Detour,
     accumulator: f32,
     falling: f32,
     memory: f32,
@@ -122,6 +124,7 @@ impl Automaton {
             steam_hits: 0,
             repeat: false,
             recoil: Default::default(),
+            detour: Default::default(),
             accumulator: 0.,
             falling: 0.,
             memory: 0.,
@@ -554,6 +557,19 @@ impl Automaton {
         }
     }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32) {
+        if world.paths.is_some() {
+            // GetCloseToEnemy follows the native Chase path over the map's .pth graph.
+            self.feet = self.detour.walk_path(
+                world,
+                self.feet,
+                self.feet + delta.truncate().extend(0.),
+                HALF * self.scale,
+                step * self.scale,
+                STEP,
+                72. * self.scale, // c_clockwork.tik eyeoffset "0 0 72"
+            );
+            return;
+        }
         for angle in [0., 0.65, -0.65, 1.1, -1.1] {
             let next = combat::walk_body_eye(
                 world,
