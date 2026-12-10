@@ -478,6 +478,12 @@ fn eligible(t: &Target) -> bool {
         && t.id != ALICE
         && !(crate::interaction::SHOT_BASE..crate::encounters::BASE).contains(&t.id)
 }
+/// Native Actor::CanSeeFrom for the Demon Dice monsters: c_demon_*.tik `eyeoffset "0 0 72"`, trace to
+/// the target's origin and then to the top of its box.
+fn demon_sees(world: &World, feet: Vec3, t: &combat::Target) -> bool {
+    let target_feet = t.center - Vec3::Z * t.half.z;
+    crate::combat::can_see_from(world, feet, 72., target_feet + Vec3::Z * crate::movement::EYE_HEIGHT)
+}
 fn visible(world: &World, a: Vec3, b: Vec3) -> bool {
     let h = world.sweep(a, b, Vec3::splat(0.5));
     !h.start_solid && h.fraction >= 1.
@@ -1064,7 +1070,7 @@ impl State {
             // 1200, 360 degree fov, line of sight) for the 30 s enemy memory.
             let held = targets.iter().find(|t| Some(t.id) == d.target);
             if let Some(t) = held {
-                if t.center.distance(center) < 1200. && visible(ctx.world, center, t.center) {
+                if t.center.distance(center) < 1200. && demon_sees(ctx.world, d.feet, t) {
                     d.unseen = 0.;
                 } else {
                     d.unseen += STEP;
@@ -1075,7 +1081,7 @@ impl State {
                 targets
                     .iter()
                     .filter(|t| {
-                        t.center.distance(center) < 1200. && visible(ctx.world, center, t.center)
+                        t.center.distance(center) < 1200. && demon_sees(ctx.world, d.feet, t)
                     })
                     .min_by(|a, b| {
                         a.center
@@ -1093,7 +1099,7 @@ impl State {
                 let gap = (delta.abs() - d.target().half - t.half)
                     .max(Vec3::ZERO)
                     .length();
-                let sees = visible(ctx.world, center, t.center);
+                let sees = demon_sees(ctx.world, d.feet, t);
                 // Native RANGE condition (FUN_10006f90): strict 3D distance between the two
                 // entity origins (feet), not the gap between hulls.
                 let range = (t.center - Vec3::Z * t.half.z - d.feet).length();
