@@ -1,9 +1,7 @@
 //! Fixed-step prototype movement. Parameters are provisional, not recovered Alice physics.
 use crate::collision::World;
 use crate::water::Immersion;
-#[cfg(test)]
-use macroquad::prelude::vec3;
-use macroquad::prelude::{Quat, Vec2, Vec3};
+use macroquad::prelude::{vec3, Quat, Vec2, Vec3};
 
 pub const EYE_HEIGHT: f32 = 48.;
 pub const FIXED_DT: f32 = 1. / 120.;
