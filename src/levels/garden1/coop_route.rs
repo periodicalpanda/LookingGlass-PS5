@@ -542,13 +542,13 @@ mod clock_tests {
         let now = std::time::Instant::now();
         remote.accept(1, keys, now).unwrap();
         let (mut movement, input) = remote.sample(now);
-        movement.use_pressed |= input.rope_use(&player, &world);
+        input.apply_rope_use(&player, &world, &mut movement);
         player.tick(&world, movement);
         assert!(player.rope.is_some(), "A delayed grab detached the player");
         super::rope_edge("release", &mut keys).unwrap();
         remote.accept(2, keys, now).unwrap();
         let (mut movement, input) = remote.sample(now);
-        movement.use_pressed |= input.rope_use(&player, &world);
+        input.apply_rope_use(&player, &world, &mut movement);
         player.tick(&world, movement);
         assert!(player.rope.is_none(), "The intended release was lost");
         assert_eq!(keys.uses, 0);

@@ -598,6 +598,9 @@ impl Pandemonium {
     pub fn release_rope(&mut self) {
         self.state.grip = None;
     }
+    pub fn gripping(&self) -> bool {
+        self.state.grip.is_some()
+    }
     pub fn controlled(&self) -> bool {
         self.cinematic() || self.state.grip.is_some()
     }
@@ -605,7 +608,7 @@ impl Pandemonium {
         if self.cinematic() {
             None
         } else if self.state.grip.is_some() {
-            Some("E release rope / Space up / Ctrl down / WASD swing")
+            Some("Space release rope / hold E climb up / Ctrl down / WASD swing")
         } else {
             self.near_rope(world, eye).map(|_| "E grab rope")
         }
@@ -633,7 +636,7 @@ impl Pandemonium {
         }
         if use_pressed
             && !self.cinematic()
-            && self.state.grip.take().is_none()
+            && self.state.grip.is_none()
             && player.knockback_time <= 0.
         {
             if let Some(index) = self.near_rope(world, player.eye()) {
@@ -684,6 +687,17 @@ impl Pandemonium {
         if player.knockback_time > 0. && self.state.grip.is_some() {
             self.release_rope();
             player.script_motion = 0;
+            return false;
+        }
+        // Native ROPE_* states: +JUMP releases (Rope::Release launch forward * 100, +300 up).
+        if input.jump && self.state.grip.is_some() {
+            let facing = player.script_facing;
+            self.release_rope();
+            player.script_motion = 0;
+            player.velocity += vec3(facing.cos(), facing.sin(), 0.)
+                * crate::movement::ROPE_RELEASE_FORWARD
+                + Vec3::Z * crate::movement::ROPE_RELEASE_UP;
+            player.knockback_time = 0.2;
             return false;
         }
         let Some(grip) = &mut self.state.grip else {
