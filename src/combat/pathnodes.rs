@@ -207,8 +207,11 @@ pub(crate) struct Chase {
     recover: f32,
     #[serde(default)]
     heading: [f32; 2],
+    /// Previous two headings as degrees + 1 (0 = none).
     #[serde(default)]
     prev: [i16; 2],
+    #[serde(skip)]
+    facing: Option<f32>,
     /// Set when a jump node was reached: the launch velocity for the actor.
     #[serde(skip)]
     jump: Option<Vec3>,
@@ -384,19 +387,36 @@ impl Chase {
         self.replan = 0.;
         feet
     }
-    /// Chase::ChooseRandomDirection (0x100eaac0): headings in 20 degree steps out to +-180 from
-    /// the facing, a 140 unit clear trace each with ground at 32 units, longest clear fraction
-    /// wins (first above 0.9 returns at once), never one of the two previous headings.
+    /// Owner's current yaw (radians), the base of ChooseRandomDirection (actor +0xa0).
+    pub fn set_facing(&mut self, yaw: Option<f32>) {
+        self.facing = yaw;
+    }
+    /// Chase::ChooseRandomDirection (0x100eaac0). The base is int(actor yaw in degrees); the
+    /// candidates are base - o then base + o for o = 0, 20 .. 180 (the +180 one is taken from the
+    /// unrounded yaw). Each gets a 140 unit clear trace with ground at 32 units; the longest
+    /// clear fraction wins (first above 0.9 returns at once); a candidate equal to one of the two
+    /// previous headings (+0x230, +0x23c) is skipped.
     fn start_recovery(&mut self, world: &World, feet: Vec3, goal: Vec3, half: Vec3) -> Option<Vec3> {
-        let face = (goal - feet).truncate().to_array();
-        let base = face[1].atan2(face[0]);
-        let mut best: Option<(i16, f32)> = None;
-        let steps = [0i16, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9];
-        for k in steps {
-            if self.prev.contains(&k) && k != 9 {
+        let yaw_deg = match self.facing {
+            Some(y) => y.to_degrees(),
+            None => {
+                let f = (goal - feet).truncate();
+                f.y.atan2(f.x).to_degrees()
+            }
+        };
+        let base = yaw_deg as i32;
+        let mut best: Option<(f32, f32)> = None;
+        let mut candidates = vec![base as f32];
+        for o in (20..=180).step_by(20) {
+            candidates.push((base - o) as f32);
+            candidates.push(if o == 180 { yaw_deg + o as f32 } else { (base + o) as f32 });
+        }
+        'search: for deg in candidates {
+            let key = (deg.round() as i32).rem_euclid(360) as i16 + 1;
+            if self.prev.contains(&key) {
                 continue;
             }
-            let a = base + (k as f32 * 20.).to_radians();
+            let a = deg.to_radians();
             let d = Vec3::new(a.cos(), a.sin(), 0.);
             let from = feet + Vec3::Z * (half.z + 0.1);
             let t = world.move_sweep(from, from + d * 140., half);
@@ -410,15 +430,15 @@ impl Chase {
             }
             let f = t.fraction;
             if best.map_or(true, |(_, bf)| f > bf) {
-                best = Some((k, f));
+                best = Some((deg, f));
             }
             if f > 0.9 {
-                break;
+                break 'search;
             }
         }
-        let (k, _) = best?;
-        self.prev = [k, self.prev[0]];
-        let a = base + (k as f32 * 20.).to_radians();
+        let (deg, _) = best?;
+        self.prev = [(deg.round() as i32).rem_euclid(360) as i16 + 1, self.prev[0]];
+        let a = deg.to_radians();
         self.heading = [a.cos(), a.sin()];
         self.recover = 2.;
         self.blocked = 0;

@@ -26,6 +26,10 @@ impl Detour {
     pub fn graph(&self) -> Option<&std::sync::Arc<pathnodes::PathGraph>> {
         self.graph.as_ref()
     }
+    /// The owner's yaw, the base heading of the native random wander.
+    pub fn set_facing(&mut self, yaw: f32) {
+        self.chase.set_facing(Some(yaw));
+    }
     pub fn set_graph(&mut self, graph: Option<std::sync::Arc<pathnodes::PathGraph>>) {
         self.graph = graph;
     }

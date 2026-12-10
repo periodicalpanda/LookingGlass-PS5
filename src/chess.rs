@@ -727,6 +727,7 @@ impl Piece {
             // Direct step first, then the persistent A* detour when the hull is blocked.
             let before = self.feet;
             let goal = self.feet + delta;
+            self.detour.set_facing(self.yaw);
             self.feet = self.detour.walk_path(
                 world,
                 self.feet,
