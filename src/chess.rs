@@ -682,12 +682,13 @@ impl Piece {
             _ => {}
         }
     }
-    /// Set LG_CHESS_LOG=1 to append bishop positions to chess_debug.log (4 lines a second).
+    /// Appends bishop positions to chess_debug.log next to the exe (4 lines a second, temporary).
     fn debug_log(&mut self, dt: f32) {
         use std::sync::atomic::{AtomicU32, Ordering};
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         static CLOCK: AtomicU32 = AtomicU32::new(0);
-        if self.kind != Kind::Bishop || !*ENABLED.get_or_init(|| std::env::var_os("LG_CHESS_LOG").is_some()) {
+        let _ = &ENABLED;
+        if self.kind != Kind::Bishop {
             return;
         }
         let t = f32::from_bits(CLOCK.load(Ordering::Relaxed)) + dt;
@@ -697,7 +698,16 @@ impl Piece {
         }
         CLOCK.store(0f32.to_bits(), Ordering::Relaxed);
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("chess_debug.log") {
+        static PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        let path = PATH.get_or_init(|| {
+            let p = std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(|d| d.join("chess_debug.log")))
+                .unwrap_or_else(|| "chess_debug.log".into());
+            eprintln!("chess bishop debug log: {}", p.display());
+            p
+        });
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
             let (following, recover, no_path, route) = self.detour.debug();
             let _ = writeln!(
                 f,
