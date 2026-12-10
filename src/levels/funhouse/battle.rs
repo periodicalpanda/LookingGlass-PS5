@@ -60,6 +60,8 @@ pub struct Boss {
     pain: f32,
     pain_wait: f32,
     choice_wait: f32,
+    #[serde(default)]
+    detour: combat::navigation::Detour,
 }
 impl Boss {
     pub fn new(id: usize, family: usize, mini: bool, p: Transform) -> Self {
@@ -89,6 +91,7 @@ impl Boss {
             pain: 0.,
             pain_wait: 0.,
             choice_wait: 2.,
+            detour: Default::default(),
         }
     }
     pub fn model(&self) -> &'static str {
@@ -328,7 +331,8 @@ impl Boss {
         let delta = eye - Vec3::Z * 56. - self.at;
         let distance = delta.truncate().length();
         let aim = delta.truncate().normalize_or_zero().extend(0.);
-        let tr = w.sweep(self.target().center, eye - Vec3::Z * 20., Vec3::ZERO);
+        // c_tweedle tiks set no eyeoffset: native CanSeeFrom traces from the actor origin.
+        let seen = combat::can_see_from(w, self.at, 0., eye);
         let visible = !notarget
             && distance
                 <= if self.family == 0 && !self.mini {
@@ -336,8 +340,7 @@ impl Boss {
                 } else {
                     1000.
                 }
-            && !tr.start_solid
-            && tr.fraction >= 1.
+            && seen
             // c_tweedle_dee/dum.tik `fov 300`; any action past Idle already has its enemy.
             && combat::in_fov(self.yaw, delta, 300., self.action != Action::Idle);
         if visible {
@@ -411,12 +414,14 @@ impl Boss {
                 }
                 if visible && matches!(self.action, Action::Walk | Action::Run) {
                     let speed = rig.clips[clip].distance / duration.max(0.01) * rig.def.scale;
-                    self.at = combat::walk_body(
-                        w,
-                        self.at,
-                        aim * speed.clamp(30., 220.) * STEP,
-                        self.half(),
-                    );
+                    let travel = speed.clamp(30., 220.) * STEP;
+                    self.at = if w.paths.is_some() {
+                        // GetCloseToEnemy follows the native Chase path over the map's .pth graph.
+                        let goal = self.at + aim * distance;
+                        self.detour.walk_path(w, self.at, goal, self.half(), travel, STEP, 0.)
+                    } else {
+                        combat::walk_body(w, self.at, aim * travel, self.half())
+                    };
                 }
             }
             Action::KnifeOut if done => self.set(Action::Walk),
