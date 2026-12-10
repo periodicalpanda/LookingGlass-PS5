@@ -2626,7 +2626,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         // before health is subtracted, so a lethal poison hit still runs it.
         let was_alive = stats.alive();
         stats.damage(feedback.damage);
-        if feedback.ignite && was_alive && stats.alive() {
+        if feedback.ignite > 0. && crate::combat::unit_roll() < feedback.ignite && was_alive && stats.alive() {
             alice.ignite();
         }
         let burn = alice.take_burn_damage();

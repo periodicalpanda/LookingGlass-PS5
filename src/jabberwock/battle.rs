@@ -899,11 +899,13 @@ impl Boss {
             );
             let wall = w.sweep(s.at, end, Vec3::splat(half));
             if let Some((id, f)) = hit {
-                out.strike(
+                // prj_jabberwock_breath is MOD fire (20% ignite); the eyestaff spiral is eyebeam (5%).
+                out.strike_burning(
                     id,
                     if s.spiral { 150. } else { 5. },
                     s.velocity.normalize_or_zero() * if s.spiral { 400. } else { 20. },
                     combat::DamageKind::Other,
+                    if s.spiral { 0.05 } else { 0.2 },
                 );
                 s.at = s.at.lerp(end, f);
                 s.ended = Some(s.age);

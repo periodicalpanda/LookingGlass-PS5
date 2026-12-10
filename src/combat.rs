@@ -272,7 +272,7 @@ pub struct Feedback {
     /// Alice took MOD poison damage this tick (starts the DrugFade view effect).
     pub poison: bool,
     /// Alice took a fireball (MOD firesword) hit: native Sentient_Status_Fire ignites her at 100%.
-    pub ignite: bool,
+    pub ignite: f32,
     pub will_drain: f32,
     pub cue_sounds: Vec<(String, Vec3)>,
     pub damage: f32,
@@ -311,7 +311,7 @@ impl Feedback {
             a.will_drain += b.will_drain;
         }
         self.poison |= other.poison;
-        self.ignite |= other.ignite;
+        self.ignite = self.ignite.max(other.ignite);
         self.damage += other.damage;
         self.impulse += other.impulse;
         self.will_drain += other.will_drain;
@@ -355,6 +355,13 @@ impl Feedback {
         self.strike(id, damage, impulse, DamageKind::Other);
         self.poison |= id != crate::dice::SUMMON;
     }
+    /// A hit whose native MOD rolls ignition (Sentient_Status_Fire): 0.2 for fire, 0.05 for eyebeam.
+    pub fn strike_burning(&mut self, id: usize, damage: f32, impulse: Vec3, kind: DamageKind, chance: f32) {
+        self.strike(id, damage, impulse, kind);
+        if damage > 0. && player_slot(id).is_none() && id != crate::dice::SUMMON {
+            self.ignite = self.ignite.max(chance);
+        }
+    }
     pub fn strike(&mut self, id: usize, damage: f32, impulse: Vec3, kind: DamageKind) {
         if let Some(slot) = player_slot(id) {
             self.players[slot].damage += damage;
@@ -369,7 +376,9 @@ impl Feedback {
         } else {
             self.damage += damage;
             self.impulse += impulse;
-            self.ignite |= damage > 0. && kind == DamageKind::FireSword;
+            if damage > 0. && kind == DamageKind::FireSword {
+                self.ignite = 1.;
+            }
         }
     }
 }
