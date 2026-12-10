@@ -523,8 +523,11 @@ impl Piece {
             self.last_seen - self.target(0).center
         };
         if pursuing && !matches!(self.phase, Phase::Pain | Phase::Block | Phase::BlockEnd) {
+            // Chase turns the body to its walking heading even with the enemy in sight, so a
+            // piece pacing a walkway only passes the CAN_SEE_ENEMY view cone when that heading
+            // points at the target (rchess1 rope bishop fires once per turn-around).
             let aim = match self.heading {
-                Some(h) if self.phase == Phase::Chase && !visible => h,
+                Some(h) if self.phase == Phase::Chase => h,
                 _ => toward.y.atan2(toward.x),
             };
             let turn = (aim - self.yaw + std::f32::consts::PI)
