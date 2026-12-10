@@ -58,9 +58,11 @@ fn sample_motion(previous: &mut Option<Vec2>, position: Vec2, capture: bool) -> 
         .replace(position)
         .map_or(Vec2::ZERO, |last| position - last)
 }
+/// Native PM_UpdateViewAngles (fgamex86 0x1004a530) clamps the pitch short to +-16000 of 65536 per turn.
+pub const PITCH_LIMIT: f32 = 16000. * std::f32::consts::TAU / 65536.;
 fn turn(delta: Vec2, yaw: &mut f32, pitch: &mut f32) {
     *yaw = (*yaw - delta.x * SENSITIVITY).rem_euclid(std::f32::consts::TAU);
-    *pitch = (*pitch - delta.y * SENSITIVITY).clamp(-1.5, 1.5);
+    *pitch = (*pitch - delta.y * SENSITIVITY).clamp(-PITCH_LIMIT, PITCH_LIMIT);
 }
 
 // Miniquad 0.4.8 explicitly does not release its desktop grab on focus loss, and
@@ -116,9 +118,9 @@ mod tests {
         turn(vec2(100., -50.), &mut yaw, &mut pitch);
         assert!((yaw - 0.75).abs() < 1e-6 && (pitch - 0.125).abs() < 1e-6);
         turn(vec2(0., -100000.), &mut yaw, &mut pitch);
-        assert_eq!(pitch, 1.5);
+        assert_eq!(pitch, PITCH_LIMIT);
         turn(vec2(0., 100000.), &mut yaw, &mut pitch);
-        assert_eq!(pitch, -1.5);
+        assert_eq!(pitch, -PITCH_LIMIT);
     }
     #[test]
     fn equal_mouse_distance_has_equal_turn_at_different_frame_rates() {

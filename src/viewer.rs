@@ -1859,7 +1859,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             if !scripted_view && held(KeyCode::Down) {
                 pitch -= dt;
             }
-            pitch = pitch.clamp(-1.5, 1.5);
+            pitch = pitch.clamp(-crate::look::PITCH_LIMIT, crate::look::PITCH_LIMIT);
             let forward = vec3(
                 yaw.cos() * pitch.cos(),
                 yaw.sin() * pitch.cos(),
