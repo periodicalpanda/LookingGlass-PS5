@@ -209,6 +209,8 @@ pub struct Piece {
     /// Planned detours around obstacles and step edges (shared with spiders/ants).
     #[serde(default)]
     detour: crate::combat::navigation::Detour,
+    #[serde(skip)]
+    log_clock: f32,
 }
 impl Piece {
     pub fn new(kind: Kind, feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
@@ -242,6 +244,7 @@ impl Piece {
             sight_cache: false,
             heading: None,
             detour: Default::default(),
+            log_clock: 0.,
         }
     }
     pub fn target(&self, id: usize) -> Target {
@@ -698,19 +701,11 @@ impl Piece {
         self.detour.set_graph(graph);
     }
     fn debug_log(&mut self, dt: f32, nodes: Option<usize>) {
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        static CLOCK: AtomicU32 = AtomicU32::new(0);
-        let _ = &ENABLED;
-        if self.kind != Kind::Bishop {
+        self.log_clock += dt;
+        if self.log_clock < 0.25 {
             return;
         }
-        let t = f32::from_bits(CLOCK.load(Ordering::Relaxed)) + dt;
-        if t < 0.25 {
-            CLOCK.store(t.to_bits(), Ordering::Relaxed);
-            return;
-        }
-        CLOCK.store(0f32.to_bits(), Ordering::Relaxed);
+        self.log_clock = 0.;
         use std::io::Write;
         static PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
         let path = PATH.get_or_init(|| {
@@ -725,8 +720,8 @@ impl Piece {
             let (following, recover, no_path, route) = self.detour.debug();
             let _ = writeln!(
                 f,
-                "pos {:.0} {:.0} {:.0} yaw {:.2} phase {:?} graph {:?} follow {} recover {:.1} nopath {} route {} sight {} cd {:.1}",
-                self.feet.x, self.feet.y, self.feet.z, self.yaw, self.phase, nodes, following, recover,
+                "{:?} pos {:.0} {:.0} {:.0} yaw {:.2} phase {:?} graph {:?} follow {} recover {:.1} nopath {} route {} sight {} cd {:.1}",
+                self.kind, self.feet.x, self.feet.y, self.feet.z, self.yaw, self.phase, nodes, following, recover,
                 no_path, route, self.sight_cache, self.beam_cooldown
             );
         }
