@@ -439,11 +439,10 @@ impl Boojum {
             .unwrap_or(eye - Vec3::Z * 64.);
         let delta = enemy - self.feet;
         let distance = delta.length();
-        let sight = world.sweep(center, eye, Vec3::splat(0.5));
+        let seen = crate::combat::can_see_from(world, self.feet, 0., eye);
         let facing = wrap180(delta.y.atan2(delta.x).to_degrees() - self.yaw.to_degrees()).abs();
         let sees = !notarget
-            && !sight.start_solid
-            && sight.fraction >= 1.
+            && seen
             && distance < 3000.
             && facing <= 135.;
         if notarget {

@@ -597,15 +597,12 @@ impl Magma {
         );
         let delta = aim - b.center;
         let distance = delta.length();
-        // Sight comes from head height: a low puddle in a sunken pool would otherwise be
-        // hidden behind the bank and never notice anyone standing at its edge.
-        let sight = b.center + Vec3::Z * 40. * self.scale;
-        let trace = world.sweep(sight, aim, Vec3::splat(0.5));
+        // c_magmamen.tik sets no eyeoffset: native CanSeeFrom traces from the actor origin.
+        let seen = combat::can_see_from(world, self.feet, 0., aim);
         // c_magmamen.tik sets no fov: the Actor default 150 degree cone applies until hunting.
         let visible = !notarget
             && distance < 800.
-            && !trace.start_solid
-            && trace.fraction >= 1.
+            && seen
             && combat::in_default_fov(self.yaw, delta, self.memory > 0.);
         // HAVE_ENEMY outlives sight for max_inactive_time: APPROACH keeps chasing the last
         // known position and only IDLE : !HAVE_ENEMY drops the hunt.
