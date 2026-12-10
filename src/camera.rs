@@ -5,7 +5,8 @@ use macroquad::prelude::*;
 mod handoff;
 pub use handoff::Handoff;
 
-const HALF: Vec3 = Vec3::splat(4.);
+/// Native ThirdPersonTrace boxes are -5..5 (cgamex86 0x30025a40: floats 0xc0a00000 / 0x40a00000).
+const HALF: Vec3 = Vec3::splat(5.);
 const RELEASE_DELAY: f32 = 0.12;
 /// Camera pivot height over the feet, measured live in the original (camera z - player z at level pitch).
 const NATIVE_PIVOT: f32 = 90.;
