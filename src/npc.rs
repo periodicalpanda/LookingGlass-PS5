@@ -2572,11 +2572,20 @@ impl Npcs {
             actor_world: {
                 let mut w = World::cast_world(map)?;
                 // The native PathNode graph; enemies that get stuck route over it.
-                w.paths = assets
-                    .read(&format!("maps/{name}.pth"))
+                let pth = assets.read(&format!("maps/{name}.pth"));
+                w.paths = pth
+                    .as_ref()
                     .ok()
-                    .and_then(|b| crate::combat::pathnodes::PathGraph::parse(&b))
+                    .and_then(|b| crate::combat::pathnodes::PathGraph::parse(b))
                     .map(std::sync::Arc::new);
+                eprintln!(
+                    "pathnodes maps/{name}.pth: {}",
+                    match (&pth, &w.paths) {
+                        (Err(e), _) => format!("read failed: {e}"),
+                        (Ok(b), None) => format!("{} bytes, parse failed", b.len()),
+                        (Ok(b), Some(g)) => format!("{} bytes, {} nodes", b.len(), g.pos.len()),
+                    }
+                );
                 Some(w)
             },
             resident_initial: actors.iter().map(|a| a.resident.clone()).collect(),
