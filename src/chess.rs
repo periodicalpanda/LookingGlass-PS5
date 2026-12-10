@@ -183,6 +183,12 @@ pub struct Piece {
     last_seen: Vec3,
     block_cooldown: f32,
     random: u32,
+    /// Native CAN_SEE_ENEMY (0x1000c600) polls: the result is cached until `sight_timer`
+    /// (now + 0.2 + rand * 0.1 s) runs out.
+    #[serde(default)]
+    sight_timer: f32,
+    #[serde(default)]
+    sight_cache: bool,
     /// Planned detours around obstacles and step edges (shared with spiders/ants).
     #[serde(default)]
     detour: crate::combat::navigation::Detour,
@@ -214,6 +220,8 @@ impl Piece {
             last_seen: feet,
             block_cooldown: 0.,
             random: seed as u32,
+            sight_timer: 0.,
+            sight_cache: false,
             detour: Default::default(),
         }
     }
@@ -479,11 +487,17 @@ impl Piece {
         );
         let delta = eye - self.target(0).center;
         let distance = delta.truncate().length();
-        let seen = crate::combat::can_see_from(world, self.feet, self.kind.eye() * self.scale, eye);
-        let visible = !notarget
-            && delta.length() < 800.
-            && seen
-            && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
+        // CAN_SEE_ENEMY is re-evaluated only every 0.2 to 0.3 s and always needs the view cone
+        // (0x10002690), also while hunting; pursuit itself does not depend on it.
+        self.sight_timer -= dt;
+        if self.sight_timer <= 0. {
+            self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
+            self.sight_timer = 0.2 + (self.random >> 16 & 0x7fff) as f32 / 32768. * 0.1;
+            self.sight_cache = delta.length() < 800.
+                && crate::combat::can_see_from(world, self.feet, self.kind.eye() * self.scale, eye)
+                && crate::combat::in_default_fov(self.yaw, delta, false);
+        }
+        let visible = !notarget && self.sight_cache;
         if visible {
             self.memory = crate::combat::MAX_INACTIVE_TIME;
             self.last_seen = eye;
