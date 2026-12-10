@@ -36,6 +36,8 @@ impl Grade {
         match self {
             Self::Small => 40.,
             Self::Medium => 20.,
+            // Mana::Start (fgamex86 0x10087790): Super waits 5.0 s (0x1015bdec) before morphing to Large.
+            Self::Super => 5.,
             _ => 10.,
         }
     }

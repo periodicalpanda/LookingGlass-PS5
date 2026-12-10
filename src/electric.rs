@@ -3,7 +3,8 @@ use crate::{assets::Assets, render_fx, texture};
 use anyhow::{Context, Result};
 use macroquad::prelude::*;
 use std::{collections::BTreeMap, rc::Rc};
-pub const LIFE: f32 = 0.5;
+/// Native MOD electric (0xc) posts `electrocute 0` 3.0 s after the hit (fgamex86 0x100E0F54, float 0x1015cd54).
+pub const LIFE: f32 = 3.;
 pub fn inactive(value: &f32) -> bool {
     *value == 0.
 }
