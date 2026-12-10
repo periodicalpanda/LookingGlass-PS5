@@ -91,6 +91,10 @@ impl Detour {
         }
         let delta = (aim - feet).with_z(0.).clamp_length_max(distance);
         if delta.length_squared() < 0.001 {
+            // Native stores the move result in actor +0x344 every frame (0x10022c7d); a move that
+            // goes nowhere is refused, so an actor standing with no route counts as blocked and
+            // Chase's blocked counter (0x100ed9fd) walks it on to the wander state.
+            self.chase.moved(false);
             return feet;
         }
         let next = walk_body_eye(world, feet, delta, half, eye);
