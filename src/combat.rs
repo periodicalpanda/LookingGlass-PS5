@@ -28,12 +28,15 @@ pub fn pain_roll(damage: f32, threshold: f32) -> bool {
     if ALWAYS_FLINCH.with(|f| f.get()) {
         return true;
     }
-    let roll = PAIN_RNG.with(|r| {
+    damage / threshold > unit_roll()
+}
+/// Native `(rand() & 0x7fff) / 32768`.
+pub fn unit_roll() -> f32 {
+    PAIN_RNG.with(|r| {
         let next = r.get().wrapping_mul(1664525).wrapping_add(1013904223);
         r.set(next);
         ((next >> 16) & 0x7fff) as f32 / 32768.
-    });
-    damage / threshold > roll
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -268,6 +271,8 @@ pub struct Feedback {
     pub players: [PlayerFeedback; 2],
     /// Alice took MOD poison damage this tick (starts the DrugFade view effect).
     pub poison: bool,
+    /// Alice took a fireball (MOD firesword) hit: native Sentient_Status_Fire ignites her at 100%.
+    pub ignite: bool,
     pub will_drain: f32,
     pub cue_sounds: Vec<(String, Vec3)>,
     pub damage: f32,
@@ -306,6 +311,7 @@ impl Feedback {
             a.will_drain += b.will_drain;
         }
         self.poison |= other.poison;
+        self.ignite |= other.ignite;
         self.damage += other.damage;
         self.impulse += other.impulse;
         self.will_drain += other.will_drain;
@@ -363,6 +369,7 @@ impl Feedback {
         } else {
             self.damage += damage;
             self.impulse += impulse;
+            self.ignite |= damage > 0. && kind == DamageKind::FireSword;
         }
     }
 }

@@ -2626,6 +2626,13 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         // before health is subtracted, so a lethal poison hit still runs it.
         let was_alive = stats.alive();
         stats.damage(feedback.damage);
+        if feedback.ignite && was_alive && stats.alive() {
+            alice.ignite();
+        }
+        let burn = alice.take_burn_damage();
+        if burn > 0. && stats.alive() {
+            stats.damage(burn);
+        }
         if feedback.poison && feedback.damage > 0. && was_alive {
             drug.start();
         }

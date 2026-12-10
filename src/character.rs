@@ -1437,6 +1437,13 @@ impl Character {
     pub fn dismiss_summon(&mut self) {
         self.visuals.dice.dismiss();
     }
+    /// A fireball hit sets Alice on fire (native Sentient_Status_Fire, 100% for MOD firesword).
+    pub fn ignite(&mut self) {
+        self.water_art.ignite(crate::combat::unit_roll(), crate::combat::unit_roll());
+    }
+    pub fn take_burn_damage(&mut self) -> f32 {
+        self.water_art.take_burn_damage()
+    }
     pub fn hit_summon(&mut self, hit: crate::combat::Hit) {
         self.visuals.dice.hit(hit);
     }
