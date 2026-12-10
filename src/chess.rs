@@ -182,6 +182,10 @@ pub struct Piece {
     pub(crate) memory: f32,
     last_seen: Vec3,
     block_cooldown: f32,
+    /// Native rope bishop: attack behaviour 1BA8061C starts once per ~8.9 s pacing loop
+    /// (live reads at t=5.7/14.7/23.5 s), never back to back.
+    #[serde(default)]
+    beam_cooldown: f32,
     random: u32,
     /// Native CAN_SEE_ENEMY (0x1000c600) polls: the result is cached until `sight_timer`
     /// (now + 0.2 + rand * 0.1 s) runs out.
@@ -223,6 +227,7 @@ impl Piece {
             memory: 0.,
             last_seen: feet,
             block_cooldown: 0.,
+            beam_cooldown: 0.,
             random: seed as u32,
             sight_timer: 0.,
             sight_cache: false,
@@ -495,6 +500,7 @@ impl Piece {
         // CAN_SEE_ENEMY is re-evaluated only every 0.2 to 0.3 s and always needs the view cone
         // (0x10002690), also while hunting; pursuit itself does not depend on it.
         self.sight_timer -= dt;
+        self.beam_cooldown = (self.beam_cooldown - dt).max(0.);
         if self.sight_timer <= 0. {
             self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
             self.sight_timer = 0.2 + (self.random >> 16 & 0x7fff) as f32 / 32768. * 0.1;
@@ -643,7 +649,9 @@ impl Piece {
                     && self.kind == Kind::Bishop
                     && distance <= 500.
                     && self.time >= 0.35
+                    && self.beam_cooldown == 0.
                 {
+                    self.beam_cooldown = 8.9;
                     self.set(Phase::Beam);
                 } else if visible
                     && facing
