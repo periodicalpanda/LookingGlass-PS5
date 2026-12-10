@@ -89,6 +89,9 @@ impl Detour {
         self.chase.moved(ok);
         if ok { next } else { feet }
     }
+    pub fn debug(&self) -> (bool, f32, bool, usize) {
+        self.chase.debug()
+    }
     /// Native NO_PATH condition for the last `walk_path`.
     pub fn no_path(&self) -> bool {
         self.chase.no_path()

@@ -244,6 +244,10 @@ impl Chase {
     pub fn no_path(&self) -> bool {
         self.no_path
     }
+    /// Debug summary: (following route, recovery seconds left, no_path, route length).
+    pub fn debug(&self) -> (bool, f32, bool, usize) {
+        (self.following, self.recover, self.no_path, self.path.len())
+    }
     /// A launch velocity if the last `aim` reached a jump node.
     pub fn take_jump(&mut self) -> Option<Vec3> {
         self.jump.take()

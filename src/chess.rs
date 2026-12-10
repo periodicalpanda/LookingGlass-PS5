@@ -434,6 +434,7 @@ impl Piece {
             return;
         }
         self.accumulator += dt.min(0.1);
+        self.debug_log(dt);
         while self.accumulator + 0.000001 >= 1. / 120. {
             self.accumulator = (self.accumulator - 1. / 120.).max(0.);
             if let Some(delay) = &mut self.spawn_delay {
@@ -679,6 +680,31 @@ impl Piece {
             }
             Phase::Chase if !pursuing => self.set(Phase::Idle),
             _ => {}
+        }
+    }
+    /// Set LG_CHESS_LOG=1 to append bishop positions to chess_debug.log (4 lines a second).
+    fn debug_log(&mut self, dt: f32) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        static CLOCK: AtomicU32 = AtomicU32::new(0);
+        if self.kind != Kind::Bishop || !*ENABLED.get_or_init(|| std::env::var_os("LG_CHESS_LOG").is_some()) {
+            return;
+        }
+        let t = f32::from_bits(CLOCK.load(Ordering::Relaxed)) + dt;
+        if t < 0.25 {
+            CLOCK.store(t.to_bits(), Ordering::Relaxed);
+            return;
+        }
+        CLOCK.store(0f32.to_bits(), Ordering::Relaxed);
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("chess_debug.log") {
+            let (following, recover, no_path, route) = self.detour.debug();
+            let _ = writeln!(
+                f,
+                "pos {:.0} {:.0} {:.0} yaw {:.2} phase {:?} follow {} recover {:.1} nopath {} route {} sight {} cd {:.1}",
+                self.feet.x, self.feet.y, self.feet.z, self.yaw, self.phase, following, recover,
+                no_path, route, self.sight_cache, self.beam_cooldown
+            );
         }
     }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32, sidestep: bool) -> bool {
