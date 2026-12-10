@@ -74,7 +74,12 @@ impl Blast {
                     id: target.id,
                     damage: damage * falloff * if self_hit { 0.5 } else { 1. },
                     kind,
-                    knockback: offset.normalize_or_zero() * knockback * falloff,
+                    // Sentient::EventDamage (fgamex86 0x100e141d, float 0x10162500): a splash that
+                    // hits its own attacker pushes with 0.25 of the force.
+                    knockback: offset.normalize_or_zero()
+                        * knockback
+                        * falloff
+                        * if self_hit { 0.25 } else { 1. },
                 })
             })
             .collect()
