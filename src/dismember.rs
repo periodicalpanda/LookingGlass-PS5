@@ -12,6 +12,10 @@ pub const CUT_FRAME_TIME: f32 = 0.05;
 pub const LIFE: f32 = 11.05;
 pub const BODY_FADE_START: f32 = 1.5;
 pub const BODY_END: f32 = 3.15;
+/// Shrink of a dead body `age` seconds after death (native `actorfade` -> `_fadeout`).
+pub fn shrink_fade(age: f32) -> f32 {
+    (fade_steps(age, BODY_FADE_START) * FADE_AMOUNT).clamp(0., 1.)
+}
 const PIECE_FADE_STARTS: [f32; 2] = [10., 10.5];
 const FADE_STEP: f32 = 0.05;
 const FADE_AMOUNT: f32 = 0.03;
@@ -267,7 +271,7 @@ impl State {
     }
     /// Shrink of the dying body (one `_fadeout` chain started by `actorfade`).
     pub fn body_fade(&self) -> f32 {
-        (fade_steps(self.age, BODY_FADE_START) * FADE_AMOUNT).clamp(0., 1.)
+        shrink_fade(self.age)
     }
 }
 impl Fragment {

@@ -299,13 +299,15 @@ impl Guard {
             self.time
         }
     }
-    pub fn fade(&self, rig: &impl Rig) -> f32 {
+    pub fn fade(&self, _rig: &impl Rig) -> f32 {
         if self.health > 0. {
             1.
         } else if self.frozen {
             (3. - self.time).clamp(0., 1.)
         } else {
-            (1. - (self.time - rig.duration(self.kind.model(), self.clip())) / 2.).clamp(0., 1.)
+            // deathshrink and deathsink share one native handler (flag 0x1b), so Heart and Spade
+            // both shrink: `actorfade` 1.5 s after death, then `_fadeout` steps of 0.03 per 0.05 s.
+            1. - dismember::shrink_fade(self.time)
         }
     }
     fn sound(&self) -> Option<&'static str> {

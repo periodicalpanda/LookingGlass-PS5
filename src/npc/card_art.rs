@@ -189,13 +189,8 @@ impl Model {
                 .events
                 .visual(g.clip(), time, clip.duration(), clip.frame_time, g.loops());
         if fade > 0. {
-            let mut feet = g.feet;
-            let scale = if g.kind == Kind::Heart || g.frozen {
-                g.scale * fade
-            } else {
-                feet.z -= (1. - fade) * 100. * g.scale;
-                g.scale
-            };
+            let feet = g.feet;
+            let scale = g.scale * fade;
             material.bind();
             self.draw_pose(
                 &local,
