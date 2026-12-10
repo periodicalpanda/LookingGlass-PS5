@@ -31,6 +31,9 @@ fn slide_particle(world: &World, from: Vec3, to: Vec3, velocity: Vec3) -> (Vec3,
     (position, crate::movement::constrain(velocity, &normals))
 }
 
+pub const ROPE_CLIMB_UP: f32 = (19.42 + 19.15) / 1.0;
+pub const ROPE_CLIMB_DOWN: f32 = (21.45 + 19.19) / 0.9;
+
 /// Both rope controllers use the same collision response. Resolve climbing
 /// separately so an inward swing cannot cancel an otherwise clear ascent.
 #[allow(clippy::too_many_arguments)]
@@ -46,7 +49,11 @@ pub fn step_grip(
 ) {
     let center = anchor - Vec3::Z * 40.;
     let radial = (*feet - center).normalize_or_zero();
-    let wanted = (*length - input.rise * 100. * dt).clamp(32., max_length);
+    // Native climbing is the alternating rope_climb_* strokes (models/alice/*.ska, tik
+    // default_angles): up-right/up-left move totaldelta.z +19.42 / +19.15 in 0.5 s each
+    // (38.6 u/s), down-left/down-right -21.45 / -19.19 in 0.45 s each (45.2 u/s).
+    let rate = if input.rise > 0. { ROPE_CLIMB_UP } else { ROPE_CLIMB_DOWN };
+    let wanted = (*length - input.rise * rate * dt).clamp(32., max_length);
     let end = center + radial * wanted;
     let hit = world.body_trace(*feet, end);
     if !hit.start_solid {
@@ -441,7 +448,8 @@ mod tests {
             assert!(world.body_clear(feet));
             assert!(((feet + Vec3::Z * 40.).distance(anchor) - length).abs() < 0.01);
         }
-        assert!(feet.z > original.z + 60. && feet.y > 30., "{feet:?}");
+        // Native climb is about 38.6 u/s up, so 0.75 s gains roughly 29 units.
+        assert!(feet.z > original.z + 25. && feet.y > 30., "{feet:?}");
         let before = feet;
         for _ in 0..90 {
             step_grip(

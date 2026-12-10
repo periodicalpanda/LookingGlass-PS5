@@ -534,7 +534,7 @@ mod tests {
         assert!(p.rope.is_some());
         let mut restored: Player =
             serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
-        for _ in 0..120 {
+        for _ in 0..300 {
             let input = Controls {
                 rise: 1.,
                 wish: Vec2::Y,
