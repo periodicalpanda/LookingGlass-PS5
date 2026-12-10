@@ -128,6 +128,13 @@ impl Input {
         if player.rope.is_some() { self.rope_edges[1] > 0 }
         else { self.rope_edges[0] > 0 && player.rope_prompt(world) == Some("E grab rope") }
     }
+    /// Fold the sampled rope edges into host controls. A release edge is native +JUMP
+    /// (ROPE_RELEASE); a grab edge is USE.
+    pub fn apply_rope_use(&self, player: &crate::movement::Player, world: &crate::collision::World,
+        movement: &mut crate::movement::Controls) {
+        if !self.rope_use(player, world) { return; }
+        if player.rope.is_some() { movement.jump = true; } else { movement.use_pressed = true; }
+    }
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.wish.is_finite()
@@ -331,16 +338,16 @@ mod tests {
         let received:Input = serde_json::from_slice(&serde_json::to_vec(&keys).unwrap()).unwrap();
         latch.accept(1,received,now).unwrap();
         let (mut movement,input) = latch.sample(now);
-        movement.use_pressed |= input.rope_use(&player,&world);
-        assert!(!movement.use_pressed);
+        input.apply_rope_use(&player,&world,&mut movement);
+        assert!(!movement.use_pressed && !movement.jump);
         player.tick(&world,movement);
         assert!(player.rope.is_some(), "A delayed grab released an automatic grip");
         keys.uses += 1; keys.classify_rope_use(0,&player,&world,false);
         assert_eq!((keys.uses,keys.rope_edges),(0,[1,1]));
         latch.accept(2,keys,now).unwrap();
         let (mut movement,input) = latch.sample(now);
-        movement.use_pressed |= input.rope_use(&player,&world);
-        assert!(movement.use_pressed); player.tick(&world,movement);
+        input.apply_rope_use(&player,&world,&mut movement);
+        assert!(movement.jump); player.tick(&world,movement);
         assert!(player.rope.is_none());
         assert!(!input.rope_use(&player,&world), "A delayed release cannot become a grab");
         latch.accept(3,keys,now).unwrap();

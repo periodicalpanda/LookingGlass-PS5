@@ -84,6 +84,13 @@ const WATER_ACCELERATE: f32 = 6.;
 const SWIM_SCALE: f32 = 0.5;
 /// Native PM_CheckWaterJump (FUN_100486e0): look 80 units ahead (flat yaw), at viewheight - 16,
 /// then 48 higher; launch with 150 forward and 600 up for at most 2000 ms.
+/// Native Rope::Release (fgamex86 0x100ccf90): regrab cooldown level.time + 1.0.
+const ROPE_COOLDOWN: f32 = 1.;
+/// Rope::Release launch: the rider keeps the swing and gains forward * 100 and +300 up.
+pub const ROPE_RELEASE_FORWARD: f32 = 100.;
+pub const ROPE_RELEASE_UP: f32 = 300.;
+/// Rope::Grab (0x100cce70): the rope must lie within dot > 0.6 of the horizontal facing.
+const ROPE_GRAB_CONE: f32 = 0.6;
 const WATER_JUMP_REACH: f32 = 80.;
 const WATER_JUMP_LIFT: f32 = 48.;
 const WATER_JUMP_FORWARD: f32 = 150.;
@@ -210,7 +217,7 @@ impl Player {
         anyhow::ensure!(
             (0.0..=0.1).contains(&self.updraft_time)
                 && (0.0..=WATER_JUMP_TIME).contains(&self.water_jump)
-                && (0.0..=0.5).contains(&self.rope_cooldown)
+                && (0.0..=ROPE_COOLDOWN).contains(&self.rope_cooldown)
                 && (0.0..=0.25).contains(&self.knockback_time)
                 && self.rope.as_ref().is_none_or(|r| r.length.is_finite()
                     && r.length >= 32.
@@ -287,7 +294,7 @@ impl Player {
     }
     pub fn release_rope(&mut self) {
         self.rope = None;
-        self.rope_cooldown = 0.5;
+        self.rope_cooldown = ROPE_COOLDOWN;
         if self.script_motion == 1 {
             self.script_motion = 0;
         }
@@ -310,7 +317,7 @@ impl Player {
         if self.ledge.is_some() {
             Some("Forward or Space pull up / A-D move along edge / Back or Ctrl let go")
         } else if self.rope.is_some() {
-            Some("E release rope / Space up / Ctrl down / WASD swing")
+            Some("Space release rope / hold E climb up / Ctrl down / WASD swing")
         } else {
             world
                 .traversal
@@ -343,11 +350,13 @@ impl Player {
         Ok(())
     }
     fn tick_rope(&mut self, world: &World, input: Controls) -> bool {
-        if input.use_pressed && self.rope.is_some() {
+        // Native alice_torso.st ROPE_* states: +JUMP is ROPE_RELEASE, USE climbs up (the viewer
+        // maps held E to `rise`), CROUCH down. Rope::Release adds forward * 100 and +300 up.
+        if input.jump && self.rope.is_some() {
+            let facing = self.script_facing;
             self.release_rope();
-            if input.rise > 0. {
-                self.velocity.z = self.velocity.z.max(JUMP_SPEED);
-            }
+            self.velocity +=
+                vec3(facing.cos(), facing.sin(), 0.) * ROPE_RELEASE_FORWARD + Vec3::Z * ROPE_RELEASE_UP;
             self.knockback_time = 0.2;
             return false;
         }
@@ -360,6 +369,12 @@ impl Player {
                     if input.use_pressed { 76. } else { 28. },
                 ) {
                     let hand = self.feet + Vec3::Z * 40.;
+                    let facing = input.facing.truncate().normalize_or_zero();
+                    let toward = (r.anchor - hand).truncate().normalize_or_zero();
+                    // Unknown facing (zero) skips the cone, as scripted drivers have no view.
+                    if facing != Vec2::ZERO && toward.dot(facing) <= ROPE_GRAB_CONE {
+                        return false;
+                    }
                     let length = hand.distance(r.anchor).clamp(32., r.length);
                     let end =
                         r.anchor + (hand - r.anchor).normalize_or_zero() * length - Vec3::Z * 40.;
@@ -699,8 +714,16 @@ impl Player {
             self.velocity -= self.ground_normal * self.velocity.dot(self.ground_normal);
             if !previous_ground {
                 self.landings += 1;
-                self.landing_speed =
-                    (-velocity.z).max(0.) * if self.immersion.level > 0 { 0.5 } else { 1. };
+                // Native PM_CrashLand (fgamex86 0x1004a2e0) scales the impact (vz^2 * 0.0001) by
+                // 0.5 at water level 1, 0.25 at level 2 and skips it at level 3; the speed
+                // handed to `Stats::fall` is its square root.
+                self.landing_speed = (-velocity.z).max(0.)
+                    * match self.immersion.level {
+                        0 => 1.,
+                        1 => 0.5_f32.sqrt(),
+                        2 => 0.5,
+                        _ => 0.,
+                    };
             }
         }
         self.immersion = Immersion::sample(world, self.feet);
@@ -1675,5 +1698,19 @@ mod tests {
             assert!(world.body_clear(p.feet));
         }
         assert!(p.feet.x > 84. && p.feet.x < 85. && p.feet.y > 84. && p.feet.y < 85.);
+    }
+}
+
+impl Player {
+    /// Native `PAIN CHANCE "0.1"` in every ROPE_* torso state: a hurt rider loses the grip when
+    /// `roll` (uniform in 0..1) is below 0.1.
+    pub fn rope_pain(&mut self, roll: f32) -> bool {
+        if self.rope.is_some() && roll < 0.1 {
+            self.release_rope();
+            self.script_motion = 0;
+            self.knockback_time = 0.2;
+            return true;
+        }
+        false
     }
 }

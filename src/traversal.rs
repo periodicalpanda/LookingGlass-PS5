@@ -553,7 +553,7 @@ mod tests {
         p.tick(
             &w,
             Controls {
-                use_pressed: true,
+                jump: true,
                 ..Default::default()
             },
         );

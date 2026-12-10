@@ -702,6 +702,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
     let mut flying = options.fly || spawn.is_none();
     // Some map starts still expect a cinematic or scripted moving support.
     let mut spawn_landing = true;
+    let mut rope_sanity = f32::MAX;
+    let mut rope_rng = 0x9E37_79B9_7F4A_7C15_u64;
     let mut player = spawn.unwrap_or_else(|| Player::new(pos - Vec3::Z * EYE_HEIGHT));
     let mut alice = Character::load(&mut assets).context("Loading Alice's character")?;
     let mut aim_pointer = crate::targeting::Pointer::load(&mut assets)?;
@@ -1993,6 +1995,24 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 if held(KeyCode::A) {
                     wish -= right;
                 }
+                // Native alice_torso.st ROPE_*: a hurt rider loses the grip 10% of the time.
+                let hurt = stats.sanity() < rope_sanity;
+                rope_sanity = stats.sanity();
+                let gripping = player.rope.is_some()
+                    || interactions.pandemonium.as_ref().is_some_and(|p| p.gripping());
+                if hurt && gripping {
+                    rope_rng ^= rope_rng << 13;
+                    rope_rng ^= rope_rng >> 7;
+                    rope_rng ^= rope_rng << 17;
+                    let roll = (rope_rng >> 40) as f32 / (1u64 << 24) as f32;
+                    if roll < 0.1 {
+                        player.rope_pain(0.);
+                        if let Some(p) = interactions.pandemonium.as_mut() {
+                            p.release_rope();
+                        }
+                        player.script_motion = 0;
+                    }
+                }
                 let mut control = Controls {
                     use_pressed: use_pressed
                         && matches!(owner, UseOwner::SharedRope | UseOwner::Traversal),
@@ -2004,6 +2024,11 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     jump: !overlay_before && pressed(KeyCode::Space),
                     run: preferences.run(held(KeyCode::LeftShift)),
                 };
+                if gripping {
+                    // Native ROPE_HANG: USE climbs up, CROUCH down; Space (+JUMP) releases.
+                    control.rise =
+                        f32::from(held(KeyCode::E)) - f32::from(held(KeyCode::LeftControl));
+                }
                 interactions.filter_level_controls(&mut control);
                 let controlled = interactions
                     .pandemonium

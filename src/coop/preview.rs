@@ -510,7 +510,13 @@ pub async fn run(assets: &mut Assets, options: &Options, launch: &Launch) -> Res
             let sideways = axes.x + f32::from(held(KeyCode::D)) - f32::from(held(KeyCode::A));
             keys.wish = (flat * forward + right * sideways).clamp_length_max(1.);
             keys.swim = (direction * forward + right.extend(0.) * sideways).clamp_length_max(1.);
-            keys.rise = f32::from(held(KeyCode::Space)) - f32::from(held(KeyCode::LeftControl));
+            // Native rope states: held USE climbs, CROUCH descends; Space releases instead.
+            let on_rope = display.as_ref().is_some_and(|f| f.players[local.index()].player.rope.is_some());
+            keys.rise = if on_rope {
+                f32::from(held(KeyCode::E)) - f32::from(held(KeyCode::LeftControl))
+            } else {
+                f32::from(held(KeyCode::Space)) - f32::from(held(KeyCode::LeftControl))
+            };
             keys.run = input_active && prefs.run(held(KeyCode::LeftShift));
             keys.yaw = (yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
             keys.pitch = pitch;

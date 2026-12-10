@@ -35,8 +35,10 @@ impl Liquid {
     }
     pub fn damage_per_second(self) -> f32 {
         match self {
-            Self::Slime => 8.,
-            Self::Lava => 25.,
+            // fgamex86 Player::WorldEffects 0x100b75b8: lava 10 x level every 0.2 s, slime 3 x level
+            // every 0.4 s.
+            Self::Slime => 7.5,
+            Self::Lava => 50.,
             _ => 0.,
         }
     }
@@ -520,7 +522,7 @@ mod tests {
             for _ in 0..fps {
                 clock.advance(1. / fps as f64, &w, &mut p, input);
             }
-            assert!((p.liquid_damage - 24.).abs() < 0.001);
+            assert!((p.liquid_damage - 22.5).abs() < 0.001);
             let before = (p.feet, p.liquid_damage);
             clock.pause();
             clock.advance(0., &w, &mut p, input);

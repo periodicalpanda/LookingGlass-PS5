@@ -191,7 +191,7 @@ impl Arena {
                 }
             }
             if !self.stage.story.busy() {
-                movement.use_pressed |= input.rope_use(&body.player, world);
+                input.apply_rope_use(&body.player, world, movement);
             }
             if character.attack_movement_locked() || character.ice_locked() {
                 *movement = Controls::default();
