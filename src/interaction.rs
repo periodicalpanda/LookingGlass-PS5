@@ -172,6 +172,9 @@ struct Door {
     locked: bool,
     collider: Collider,
     sound: Option<String>,
+    /// Native `wait`: seconds the door stays open before it closes itself (0 = stays open).
+    wait: f32,
+    close_in: f32,
 }
 impl Door {
     fn rotation(&self) -> Quat {
@@ -344,6 +347,9 @@ impl Interactions {
                     locked: flags & 4096 != 0,
                     collider: Collider::model(map, index, origin, Quat::IDENTITY, true)?,
                     sound: e.get("sound_move").cloned(),
+                    // DoorOpened (fgamex86 0x100623b0): schedules the close event after `wait` when wait > 0 and the door is not a TOGGLE (0x20), or is flagged 0x1000.
+                    wait: if flags & 0x20 == 0 || flags & 0x1000 != 0 { value(e, "wait", 0.).max(0.) } else { 0. },
+                    close_in: 0.,
                 });
                 continue;
             }
@@ -1423,6 +1429,17 @@ impl Interactions {
             }
             let delta = (d.target - d.angle).clamp(-90. * dt / d.duration, 90. * dt / d.duration);
             if delta.abs() < 1e-5 {
+                if d.wait > 0. && d.target.abs() >= 1. {
+                    if d.close_in <= 0. {
+                        d.close_in = d.wait;
+                    }
+                    d.close_in -= dt;
+                    if d.close_in <= 0. {
+                        d.target = 0.;
+                    }
+                } else {
+                    d.close_in = 0.;
+                }
                 continue;
             }
             // Sample the swept arc to avoid trapping or sweeping a leaf through Alice.
