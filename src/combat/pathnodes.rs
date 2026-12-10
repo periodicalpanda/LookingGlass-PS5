@@ -216,6 +216,13 @@ pub(crate) struct Chase {
     /// build fails): true while the last route request found nothing.
     #[serde(default)]
     no_path: bool,
+    /// Native +0x1d0: seconds until the straight walk to the enemy is tested again (interval
+    /// +0x214 = 2.0, ctor 0x100ecdb0).
+    #[serde(default)]
+    check: f32,
+    /// Last move (TryMove code +0x344) was refused; it persists while the actor stands still.
+    #[serde(default)]
+    last_blocked: bool,
 }
 /// Jump::Begin (0x100ec8b0) -> Actor jump solver 0x1000bd80: horizontal speed (Jump +0x40, default
 /// 200; JumpAttack passes its first argument), flight time = distance / speed,
@@ -246,6 +253,7 @@ impl Chase {
     }
     /// A move toward the last aim point succeeded or failed.
     pub fn moved(&mut self, ok: bool) {
+        self.last_blocked = !ok;
         if self.recover > 0. {
             // Chase state 2 ends after 2 s or more than three blocked moves.
             if ok {
@@ -291,12 +299,32 @@ impl Chase {
             self.following = false;
             return goal;
         }
+        self.check = (self.check - dt).max(0.);
         if !self.following {
-            return goal;
+            // State 0 (0x100ed7b0): every 2 s test the stepped ground walk to the enemy
+            // (FUN_1000ae40); when it fails go straight to the path state.
+            if self.check == 0. {
+                if crate::combat::can_jump_to(world, feet, half, goal) {
+                    self.check = 2.;
+                } else {
+                    self.following = true;
+                    self.path.clear();
+                    self.replan = 0.;
+                }
+            }
+            if !self.following {
+                return goal;
+            }
         }
         self.replan = (self.replan - dt).max(0.);
         if self.path.is_empty() && self.replan == 0. {
             self.replan = 2.;
+            // State 1 recompute: a walkable straight line sends the chase back to state 0.
+            if self.check == 0. && crate::combat::can_jump_to(world, feet, half, goal) {
+                self.following = false;
+                self.check = 2.;
+                return goal;
+            }
             // The route starts at the node the actor was found to reach, so walk to it first.
             let route = graph
                 .nearest(world, feet, half)
@@ -308,9 +336,14 @@ impl Chase {
                 .unwrap_or_default();
             if route.is_empty() {
                 self.no_path = true;
-                // "No path found": Chase falls into state 2 and walks a random clear heading.
-                self.following = false;
-                return self.start_recovery(world, feet, goal, half).unwrap_or(goal);
+                // "No path found": Think returns 0 without steering. The actor stands, and only
+                // when its last move was refused does the blocked counter push it into state 2
+                // (a random clear heading).
+                if self.last_blocked {
+                    self.following = false;
+                    return self.start_recovery(world, feet, goal, half).unwrap_or(feet);
+                }
+                return feet;
             }
             self.no_path = false;
             self.path = route.into_iter().map(|n| n as u16).collect();
@@ -335,9 +368,10 @@ impl Chase {
                 return p;
             }
         }
-        // Route finished: back to the direct chase.
-        self.following = false;
-        goal
+        // Route finished: stay in state 1; the next tick re-tests the straight walk (and
+        // routes again when it still fails).
+        self.replan = 0.;
+        feet
     }
     /// Chase::ChooseRandomDirection (0x100eaac0): headings in 20 degree steps out to +-180 from
     /// the facing, a 140 unit clear trace each with ground at 32 units, longest clear fraction
