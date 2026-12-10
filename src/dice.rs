@@ -238,6 +238,8 @@ pub struct Demon {
     /// Time since the last 20 Hz actor think.
     #[serde(default)]
     think: f32,
+    #[serde(default)]
+    detour: combat::navigation::Detour,
 }
 impl Demon {
     pub fn center(&self) -> Vec3 {
@@ -977,6 +979,7 @@ impl State {
                         unseen: 0.,
                         hop,
                         think: 0.,
+                        detour: Default::default(),
                     }
                 });
             }
@@ -1422,6 +1425,19 @@ fn move_demon(d: &mut Demon, world: &World, target: Vec3, speed: f32) -> bool {
         (target - center).with_z(0.)
     };
     let before = d.feet;
+    if d.kind != 0 && d.phase != Phase::Charge && world.paths.is_some() {
+        // GetCloseToEnemy follows the native Chase path over the map's .pth graph.
+        d.feet = d.detour.walk_path(
+            world,
+            d.feet,
+            target - Vec3::Z * half.z,
+            half,
+            speed * STEP,
+            STEP,
+            72.,
+        );
+        return d.feet.distance_squared(before) > 0.000001;
+    }
     let desired = delta.normalize_or_zero();
     // Probe ahead to steer around a local obstruction before the hull is wedged.
     // A charging king commits to its line instead of swerving through obstacles.
@@ -1780,6 +1796,7 @@ pub fn check(assets: &mut Assets) -> Result<()> {
                 unseen: 0.,
                 hop: Vec3::ZERO,
                 think: 0.,
+                        detour: Default::default(),
             }),
             ..Default::default()
         };
@@ -1944,6 +1961,7 @@ pub async fn render_check(assets: &mut Assets) -> Result<()> {
                 unseen: 0.,
                 hop: Vec3::ZERO,
                 think: 0.,
+                        detour: Default::default(),
             });
             let center = visuals.dice.demon.as_ref().unwrap().center();
             ensure!(
@@ -2065,6 +2083,7 @@ mod tests {
                 unseen: 0.,
                 hop: Vec3::ZERO,
                 think: 0.,
+                        detour: Default::default(),
             }),
             ..State::default()
         }

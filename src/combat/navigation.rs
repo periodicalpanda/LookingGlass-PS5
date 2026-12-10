@@ -13,6 +13,11 @@ pub(crate) struct Detour {
     #[serde(default)]
     flight: Option<Vec3>,
 }
+impl std::fmt::Debug for Detour {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Detour")
+    }
+}
 impl Detour {
     /// Whether a path-node jump is in the air (the owner should not walk or turn to chase).
     pub fn airborne(&self) -> bool {
