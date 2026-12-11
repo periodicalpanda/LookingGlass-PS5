@@ -175,6 +175,10 @@ struct Door {
     /// Native `wait`: seconds the door stays open before it closes itself (0 = stays open).
     wait: f32,
     close_in: f32,
+    /// Spawnflag 0x40: the door's trigger field opens it for any toucher, Alice included.
+    auto_open: bool,
+    /// Axis-aligned bounds of the closed door leaf in world space.
+    bounds: (Vec3, Vec3),
 }
 impl Door {
     fn rotation(&self) -> Quat {
@@ -350,6 +354,8 @@ impl Interactions {
                     // DoorOpened (fgamex86 0x100623b0): schedules the close event after `wait` when wait > 0 and the door is not a TOGGLE (0x20), or is flagged 0x1000.
                     wait: if flags & 0x20 == 0 || flags & 0x1000 != 0 { value(e, "wait", 0.).max(0.) } else { 0. },
                     close_in: 0.,
+                    auto_open: flags & 0x40 != 0,
+                    bounds: (origin + bounds.min, origin + bounds.max),
                 });
                 continue;
             }
@@ -1353,7 +1359,7 @@ impl Interactions {
                 events.merge(self.use_door(world, player, aim, &mut BTreeSet::new()));
             }
         }
-        self.advance_doors(dt, map, &[player])?;
+        events.merge(self.advance_doors(dt, map, &[player])?);
         self.sync(world);
         Ok(())
     }
@@ -1422,7 +1428,58 @@ impl Interactions {
         }
         events
     }
-    fn advance_doors(&mut self, dt: f32, map: &Bsp, players: &[&Player]) -> Result<()> {
+    /// Native Door::TriggerFieldTouched (fgamex86 0x10064690): the door spawns a field around its
+    /// bounds grown by (60, 60, 8) (0x100614e0). A door flagged 0x40 opens (Door::TryOpen) for any
+    /// toucher; other doors only react to Actors.
+    fn auto_open_doors(&mut self, players: &[&Player]) -> Events {
+        let mut events = Events::default();
+        let mut opening = Vec::new();
+        for (index, d) in self.doors.iter().enumerate() {
+            if !d.auto_open || !d.enabled || d.locked || d.target.abs() >= 1. || d.angle.abs() >= 1. {
+                continue;
+            }
+            let (lo, hi) = (d.bounds.0 - vec3(60., 60., 8.), d.bounds.1 + vec3(60., 60., 8.));
+            let toucher = players.iter().find(|p| {
+                let (plo, phi) = (p.feet + PLAYER_CENTER - PLAYER_HALF, p.feet + PLAYER_CENTER + PLAYER_HALF);
+                plo.cmple(hi).all() && phi.cmpge(lo).all()
+            });
+            if let Some(p) = toucher {
+                opening.push((index, p.eye()));
+            }
+        }
+        for (index, eye) in opening {
+            if self.doors[index].target.abs() >= 1.
+                || !self.event_world.enabled(self.doors[index].id)
+                || !self.event_world.allowed(
+                    &Event::Entity(self.doors[index].id, Input::Use),
+                    &self.event_facts(),
+                )
+            {
+                continue;
+            }
+            let center = self.doors[index].center;
+            for d in &mut self.doors {
+                if !d.enabled
+                    || !self.event_world.enabled(d.id)
+                    || d.locked
+                    || d.center.distance(center) > 100.
+                    || d.target.abs() >= 1.
+                {
+                    continue;
+                }
+                let local = d.center - d.origin;
+                let plus = d.origin + Quat::from_rotation_z(std::f32::consts::FRAC_PI_2) * local;
+                let minus = d.origin + Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2) * local;
+                d.sign = if plus.distance_squared(eye) >= minus.distance_squared(eye) { 1. } else { -1. };
+                d.target = 90. * d.sign;
+            }
+            events.sound = self.doors[index].sound.clone();
+            events.merge(self.dispatch(Event::Entity(self.doors[index].id, Input::Use)));
+        }
+        events
+    }
+    fn advance_doors(&mut self, dt: f32, map: &Bsp, players: &[&Player]) -> Result<Events> {
+        let events = self.auto_open_doors(players);
         for d in &mut self.doors {
             if !d.enabled || !self.event_world.enabled(d.id) {
                 continue;
@@ -1466,7 +1523,7 @@ impl Interactions {
                 d.collider = collider;
             }
         }
-        Ok(())
+        Ok(events)
     }
     pub fn triggers(&mut self, dt: f32, before: Vec3, after: Vec3) -> Events {
         if dt <= 0. || !dt.is_finite() {

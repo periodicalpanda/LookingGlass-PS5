@@ -316,7 +316,8 @@ impl Interactions {
                 }
             }
         }
-        self.advance_doors(dt, map, &bodies)?;
+        let door_events = self.advance_doors(dt, map, &bodies)?;
+        events[0].merge(door_events);
         self.sync_coop(world);
         Ok((events, scene_owner))
     }
