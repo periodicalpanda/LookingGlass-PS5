@@ -603,7 +603,7 @@ impl Magma {
         let visible = !notarget
             && distance < 800.
             && seen
-            && combat::in_default_fov(self.yaw, delta, self.memory > 0.);
+            && combat::in_default_fov_at(self.feet, self.yaw, delta, self.memory > 0.);
         // HAVE_ENEMY outlives sight for max_inactive_time: APPROACH keeps chasing the last
         // known position and only IDLE : !HAVE_ENEMY drops the hunt.
         if visible {

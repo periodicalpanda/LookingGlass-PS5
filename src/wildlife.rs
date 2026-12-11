@@ -637,10 +637,10 @@ impl Creature {
             // c_spider.tik sets no fov: the Actor default (150 degrees) applies until the
             // spider is hunting (CAN_SEE_ENEMY 0x1000c600). Wall spiders keep full sight.
             && (self.kind != Kind::Spider
-                || crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.))
+                || crate::combat::in_default_fov_at(self.feet, self.yaw, delta, self.memory > 0.))
             // c_phantasm.tik sets no fov either; it hunts through `memory` like the spider.
             && (self.kind != Kind::Phantom
-                || crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.))
+                || crate::combat::in_default_fov_at(self.feet, self.yaw, delta, self.memory > 0.))
             // c_jabberspawn.tik `fov 220`: only awake spawn, and only until they have an enemy
             // (any phase past Idle/Wake is HAVE_ENEMY, which bypasses the cone).
             && (!self.kind.jabber()

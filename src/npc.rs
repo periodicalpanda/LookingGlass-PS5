@@ -2370,6 +2370,7 @@ impl Npcs {
         preview: bool,
         combat_preview: bool,
     ) -> Result<Self> {
+        combat::clear_alerts();
         let spawns = if combat_preview && name == "skool1" && entry.is_none() {
             vec![Spawn {
                 resident_spawn: None,
@@ -2843,6 +2844,7 @@ impl Npcs {
     fn update_targets(&mut self, dt: f32, world: &World, eye: Vec3, trigger_eyes: &[Vec3], escort_eyes: &[Option<Vec3>]) -> combat::Feedback {
         let mut _profile = crate::frame_profile::span("npcs");
         if dt <= 0. { _profile.cancel(); }
+        combat::tick_alerts(dt);
         if let Some(mut actors) = self.actor_world.take() {
             actors.copy_dynamic_from(world);
             let result = self.update_cast(dt, &actors, eye, trigger_eyes, escort_eyes);
@@ -3293,6 +3295,11 @@ impl Npcs {
         self.actors.get(id).map(|a| a.spawn.model.as_str())
     }
     pub fn hit(&mut self, hit: combat::Hit) -> Option<(String, &'static str)> {
+        if hit.damage > 0. {
+            if let Some(t) = self.targets().into_iter().find(|t| t.id == hit.id) {
+                combat::hurt_alert(hit.id, t.center - Vec3::Z * t.half.z);
+            }
+        }
         let actor = self.actors.get_mut(hit.id)?;
         if let Some(p) = &mut actor.resident {
             return p.hit(hit).map(|s| {

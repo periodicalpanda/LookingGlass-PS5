@@ -333,7 +333,7 @@ impl Imp {
         let visible = !notarget
             && delta.length() < 1536.
             && seen
-            && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
+            && crate::combat::in_default_fov_at(self.feet, self.yaw, delta, self.memory > 0.);
         if visible {
             self.memory = crate::combat::MAX_INACTIVE_TIME;
             self.last_seen = eye;

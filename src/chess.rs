@@ -553,7 +553,7 @@ impl Piece {
             self.sight_timer = 0.2 + (self.random >> 16 & 0x7fff) as f32 / 32768. * 0.1;
             self.sight_cache = delta.length() < 800.
                 && crate::combat::can_see_from(world, self.feet, self.kind.eye() * self.scale, eye)
-                && crate::combat::in_default_fov(self.yaw, delta, false);
+                && crate::combat::in_default_fov_at(self.feet, self.yaw, delta, false);
         }
         let visible = !notarget && self.sight_cache;
         if visible {

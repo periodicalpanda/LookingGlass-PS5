@@ -383,7 +383,7 @@ impl Automaton {
         let distance = delta.truncate().length();
         let visible = !notarget
             && delta.length() < 1000.
-            && combat::in_default_fov(self.yaw, delta, self.memory > 0.)
+            && combat::in_default_fov_at(self.feet, self.yaw, delta, self.memory > 0.)
             && combat::can_see_from(world, self.feet, 72. * self.scale, eye);
         if visible {
             self.memory = 3.;

@@ -1172,6 +1172,50 @@ pub(crate) fn in_default_fov(yaw: f32, delta: Vec3, hunting: bool) -> bool {
     hunting
         || vec2(yaw.cos(), yaw.sin()).dot(delta.truncate().normalize_or_zero()) > DEFAULT_FOV_COS
 }
+thread_local! { static ALERTS: std::cell::RefCell<Vec<(usize, Vec3, f32)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+/// Native hurt alert (Actor::Pain 0x10021d50 -> G_MakeNoise 0x1007c9b0, radius 1500.0 at 0x1015d2bc):
+/// a damaged actor wakes every allied actor within 1500 units, whose IDLE -> ALERT state widens its
+/// view cone to 330 degrees until the `alert` clip ends. The clip length is approximated.
+pub const HURT_ALERT_RADIUS: f32 = 1500.;
+const HURT_ALERT_WINDOW: f32 = 1.5;
+pub fn hurt_alert(source: usize, origin: Vec3) {
+    ALERTS.with(|a| {
+        let mut a = a.borrow_mut();
+        if let Some(e) = a.iter_mut().find(|e| e.0 == source) {
+            *e = (source, origin, HURT_ALERT_WINDOW);
+        } else {
+            a.push((source, origin, HURT_ALERT_WINDOW));
+        }
+    });
+}
+pub fn tick_alerts(dt: f32) {
+    ALERTS.with(|a| {
+        let mut a = a.borrow_mut();
+        for e in a.iter_mut() {
+            e.2 -= dt;
+        }
+        a.retain(|e| e.2 > 0.);
+    });
+}
+pub fn clear_alerts() {
+    ALERTS.with(|a| a.borrow_mut().clear());
+}
+/// Whether another actor's hurt alert has reached `feet` (not the hurt actor itself).
+pub fn alerted(feet: Vec3) -> bool {
+    ALERTS.with(|a| {
+        a.borrow().iter().any(|e| {
+            let d = e.1.distance(feet);
+            d > 1. && d <= HURT_ALERT_RADIUS
+        })
+    })
+}
+/// `in_default_fov` for an actor at `feet`: a heard hurt alert widens the 150 degree cone to 330.
+pub(crate) fn in_default_fov_at(feet: Vec3, yaw: f32, delta: Vec3, hunting: bool) -> bool {
+    if !hunting && alerted(feet) {
+        return in_fov(yaw, delta, 330., false);
+    }
+    in_default_fov(yaw, delta, hunting)
+}
 /// As `in_default_fov` for a tik `fov` other than 150: native stores cos(fov / 2) at +0x3a4
 /// and skips the test at 360 (0x10002550).
 pub(crate) fn in_fov(yaw: f32, delta: Vec3, fov_degrees: f32, hunting: bool) -> bool {

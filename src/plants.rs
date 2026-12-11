@@ -398,7 +398,7 @@ impl Plant {
         let visible = !notarget
             && delta.length_squared() < vision * vision
             && (self.kind != Kind::Rose
-                || crate::combat::in_default_fov(self.yaw, delta, self.phase != Phase::Dormant))
+                || crate::combat::in_default_fov_at(self.feet, self.yaw, delta, self.phase != Phase::Dormant))
             && crate::combat::can_see_from(world, self.feet, 0., aim);
         if visible && self.phase != Phase::Pain {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)

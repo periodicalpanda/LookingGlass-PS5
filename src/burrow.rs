@@ -414,7 +414,7 @@ impl Insect {
                 && delta.length() < 1000.
                 && seen
                 // c_larva / c_antlion tiks set no fov: Actor default 150 degrees until hunting.
-                && crate::combat::in_default_fov(self.yaw, delta, self.memory > 0.);
+                && crate::combat::in_default_fov_at(self.feet, self.yaw, delta, self.memory > 0.);
         if visible {
             self.memory = 6.;
             self.last_seen = aim;
