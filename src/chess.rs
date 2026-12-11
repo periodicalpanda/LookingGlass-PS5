@@ -303,13 +303,19 @@ impl Piece {
                 .collect();
         }
     }
-    fn overlaps_solid(&self, feet: Vec3) -> bool {
+    /// Deepest horizontal penetration (0 when clear) of this piece's hull at `feet` into another
+    /// live piece's hull.
+    fn solid_depth(&self, feet: Vec3) -> f32 {
         let half = self.kind.half() * self.scale;
         let center = feet + Vec3::Z * half.z;
-        self.solids.iter().any(|o| {
-            let d = (o.center - center).abs();
-            d.x < o.half.x + half.x && d.y < o.half.y + half.y && d.z < o.half.z + half.z
-        })
+        self.solids
+            .iter()
+            .filter_map(|o| {
+                let d = (o.center - center).abs();
+                (d.x < o.half.x + half.x && d.y < o.half.y + half.y && d.z < o.half.z + half.z)
+                    .then(|| (o.half.x + half.x - d.x).min(o.half.y + half.y - d.y))
+            })
+            .fold(0., f32::max)
     }
     pub fn loops(&self) -> bool {
         matches!(
@@ -769,8 +775,11 @@ impl Piece {
                 1. / 120.,
                 self.kind.eye() * self.scale,
             );
-            if self.overlaps_solid(self.feet) && !self.overlaps_solid(before) {
-                // Another actor is in the way: the step is refused like a wall.
+            let depth = self.solid_depth(self.feet);
+            if depth > 0. && depth >= self.solid_depth(before) - 0.01 {
+                // Another actor is in the way (a hull sweep hitting an entity is a blocked
+                // move, native TryMove 0x10017020): the step is refused like a wall unless it
+                // backs out of an existing overlap.
                 self.feet = before;
                 self.detour.refused();
             }
