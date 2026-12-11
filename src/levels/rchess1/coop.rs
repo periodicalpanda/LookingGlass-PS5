@@ -111,6 +111,7 @@ impl Encounter {
             }
         }
         let state=self.saved.coop.as_mut().unwrap();
+        crate::chess::Piece::set_solids(&mut self.saved.pieces.iter_mut().map(|(_,p)|p).collect::<Vec<_>>());
         for (id,piece) in &mut self.saved.pieces {
             piece.notarget=false;piece.opponents.summon=None;
             piece.opponents.players=Some(targets);

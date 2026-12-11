@@ -381,6 +381,9 @@ impl LevelController for Encounter {
                 }
             }
         }
+        crate::chess::Piece::set_solids(
+            &mut self.saved.pieces.iter_mut().map(|(_, p)| p).collect::<Vec<_>>(),
+        );
         for (id, p) in &mut self.saved.pieces {
             p.notarget = c.notarget;
             p.opponents.summon = c.summon;

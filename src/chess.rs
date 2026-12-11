@@ -211,6 +211,10 @@ pub struct Piece {
     detour: crate::combat::navigation::Detour,
     #[serde(skip)]
     log_clock: f32,
+    /// Bodies of the other live pieces this tick; a step into one is refused (native TryMove
+    /// returns blocked when its hull trace hits another actor).
+    #[serde(skip)]
+    solids: Vec<crate::combat::Target>,
 }
 impl Piece {
     pub fn new(kind: Kind, feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
@@ -245,6 +249,7 @@ impl Piece {
             heading: None,
             detour: Default::default(),
             log_clock: 0.,
+            solids: Vec::new(),
         }
     }
     pub fn target(&self, id: usize) -> Target {
@@ -283,6 +288,28 @@ impl Piece {
                 p.feet = crate::combat::walk_body(world, p.feet, delta, vec3(t.half.x, t.half.x, 25.));
             }
         }
+    }
+    /// Records every other live piece's body as solid for this tick's walking.
+    pub fn set_solids(pieces: &mut [&mut Piece]) {
+        let bodies: Vec<_> = pieces
+            .iter()
+            .map(|p| (p.active && p.health > 0.).then(|| p.target(0)))
+            .collect();
+        for (i, p) in pieces.iter_mut().enumerate() {
+            p.solids = bodies
+                .iter()
+                .enumerate()
+                .filter_map(|(j, b)| if j == i { None } else { *b })
+                .collect();
+        }
+    }
+    fn overlaps_solid(&self, feet: Vec3) -> bool {
+        let half = self.kind.half() * self.scale;
+        let center = feet + Vec3::Z * half.z;
+        self.solids.iter().any(|o| {
+            let d = (o.center - center).abs();
+            d.x < o.half.x + half.x && d.y < o.half.y + half.y && d.z < o.half.z + half.z
+        })
     }
     pub fn loops(&self) -> bool {
         matches!(
@@ -742,6 +769,11 @@ impl Piece {
                 1. / 120.,
                 self.kind.eye() * self.scale,
             );
+            if self.overlaps_solid(self.feet) && !self.overlaps_solid(before) {
+                // Another actor is in the way: the step is refused like a wall.
+                self.feet = before;
+                self.detour.refused();
+            }
             let step = self.feet.truncate() - before.truncate();
             if step.length_squared() > 0.0001 {
                 self.heading = Some(step.y.atan2(step.x));

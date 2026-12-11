@@ -106,6 +106,10 @@ impl Detour {
         self.chase.moved(ok);
         if ok { next } else { feet }
     }
+    /// The last step was undone by the owner (an actor blocked it): counts as a refused move.
+    pub fn refused(&mut self) {
+        self.chase.moved(false);
+    }
     pub fn debug(&self) -> (bool, f32, bool, usize) {
         self.chase.debug()
     }
