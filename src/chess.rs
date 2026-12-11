@@ -713,12 +713,10 @@ impl Piece {
                             true,
                         );
                     }
-                    // The attack decision timers only need a few seconds, but `time` also
-                    // drives the looped walk/idle clip: clamping it froze the animation after
-                    // 10 s. Fold whole clip lengths out instead so the loop phase is unchanged.
-                    let cycle = duration.max(0.1);
-                    if self.time > 10. {
-                        self.time -= ((self.time - 10.) / cycle).ceil() * cycle;
+                    // Native keeps counting the state's clip time and the looped clip wraps it
+                    // (no cap); the attack timers above only compare against small values.
+                    if self.time > 3600. {
+                        self.time = self.time.rem_euclid(duration.max(0.1));
                     }
                 }
             }

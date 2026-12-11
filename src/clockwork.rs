@@ -541,12 +541,12 @@ impl Automaton {
                     } else if !visible {
                         self.memory = 0.;
                     }
-                    if self.time > 10. {
-                        self.time -= ((self.time - 10.) / duration.max(0.1)).ceil() * duration.max(0.1);
+                    if self.time > 3600. {
+                        self.time = self.time.rem_euclid(duration.max(0.1));
                     }
                 } else {
-                    if self.time > 10. {
-                        self.time -= ((self.time - 10.) / duration.max(0.1)).ceil() * duration.max(0.1);
+                    if self.time > 3600. {
+                        self.time = self.time.rem_euclid(duration.max(0.1));
                     }
                 }
             }
