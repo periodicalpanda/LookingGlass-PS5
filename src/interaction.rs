@@ -352,7 +352,8 @@ impl Interactions {
                     collider: Collider::model(map, index, origin, Quat::IDENTITY, true)?,
                     sound: e.get("sound_move").cloned(),
                     // DoorOpened (fgamex86 0x100623b0): schedules the close event after `wait` when wait > 0 and the door is not a TOGGLE (0x20), or is flagged 0x1000.
-                    wait: if flags & 0x20 == 0 || flags & 0x1000 != 0 { value(e, "wait", 0.).max(0.) } else { 0. },
+                    // The ctor (0x100631ad..) defaults +0x1ec (wait) to 3 s unless TOGGLE (0x20), so unauthored doors close themselves too.
+                    wait: if flags & 0x20 == 0 || flags & 0x1000 != 0 { value(e, "wait", if flags & 0x20 == 0 { 3. } else { 0. }).max(0.) } else { 0. },
                     close_in: 0.,
                     auto_open: flags & 0x40 != 0,
                     bounds: (origin + bounds.min, origin + bounds.max),
@@ -2737,6 +2738,8 @@ pub(crate) mod tests {
             ("classname".into(), "func_rotatingdoor".into()),
             ("model".into(), "*1".into()),
             ("origin".into(), "0 100 0".into()),
+            // Unauthored doors close after 3 s (native default); these tests drive them by hand.
+            ("wait".into(), "-1".into()),
         ]);
         Bsp {
             visibility: Default::default(),
