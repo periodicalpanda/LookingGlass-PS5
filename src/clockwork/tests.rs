@@ -145,10 +145,10 @@ fn mass_pain_threshold_frozen_and_normal_deaths_preserve_outcome() {
     assert_eq!(p.phase, Phase::Pain);
     let v = p.variant;
     tick(&mut p, &floor(), Vec3::splat(10000.), 12, 120.);
-    let at = p.time;
+    let _ = (v, p.time);
     p.hit(hit(65., DamageKind::Other));
-    assert_eq!(p.time, at);
-    assert_eq!(p.variant, v);
+    // A big hit during pain restarts the pain clip (PainBehavior 0x1002ea10).
+    assert_eq!(p.time, 0.);
     let x = p.feet.x;
     tick(&mut p, &floor(), Vec3::splat(10000.), 12, 120.);
     assert!(p.feet.x > x && p.feet.x < 10.);
