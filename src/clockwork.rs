@@ -541,9 +541,13 @@ impl Automaton {
                     } else if !visible {
                         self.memory = 0.;
                     }
-                    self.time = self.time.min(10.);
+                    if self.time > 10. {
+                        self.time -= ((self.time - 10.) / duration.max(0.1)).ceil() * duration.max(0.1);
+                    }
                 } else {
-                    self.time = self.time.min(10.);
+                    if self.time > 10. {
+                        self.time -= ((self.time - 10.) / duration.max(0.1)).ceil() * duration.max(0.1);
+                    }
                 }
             }
             Phase::Ready | Phase::Walk | Phase::Fast => self.set(Phase::Idle),

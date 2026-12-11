@@ -713,8 +713,13 @@ impl Piece {
                             true,
                         );
                     }
-                    // Loop the rendered clip, but retain the short attack decision timer.
-                    self.time = self.time.min(10.);
+                    // The attack decision timers only need a few seconds, but `time` also
+                    // drives the looped walk/idle clip: clamping it froze the animation after
+                    // 10 s. Fold whole clip lengths out instead so the loop phase is unchanged.
+                    let cycle = duration.max(0.1);
+                    if self.time > 10. {
+                        self.time -= ((self.time - 10.) / cycle).ceil() * cycle;
+                    }
                 }
             }
             Phase::Chase if !pursuing => self.set(Phase::Idle),
