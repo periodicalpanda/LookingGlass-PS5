@@ -211,6 +211,8 @@ pub enum Phase {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Demon {
+    #[serde(skip)]
+    pub restarts: u8,
     pub kind: usize,
     pub feet: Vec3,
     pub yaw: f32,
@@ -677,8 +679,19 @@ impl State {
             if d.health == 0. {
                 d.frozen = hit.kind.means() == combat::DamageKind::Ice;
                 d.set(Phase::Dead);
-            } else if hit.damage >= [35., 40., 75.][d.kind] {
-                d.set(Phase::Pain);
+            } else {
+                // c_demon_*.st PAIN uses `behavior pain` (PainBehavior 0x1002ea10): a hit during
+                // pain restarts the clip. painthreshold 35 lesser, 40 normal, 75 king.
+                let threshold = [35., 40., 75.][d.kind];
+                if d.phase == Phase::Pain {
+                    if combat::pain_restart(&mut d.restarts, hit.damage, threshold, hit.kind) {
+                        d.set(Phase::Pain);
+                    }
+                } else if combat::pain_roll(hit.damage, threshold)
+                    && combat::pain_enter(&mut d.restarts, hit.damage, threshold, hit.kind)
+                {
+                    d.set(Phase::Pain);
+                }
             }
         }
     }
@@ -961,6 +974,7 @@ impl State {
                     let hostile = found.is_none();
                     let first = found.map(|t| t.id).or(Some(alice.id));
                     Demon {
+                        restarts: 0,
                         kind,
                         feet,
                         yaw: 0.,
@@ -1778,6 +1792,7 @@ pub fn check(assets: &mut Assets) -> Result<()> {
         let world = World::fixture(&[(vec3(-4000., -4000., -30.), vec3(4000., 4000., 0.))]);
         let mut state = State {
             demon: Some(Demon {
+                restarts: 0,
                 kind,
                 feet: Vec3::Z * 0.1,
                 yaw: 0.,
@@ -1943,6 +1958,7 @@ pub async fn render_check(assets: &mut Assets) -> Result<()> {
                 vec3(-70., -220., 0.)
             };
             visuals.dice.demon = Some(Demon {
+                restarts: 0,
                 kind,
                 feet,
                 yaw: delta.y.atan2(delta.x),
@@ -2065,6 +2081,7 @@ mod tests {
     fn demon(kind: usize) -> State {
         State {
             demon: Some(Demon {
+                restarts: 0,
                 kind,
                 feet: Vec3::Z * 0.1,
                 yaw: 0.,

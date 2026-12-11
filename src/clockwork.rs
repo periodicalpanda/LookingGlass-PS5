@@ -73,8 +73,6 @@ pub struct Impact {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Automaton {
-    #[serde(skip)]
-    pub restarts: u8,
     pub active: bool,
     pub spawn_delay: Option<f32>,
     pub feet: Vec3,
@@ -108,7 +106,6 @@ pub struct Automaton {
 impl Automaton {
     pub fn new(feet: Vec3, yaw: f32, scale: f32, seed: usize, active: bool) -> Self {
         Self {
-            restarts: 0,
             active,
             spawn_delay: None,
             feet,
@@ -218,7 +215,7 @@ impl Automaton {
             );
         }
         // c_clockwork.tik painthreshold 65: Actor::Pain rolls on this hit's damage alone.
-        if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 65.) && crate::combat::pain_enter(&mut self.restarts, hit.damage, 65., hit.kind) || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, 65., hit.kind)) {
+        if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 65.) {
             self.pain = 0.;
             self.variant = (self.random() >> 16) as usize % 3;
             self.set(Phase::Pain);

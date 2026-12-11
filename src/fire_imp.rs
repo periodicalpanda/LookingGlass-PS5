@@ -50,8 +50,6 @@ pub struct Fragment {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Imp {
-    #[serde(skip)]
-    pub restarts: u8,
     pub active: bool,
     pub spawn_delay: Option<f32>,
     /// One-use authored launch, retained while the ambush is dormant.
@@ -89,7 +87,6 @@ pub struct Imp {
 impl Imp {
     pub fn new(feet: Vec3, yaw: f32, scale: f32, seed: usize, active: bool) -> Self {
         Self {
-            restarts: 0,
             active,
             spawn_delay: None,
             launch: None,
@@ -207,7 +204,7 @@ impl Imp {
             );
         }
         // c_fireimp.tik painthreshold 25: Actor::Pain rolls on this hit's damage alone.
-        if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 25.) && crate::combat::pain_enter(&mut self.restarts, hit.damage, 25., hit.kind) || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, 25., hit.kind)) {
+        if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 25.) {
             self.pain = 0.;
             self.variant = (self.random() >> 16) as usize % 2;
             self.set(Phase::Pain);

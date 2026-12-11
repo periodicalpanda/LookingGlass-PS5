@@ -602,8 +602,6 @@ impl Opponents {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Guard {
-    #[serde(skip)]
-    pub restarts: u8,
     #[serde(default)]
     pub opponents: Opponents,
     #[serde(default)]
@@ -711,7 +709,6 @@ impl Guard {
     }
     pub fn new(feet: Vec3, yaw: f32, scale: f32) -> Self {
         Self {
-            restarts: 0,
             opponents: Default::default(),
             cut: false,
             cut_variant: Default::default(),
@@ -848,22 +845,12 @@ impl Guard {
             } else {
                 "sound/character/cardguard/club/death1.wav"
             })
-        } else {
+        } else if !pain_roll(damage, if self.ranged { 35. } else { 25. }) {
             // cardguard_club.tik painthreshold 25, cardguard_diamond.tik 35.
-            let threshold = if self.ranged { 35. } else { 25. };
-            if self.state == State::Pain {
-                // PainBehavior restarts the pain clip on a hit during pain.
-                if !pain_restart(&mut self.restarts, damage, threshold, kind) {
-                    return None;
-                }
-                self.time = 0.;
-                self.hit = false;
-                self.pick = 2;
-            } else if pain_roll(damage, threshold) && pain_enter(&mut self.restarts, damage, threshold, kind) {
-                self.set_state(State::Pain);
-            } else {
-                return None;
-            }
+            None
+        } else {
+            // Repeated pellets do not endlessly restart the pain pose.
+            self.set_state(State::Pain);
             Some(if self.ranged {
                 "sound/character/cardguard/diamond/pain1.wav"
             } else {

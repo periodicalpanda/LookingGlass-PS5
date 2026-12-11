@@ -51,8 +51,6 @@ pub enum Phase {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Magma {
-    #[serde(skip)]
-    pub restarts: u8,
     pub feet: Vec3,
     pub yaw: f32,
     pub scale: f32,
@@ -123,7 +121,6 @@ pub struct Magma {
 impl Magma {
     pub fn new(feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
         Self {
-            restarts: 0,
             feet,
             yaw,
             scale,
@@ -382,7 +379,7 @@ impl Magma {
             } else {
                 "sound/character/magma_man/death.wav"
             });
-        } else if (self.pain == 0. && { crate::combat::pain_roll(hit.damage, 25.) && crate::combat::pain_enter(&mut self.restarts, hit.damage, 25., hit.kind) }) || (self.pain > 0. && crate::combat::pain_restart(&mut self.restarts, hit.damage, 25., hit.kind)) {
+        } else if self.pain == 0. && crate::combat::pain_roll(hit.damage, 25.) {
             self.pain = 0.4;
             self.set(Phase::Pain);
             return Some(if self.form == 2 {

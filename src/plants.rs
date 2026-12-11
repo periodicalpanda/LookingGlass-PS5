@@ -104,8 +104,6 @@ pub struct Shot {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Plant {
-    #[serde(skip)]
-    pub restarts: u8,
     pub kind: Kind,
     pub feet: Vec3,
     pub yaw: f32,
@@ -141,7 +139,6 @@ const SPIT_DELAY: f32 = 0.25;
 impl Plant {
     pub fn new(kind: Kind, feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
         Self {
-            restarts: 0,
             kind,
             feet,
             yaw,
@@ -284,8 +281,8 @@ impl Plant {
         }
         self.pain += hit.damage;
         // c_evilmushroom.tik painthreshold 25; c_bloodrose.tik has none (Actor default 20).
-        if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, if self.kind == Kind::Rose { 20. } else { 25. }) && crate::combat::pain_enter(&mut self.restarts, hit.damage, if self.kind == Kind::Rose { 20. } else { 25. }, hit.kind))
-            || (self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, if self.kind == Kind::Rose { 20. } else { 25. }, hit.kind))
+        if self.phase != Phase::Pain
+            && crate::combat::pain_roll(hit.damage, if self.kind == Kind::Rose { 20. } else { 25. })
         {
             self.pain = 0.;
             if self.kind == Kind::Mushroom && hit.knockback.truncate().length_squared() > 1e-4 {

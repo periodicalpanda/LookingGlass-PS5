@@ -109,8 +109,6 @@ pub struct Burst {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Ladybug {
-    #[serde(skip)]
-    pub restarts: u8,
     #[serde(default, skip_serializing_if = "crate::electric::inactive")]
     pub electric: f32,
     #[serde(default)]
@@ -147,7 +145,6 @@ pub struct Ladybug {
 impl Ladybug {
     pub fn new(feet: Vec3, yaw: f32, scale: f32, route: Vec<Vec3>) -> Self {
         Self {
-            restarts: 0,
             opponents: Default::default(),
             frozen: false,
             recoil: combat::Recoil::default(),
@@ -245,7 +242,7 @@ impl Ladybug {
             crate::electric::hit(&mut self.electric, hit);
         }
         let was_alive = self.health > 0.;
-        let sound = self.hit_kind(hit.damage, hit.kind);
+        let sound = self.hit(hit.damage);
         if was_alive && self.health == 0. && hit.kind == combat::DamageKind::Ice {
             self.frozen = true;
             Some("sound/character/shared/freeze_death.wav")
@@ -254,9 +251,6 @@ impl Ladybug {
         }
     }
     pub fn hit(&mut self, damage: f32) -> Option<&'static str> {
-        self.hit_kind(damage, combat::DamageKind::Other)
-    }
-    fn hit_kind(&mut self, damage: f32, kind: combat::DamageKind) -> Option<&'static str> {
         if self.health <= 0. || !damage.is_finite() || damage <= 0. {
             return None;
         }
@@ -266,9 +260,7 @@ impl Ladybug {
             Some(SOUNDS[2])
         } else {
             // c_ladybug.tik painthreshold 25.
-            if (self.state != State::Pain && combat::pain_roll(damage, 25.) && combat::pain_enter(&mut self.restarts, damage, 25., kind))
-                || (self.state == State::Pain && combat::pain_restart(&mut self.restarts, damage, 25., kind))
-            {
+            if self.state != State::Pain && combat::pain_roll(damage, 25.) {
                 self.enter(State::Pain);
                 return Some(SOUNDS[1]);
             }
