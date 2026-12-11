@@ -554,7 +554,15 @@ impl Guard {
         let vision = self.vision;
         let memory = self.memory;
         let forward = vec2(self.yaw.cos(), self.yaw.sin());
-        let cone = if self.kind == Kind::Heart { -0.866 } else { -0.766 };
+        // cardguard_spade.st ALERT (on NOISE_HEARD, i.e. an ally was hurt nearby) sets fov 330 until
+        // it sees something; heart guards SCOUT instead and keep fov 300.
+        let cone = if self.kind == Kind::Heart {
+            -0.866
+        } else if memory <= 0. && combat::alerted(self.feet) {
+            -0.966
+        } else {
+            -0.766
+        };
         let (aim, notarget, victim) = self.opponents.aim_with(
             world,
             from,
@@ -571,13 +579,7 @@ impl Guard {
         let visible = !notarget
             && delta.length() < self.vision
             && seen
-            && (self.memory > 0.
-                || facing
-                    > if self.kind == Kind::Heart {
-                        -0.866
-                    } else {
-                        -0.766
-                    });
+            && (self.memory > 0. || facing > cone);
         if visible {
             self.memory = combat::MAX_INACTIVE_TIME;
             self.last_seen = aim;
