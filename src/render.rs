@@ -393,6 +393,7 @@ fn load_layers(
             .iter()
             .any(|p| p.images.iter().any(|i| i == "$lightmap"))
     });
+    let covered = lightmap_covers(spec);
     let mut stages = world_stages(spec);
     if stages.is_empty() {
         stages.push(Stage {
@@ -446,7 +447,10 @@ fn load_layers(
             };
             textures.push(tex);
         }
-        let lit = index == 0 && !spec.is_some_and(|s| s.unlit) && (lightmapped || !stage.identity);
+        // A `$lightmap` stage that follows other stages multiplies everything drawn before it
+        // (GL_DST_COLOR GL_ZERO), so every earlier stage is lit, not just the first (skin/flehblobber).
+        let lit = !spec.is_some_and(|s| s.unlit)
+            && ((index == 0 && (lightmapped || !stage.identity)) || index < covered);
         layers.push(Layer {
 cache: None,
             material: blend_index(stage.blend)
@@ -461,6 +465,18 @@ cache: None,
         });
     }
     Ok(layers)
+}
+/// Number of leading drawn stages that a later `$lightmap` filter stage multiplies (native draws
+/// the lightmap last over the accumulated colour); zero when the lightmap comes first.
+fn lightmap_covers(spec: Option<&texture::MaterialSpec>) -> usize {
+    let Some(spec) = spec else { return 0 };
+    let Some(at) = spec.stages.iter().position(|s| s.images.iter().any(|i| i == "$lightmap")) else {
+        return 0;
+    };
+    if at == 0 || spec.stages[at].blend != Blend::Filter {
+        return 0;
+    }
+    spec.stages[..at].iter().filter(|s| !s.unsupported).count()
 }
 fn world_stages(spec: Option<&texture::MaterialSpec>) -> Vec<Stage> {
     let Some(spec) = spec else { return Vec::new() };
