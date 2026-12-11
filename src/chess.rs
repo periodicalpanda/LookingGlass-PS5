@@ -442,6 +442,7 @@ impl Piece {
         // plays its sound from a frame-0 client event, and PAIN lists no self-transition, so
         // hits landing during the clip are silent.
         let was_pain = self.phase == Phase::Pain;
+        let mut restarted = false;
         self.health = (self.health - hit.damage).max(0.);
         self.recoil.hit(hit.knockback, 100.);
         if self.phase != Phase::Pain || self.health == 0. {
@@ -453,9 +454,11 @@ impl Piece {
         } else if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, self.kind.pain_threshold()) && crate::combat::pain_enter(&mut self.restarts, hit.damage, self.kind.pain_threshold(), hit.kind)
             || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, self.kind.pain_threshold(), hit.kind))
         {
+            restarted = was_pain;
             self.set(Phase::Pain);
         }
-        let flinched = !was_pain && self.phase == Phase::Pain;
+        // PainBehavior restarts the pain clip, and its frame-0 event plays the sound again.
+        let flinched = (!was_pain && self.phase == Phase::Pain) || restarted;
         (flinched || self.health == 0.).then(|| self.sound())
     }
     fn sound(&self) -> &'static str {

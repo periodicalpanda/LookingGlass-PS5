@@ -153,6 +153,8 @@ pub struct Wave {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Boojum {
+    #[serde(skip)]
+    pub restarts: u8,
     #[serde(default, skip_serializing_if = "crate::electric::inactive")]
     pub electric: f32,
     #[serde(default)]
@@ -231,6 +233,7 @@ impl Boojum {
     }
     pub fn new(feet: Vec3, delay: f32) -> Self {
         Self {
+            restarts: 0,
             opponents: Default::default(),
             frozen: false,
             recoil: combat::Recoil::default(),
@@ -298,7 +301,7 @@ impl Boojum {
             crate::electric::hit(&mut self.electric, hit);
         }
         let was_alive = self.health > 0.;
-        let sound = self.hit(hit.damage);
+        let sound = self.hit_kind(hit.damage, hit.kind);
         if was_alive && self.health == 0. && hit.kind == combat::DamageKind::Ice {
             self.frozen = true;
             Some("sound/character/shared/freeze_death.wav")
@@ -307,6 +310,9 @@ impl Boojum {
         }
     }
     pub fn hit(&mut self, damage: f32) -> Option<&'static str> {
+        self.hit_kind(damage, combat::DamageKind::Other)
+    }
+    fn hit_kind(&mut self, damage: f32, kind: combat::DamageKind) -> Option<&'static str> {
         if !self.active || self.health <= 0. || !damage.is_finite() || damage <= 0. {
             return None;
         }
@@ -317,7 +323,9 @@ impl Boojum {
         } else {
             self.engaged = true;
             // c_boojum.tik has no painthreshold (Actor default 20); the pain sound plays with the clip.
-            if self.state != State::Pain && combat::pain_roll(damage, 20.) {
+            if (self.state != State::Pain && combat::pain_roll(damage, 20.) && combat::pain_enter(&mut self.restarts, damage, 20., kind))
+                || (self.state == State::Pain && combat::pain_restart(&mut self.restarts, damage, 20., kind))
+            {
                 self.state(State::Pain);
                 return Some("sound/character/boojum/pain01.wav");
             }
