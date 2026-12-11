@@ -133,6 +133,8 @@ pub struct Impact {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Guard {
+    #[serde(skip)]
+    pub restarts: u8,
     pub kind: Kind,
     pub feet: Vec3,
     pub yaw: f32,
@@ -171,6 +173,7 @@ pub struct Guard {
 impl Guard {
     pub fn new(kind: Kind, feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
         Self {
+            restarts: 0,
             kind,
             feet,
             yaw,
@@ -237,6 +240,7 @@ impl Guard {
         }
     }
     pub fn set(&mut self, phase: Phase) {
+        if self.phase != Phase::Pain || phase != Phase::Pain { self.restarts = 0; }
         self.phase = phase;
         self.time = 0.;
         self.contacts = 0;
@@ -392,8 +396,8 @@ impl Guard {
         }
         self.pain += hit.damage;
         // cardguard_heart.tik painthreshold 35; cardguard_spade.tik has none (Actor default 20).
-        if self.phase != Phase::Pain
-            && combat::pain_roll(hit.damage, if self.kind == Kind::Spade { 20. } else { 35. })
+        if (self.phase != Phase::Pain && combat::pain_roll(hit.damage, if self.kind == Kind::Spade { 20. } else { 35. }))
+            || (self.phase == Phase::Pain && combat::pain_restart(&mut self.restarts, hit.damage, if self.kind == Kind::Spade { 20. } else { 35. }, hit.kind))
         {
             self.pain = 0.;
             self.variant = self.random() % 12;

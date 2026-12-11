@@ -30,6 +30,29 @@ pub fn pain_roll(damage: f32, threshold: f32) -> bool {
     }
     damage / threshold > unit_roll()
 }
+/// Native PainBehavior (0x1002e8c0/0x1002ea10): a hit while already in PAIN restarts the pain clip
+/// unless it is fire. A big hit (damage >= painthreshold, or a sword-class hit) restarts once; small
+/// hits restart until a per-flinch cap of 2..=4 restarts. `restarts` resets whenever pain is entered.
+pub fn pain_restart(restarts: &mut u8, damage: f32, threshold: f32, kind: DamageKind) -> bool {
+    if matches!(kind, DamageKind::Fire | DamageKind::DemonFire) {
+        return false;
+    }
+    let big = damage >= threshold || matches!(kind, DamageKind::Knife | DamageKind::FireSword);
+    if big {
+        if *restarts & 0x80 != 0 {
+            return false;
+        }
+        *restarts |= 0x80;
+        return true;
+    }
+    let cap = 4 - (unit_roll() * 3.) as u8;
+    if (*restarts & 0x7f) < cap {
+        *restarts += 1;
+        true
+    } else {
+        false
+    }
+}
 /// Native `(rand() & 0x7fff) / 32768`.
 pub fn unit_roll() -> f32 {
     PAIN_RNG.with(|r| {

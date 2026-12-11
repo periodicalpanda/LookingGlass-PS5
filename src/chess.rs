@@ -167,6 +167,8 @@ pub struct Beam {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Piece {
+    #[serde(skip)]
+    pub restarts: u8,
     pub kind: Kind,
     pub active: bool,
     pub suppressed: bool,
@@ -219,6 +221,7 @@ pub struct Piece {
 impl Piece {
     pub fn new(kind: Kind, feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
         Self {
+            restarts: 0,
             kind,
             active: true,
             suppressed: false,
@@ -390,6 +393,7 @@ impl Piece {
                 .clamp(0., 1.)
     }
     fn set(&mut self, phase: Phase) {
+        if self.phase != Phase::Pain || phase != Phase::Pain { self.restarts = 0; }
         self.phase = phase;
         self.time = 0.;
         self.fired = false;
@@ -447,7 +451,9 @@ impl Piece {
         if self.health == 0. {
             self.frozen = hit.kind.means() == DamageKind::Ice;
             self.set(Phase::Dead);
-        } else if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, self.kind.pain_threshold()) {
+        } else if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, self.kind.pain_threshold())
+            || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, self.kind.pain_threshold(), hit.kind))
+        {
             self.set(Phase::Pain);
         }
         let flinched = !was_pain && self.phase == Phase::Pain;

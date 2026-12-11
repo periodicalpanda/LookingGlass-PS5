@@ -107,6 +107,8 @@ pub struct Blast {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Ant {
+    #[serde(skip)]
+    pub restarts: u8,
     #[serde(default, skip_serializing_if = "crate::electric::inactive")]
     pub electric: f32,
     #[serde(default)]
@@ -164,6 +166,7 @@ pub struct Ant {
 impl Ant {
     pub fn new(id: usize, corporal: bool, feet: Vec3, yaw: f32) -> Self {
         Self {
+            restarts: 0,
             script_wait: false,
             sight_range: None,
             blasts: Vec::new(),
@@ -270,6 +273,7 @@ impl Ant {
         }
     }
     fn set(&mut self, phase: Phase) {
+        if self.phase != Phase::Pain || phase != Phase::Pain { self.restarts = 0; }
         self.phase = phase;
         self.time = 0.;
         self.fired = false;
@@ -315,7 +319,7 @@ impl Ant {
             }
             self.set(Phase::Dead);
             Some(self.sound(true))
-        } else if self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 20.) {
+        } else if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 20.) || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, 20., hit.kind)) {
             // Pain sound belongs to the pain clip's frame-0 event: silent while it plays.
             self.set(Phase::Pain);
             Some(self.sound(false))
@@ -997,7 +1001,8 @@ mod tests {
                 assert!(a.hit(hit(10., DamageKind::Other)).is_some());
                 a.time = 0.5;
                 a.hit(hit(10., DamageKind::Other));
-                assert_eq!(a.time, 0.5);
+                // Native PainBehavior restarts the pain clip on a hit during pain.
+                assert_eq!(a.time, 0.);
                 let before = [crate::loot::Source {
                     id: 1,
                     feet: a.feet,
