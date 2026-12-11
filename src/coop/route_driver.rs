@@ -157,7 +157,9 @@ fn delayed_hold_wish(delta:Vec2, velocity:Vec2, lead:f32)->Vec2 {
 }
 
 pub(crate) fn straight_wish(delta: Vec2, velocity: Vec2, lead: f32, run: bool, limit: Option<f32>) -> Vec2 {
-    let steering = delta - velocity * lead;
+    // Native ground friction (6 per second) lets the body coast velocity / 6 units after the
+    // input stops, so aim the stopping point rather than the current position at the goal.
+    let steering = delta - velocity * (lead + if lead < 0.2 { 1. / 6. } else { 0. });
     let full = if run { crate::movement::RUN_SPEED } else { crate::movement::WALK_SPEED };
     // Delayed velocity feedback also needs a smaller gain. Keeping the local
     // gain makes a remote runner reverse repeatedly around a small waypoint.
@@ -3333,11 +3335,12 @@ mod tests {
             let mut views=VecDeque::from(vec![player.clone();delay+1]);
             for _ in 0..360 {
                 let view=views.pop_front().unwrap();
-                let (wish,settled)=landing_control(&world,&view,goal,delay as f32/120.,8.).unwrap();
+                let Some((wish,settled))=landing_control(&world,&view,goal,delay as f32/120.,8.) else { panic!("DBG none at {:?} {:?} g{} delay {delay}", view.feet, view.velocity, view.grounded) };
                 if settled {
                     assert!(view.feet.truncate().length()<8. && view.velocity.truncate().length()<20.);
                 }
-                player.tick(&world,Controls {wish,..Default::default()});
+                // A runner arriving at 157 u/s brakes with the run speed's acceleration.
+                player.tick(&world,Controls {wish,run:true,..Default::default()});
                 assert!(player.grounded && player.feet.z.abs()<0.1,"Landing slid off at {:?}",player.feet);
                 views.push_back(player.clone());
             }

@@ -581,16 +581,24 @@ impl Player {
         crate::hud::set_ice_debug(on_ice, self.grounded, horizontal.length());
         if self.knockback_time <= 0. && (self.grounded || wish.length_squared() > 0.) {
             let pulled = self.pulled > 0. && self.grounded;
-            if on_ice || pulled {
+            if on_ice || pulled || self.grounded {
                 // Native Pmove on a SURF_SLICK floor (fgamex86 PM_Friction 0x100483d0 and
                 // PM_WalkMove 0x100499d0): friction 0.25 against 6 (stop speed 50, and under 1 the
                 // horizontal speed is zeroed), acceleration 2 against 10, and the Quake
                 // accelerate that only adds speed along the wish direction up to the wish speed.
                 let speed = horizontal.length();
                 if speed < 1. {
-                    horizontal = Vec2::ZERO;
+                    // Native zeroes it here and refills in the same 50 ms step; at the port's
+                    // 8 ms step that would swallow a gentle stick's acceleration.
+                    if target == Vec2::ZERO {
+                        horizontal = Vec2::ZERO;
+                    }
                 } else {
-                    let drop = speed.max(50.) * if on_ice { 0.25 } else { 6. } * FIXED_DT;
+                    // Native stop speed is 50. A gentle analog stick asks for less than that and
+                    // could never be sustained against it, so cap the stop speed at the wish speed
+                    // (identical to native for the keyboard's full wish).
+                    let control = speed.max(target.length().min(50.));
+                    let drop = control * if on_ice { 0.25 } else { 6. } * FIXED_DT;
                     horizontal *= (speed - drop).max(0.) / speed;
                 }
                 let wish_speed = target.length();
@@ -601,8 +609,6 @@ impl Player {
                         horizontal += wish_dir * ((if on_ice { 2. } else { 10. }) * wish_speed * FIXED_DT).min(add);
                     }
                 }
-            } else if self.grounded {
-                horizontal += (target - horizontal).clamp_length_max(1800. * FIXED_DT);
             } else {
                 // Native PM_AirMove (fgamex86 FUN_10048a40): the Quake accelerate (FUN_10048530)
                 // with acceleration 2.0 (float at 0x10163858). It only adds speed along the wish
