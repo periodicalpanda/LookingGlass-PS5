@@ -382,11 +382,7 @@ impl Magma {
             } else {
                 "sound/character/magma_man/death.wav"
             });
-        } else if (self.pain == 0. && {
-            let fresh = crate::combat::pain_roll(hit.damage, 25.);
-            if fresh { self.restarts = 0; }
-            fresh
-        }) || (self.pain > 0. && crate::combat::pain_restart(&mut self.restarts, hit.damage, 25., hit.kind)) {
+        } else if (self.pain == 0. && { crate::combat::pain_roll(hit.damage, 25.) && crate::combat::pain_enter(&mut self.restarts, hit.damage, 25., hit.kind) }) || (self.pain > 0. && crate::combat::pain_restart(&mut self.restarts, hit.damage, 25., hit.kind)) {
             self.pain = 0.4;
             self.set(Phase::Pain);
             return Some(if self.form == 2 {

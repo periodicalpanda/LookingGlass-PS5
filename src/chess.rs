@@ -393,7 +393,6 @@ impl Piece {
                 .clamp(0., 1.)
     }
     fn set(&mut self, phase: Phase) {
-        if self.phase != Phase::Pain || phase != Phase::Pain { self.restarts = 0; }
         self.phase = phase;
         self.time = 0.;
         self.fired = false;
@@ -451,7 +450,7 @@ impl Piece {
         if self.health == 0. {
             self.frozen = hit.kind.means() == DamageKind::Ice;
             self.set(Phase::Dead);
-        } else if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, self.kind.pain_threshold())
+        } else if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, self.kind.pain_threshold()) && crate::combat::pain_enter(&mut self.restarts, hit.damage, self.kind.pain_threshold(), hit.kind)
             || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, self.kind.pain_threshold(), hit.kind))
         {
             self.set(Phase::Pain);

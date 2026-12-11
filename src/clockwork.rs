@@ -186,7 +186,6 @@ impl Automaton {
         })
     }
     fn set(&mut self, phase: Phase) {
-        if self.phase != Phase::Pain || phase != Phase::Pain { self.restarts = 0; }
         self.phase = phase;
         self.time = 0.;
         self.contacts = 0;
@@ -219,7 +218,7 @@ impl Automaton {
             );
         }
         // c_clockwork.tik painthreshold 65: Actor::Pain rolls on this hit's damage alone.
-        if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 65.) || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, 65., hit.kind)) {
+        if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 65.) && crate::combat::pain_enter(&mut self.restarts, hit.damage, 65., hit.kind) || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, 65., hit.kind)) {
             self.pain = 0.;
             self.variant = (self.random() >> 16) as usize % 3;
             self.set(Phase::Pain);

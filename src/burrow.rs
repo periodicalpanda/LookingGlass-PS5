@@ -324,7 +324,7 @@ impl Insect {
             self.frozen = hit.kind.means() == DamageKind::Ice;
             self.set(Phase::Dead);
             self.velocity = Vec3::ZERO;
-        } else if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 20.) || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, 20., hit.kind)) {
+        } else if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, 20.) && crate::combat::pain_enter(&mut self.restarts, hit.damage, 20., hit.kind) || self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, 20., hit.kind)) {
             self.set(Phase::Pain);
             self.cooldown = 0.4;
         } else {

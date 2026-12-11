@@ -30,24 +30,49 @@ pub fn pain_roll(damage: f32, threshold: f32) -> bool {
     }
     damage / threshold > unit_roll()
 }
-/// Native PainBehavior (0x1002e8c0/0x1002ea10): a hit while already in PAIN restarts the pain clip
-/// unless it is fire. A big hit (damage >= painthreshold, or a sword-class hit) restarts once; small
-/// hits restart until a per-flinch cap of 2..=4 restarts. `restarts` resets whenever pain is entered.
-pub fn pain_restart(restarts: &mut u8, damage: f32, threshold: f32, kind: DamageKind) -> bool {
+/// Native pain-restart state, one `u8` per actor: bits 0-2 restart counter (+0x28, starts at 1),
+/// bit 3 pain started big (+0x1c), bit 4 last roll-passing hit was big (+0x588), bits 5-6 cap - 4.
+const PAIN_LOCKED: u8 = 0x08;
+const PAIN_BIG: u8 = 0x10;
+fn sword_class(kind: DamageKind) -> bool {
+    // Native MODs 0x15 sword, 0x28 axe, 0x2b firesword, 0x2c electricsword.
+    matches!(kind, DamageKind::Knife | DamageKind::FireSword)
+}
+/// Actor::Pain 0x10021d50 `+0x588`: a hit of at least painthreshold is big; a smaller hit that
+/// passes its roll is big only for sword-class MODs; a failed roll leaves the type unchanged.
+fn pain_type(state: &mut u8, damage: f32, threshold: f32, kind: DamageKind) {
+    if damage >= threshold {
+        *state |= PAIN_BIG;
+    } else if pain_roll(damage, threshold) {
+        if sword_class(kind) {
+            *state |= PAIN_BIG;
+        } else {
+            *state &= !PAIN_BIG;
+        }
+    }
+}
+/// PainBehavior::Begin 0x1002e8c0: called when a hit that passed its roll starts a flinch.
+/// Counter starts at 1, cap = 4 + int(rand * 4) (constants 0x1015ccc8 = -1/32768, 0x1015ca70 = 4.0).
+pub fn pain_enter(state: &mut u8, damage: f32, threshold: f32, kind: DamageKind) -> bool {
+    let big = damage >= threshold || sword_class(kind);
+    let cap = 4 + (unit_roll() * 4.) as u8;
+    *state = 1 | ((cap - 4) << 5) | if big { PAIN_BIG | PAIN_LOCKED } else { 0 };
+    true
+}
+/// PainBehavior evaluate 0x1002ea10 on a hit during pain (any roll result), skipped for MOD
+/// 0x1f/0x2a/0x20 (fire). Small pain restarts while counter < cap and the flinch started small;
+/// big pain restarts on every hit with no cap and locks out later small restarts.
+pub fn pain_restart(state: &mut u8, damage: f32, threshold: f32, kind: DamageKind) -> bool {
+    pain_type(state, damage, threshold, kind);
     if matches!(kind, DamageKind::Fire | DamageKind::DemonFire) {
         return false;
     }
-    let big = damage >= threshold || matches!(kind, DamageKind::Knife | DamageKind::FireSword);
-    if big {
-        if *restarts & 0x80 != 0 {
-            return false;
-        }
-        *restarts |= 0x80;
-        return true;
-    }
-    let cap = 4 - (unit_roll() * 3.) as u8;
-    if (*restarts & 0x7f) < cap {
-        *restarts += 1;
+    let cap = 4 + ((*state >> 5) & 3);
+    if *state & PAIN_BIG == 0 && *state & PAIN_LOCKED == 0 && (*state & 7) < cap {
+        *state += 1;
+        true
+    } else if *state & PAIN_BIG != 0 {
+        *state |= PAIN_LOCKED;
         true
     } else {
         false
