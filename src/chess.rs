@@ -569,12 +569,11 @@ impl Piece {
         if notarget {
             self.memory = 0.;
         }
-        let pursuing = visible || self.memory > 0.;
-        let toward = if visible {
-            delta
-        } else {
-            self.last_seen - self.target(0).center
-        };
+        // Native c_chess_*.st: IDLE -> APPROACH on HAVE_ENEMY and APPROACH -> IDLE only on
+        // !HAVE_ENEMY (enemy dead or FL_NOTARGET). Neither depends on sight, so an active piece
+        // keeps hunting (GetCloseToEnemy heads for the enemy's real position) after it loses LOS.
+        let pursuing = !notarget;
+        let toward = delta;
         if pursuing && !matches!(self.phase, Phase::Pain | Phase::Block | Phase::BlockEnd) {
             // Chase turns the body to its walking heading even with the enemy in sight, so a
             // piece pacing a walkway only passes the CAN_SEE_ENEMY view cone when that heading
@@ -626,12 +625,10 @@ impl Piece {
                                 age: 0.,
                             });
                             if let Some((id, _)) = contact {
-                                out.strike(
-                                    id,
-                                    8.,
-                                    (eye - from).normalize_or_zero() * 12.,
-                                    DamageKind::Electric,
-                                );
+                                // Native beamattack (FUN_100144f0 -> FUN_100fbf70) calls the damage
+                                // function with knockback 0, so the hit alone never throws a rope
+                                // rider; the ROPE_* `PAIN CHANCE 0.1` decides (viewer rope_pain).
+                                out.strike(id, 8., Vec3::ZERO, DamageKind::Electric);
                             }
                             out.spatial_sounds
                                 .push(("sound/character/chess_piece/bishop/attack_2.wav", from));
