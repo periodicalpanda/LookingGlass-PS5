@@ -253,7 +253,6 @@ impl Plant {
         }
     }
     pub fn set(&mut self, phase: Phase) {
-        if self.phase != Phase::Pain || phase != Phase::Pain { self.restarts = 0; }
         self.phase = phase;
         self.time = 0.;
         self.contacts = 0;
@@ -285,7 +284,7 @@ impl Plant {
         }
         self.pain += hit.damage;
         // c_evilmushroom.tik painthreshold 25; c_bloodrose.tik has none (Actor default 20).
-        if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, if self.kind == Kind::Rose { 20. } else { 25. }))
+        if (self.phase != Phase::Pain && crate::combat::pain_roll(hit.damage, if self.kind == Kind::Rose { 20. } else { 25. }) && crate::combat::pain_enter(&mut self.restarts, hit.damage, if self.kind == Kind::Rose { 20. } else { 25. }, hit.kind))
             || (self.phase == Phase::Pain && crate::combat::pain_restart(&mut self.restarts, hit.damage, if self.kind == Kind::Rose { 20. } else { 25. }, hit.kind))
         {
             self.pain = 0.;

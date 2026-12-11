@@ -483,17 +483,19 @@ impl Creature {
             } else {
                 Phase::Dead
             });
-        } else if (self.pain == 0. && {
-            let fresh = crate::combat::pain_roll(hit.damage, if self.kind == Kind::Phantom {
+        } else if (self.pain == 0. && { crate::combat::pain_roll(hit.damage, if self.kind == Kind::Phantom {
                     50.
                 } else if self.kind.spider() {
                     25.
                 } else {
                     30.
-                });
-            if fresh { self.restarts = 0; }
-            fresh
-        }) || (self.pain > 0. && crate::combat::pain_restart(
+                }) && crate::combat::pain_enter(&mut self.restarts, hit.damage, if self.kind == Kind::Phantom {
+                    50.
+                } else if self.kind.spider() {
+                    25.
+                } else {
+                    30.
+                }, hit.kind) }) || (self.pain > 0. && crate::combat::pain_restart(
             &mut self.restarts,
             hit.damage,
             if self.kind == Kind::Phantom {
