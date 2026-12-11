@@ -209,8 +209,6 @@ pub struct Piece {
     /// Planned detours around obstacles and step edges (shared with spiders/ants).
     #[serde(default)]
     detour: crate::combat::navigation::Detour,
-    #[serde(skip)]
-    log_clock: f32,
     /// Bodies of the other live pieces this tick; a step into one is refused (native TryMove
     /// returns blocked when its hull trace hits another actor).
     #[serde(skip)]
@@ -248,7 +246,6 @@ impl Piece {
             sight_cache: false,
             heading: None,
             detour: Default::default(),
-            log_clock: 0.,
             solids: Vec::new(),
         }
     }
@@ -480,7 +477,6 @@ impl Piece {
             return;
         }
         self.accumulator += dt.min(0.1);
-        self.debug_log(dt, world.paths.as_ref().or(self.detour.graph()).map(|g| g.pos.len()));
         while self.accumulator + 0.000001 >= 1. / 120. {
             self.accumulator = (self.accumulator - 1. / 120.).max(0.);
             if let Some(delay) = &mut self.spawn_delay {
@@ -725,36 +721,9 @@ impl Piece {
             _ => {}
         }
     }
-    /// Appends bishop positions to chess_debug.log next to the exe (4 lines a second, temporary).
     /// The map's PathNode graph for owners whose `World` does not carry it.
     pub(crate) fn set_paths(&mut self, graph: Option<std::sync::Arc<crate::combat::pathnodes::PathGraph>>) {
         self.detour.set_graph(graph);
-    }
-    fn debug_log(&mut self, dt: f32, nodes: Option<usize>) {
-        self.log_clock += dt;
-        if self.log_clock < 0.25 {
-            return;
-        }
-        self.log_clock = 0.;
-        use std::io::Write;
-        static PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-        let path = PATH.get_or_init(|| {
-            let p = std::env::current_exe()
-                .ok()
-                .and_then(|e| e.parent().map(|d| d.join("chess_debug.log")))
-                .unwrap_or_else(|| "chess_debug.log".into());
-            eprintln!("chess bishop debug log: {}", p.display());
-            p
-        });
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let (following, recover, no_path, route) = self.detour.debug();
-            let _ = writeln!(
-                f,
-                "{:?} pos {:.0} {:.0} {:.0} yaw {:.2} phase {:?} graph {:?} follow {} recover {:.1} nopath {} route {} sight {} cd {:.1}",
-                self.kind, self.feet.x, self.feet.y, self.feet.z, self.yaw, self.phase, nodes, following, recover,
-                no_path, route, self.sight_cache, self.beam_cooldown
-            );
-        }
     }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32, sidestep: bool) -> bool {
         let direction = delta.truncate().extend(0.).normalize_or_zero();
