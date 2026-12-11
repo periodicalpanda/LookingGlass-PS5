@@ -120,7 +120,8 @@ pub(super) fn load(map: &Bsp) -> Result<Vec<Object>> {
                 class: e["classname"].clone(),
                 flags: num(e, "spawnflags", 0.) as u32,
                 wait: num(e, "wait", 3.),
-                duration: num(e, "time", distance / num(e, "speed", 100.).max(1.)).max(0.01),
+                // Native SlidingDoor setup (0x10061990): speed > 0 gives dist/speed, otherwise time (default 0.3 s).
+                duration: num(e, "time", if e.contains_key("speed") { distance / num(e, "speed", 100.).max(1.) } else { 0.3 }).max(0.01),
                 slide: dir * distance,
                 bounds: (base + m.min, base + m.max),
                 sound: e.contains_key("sound_move"),

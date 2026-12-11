@@ -346,7 +346,8 @@ impl Interactions {
                     center,
                     angle: 0.,
                     target: 0.,
-                    duration: value(e, "time", 1.).clamp(0.1, 20.),
+                    // Door ctor: time (+0x370) defaults to 0.3 s; the time event sets the rate +0x368 = 1/time (0x10062be0).
+                    duration: value(e, "time", 0.3).clamp(0.1, 20.),
                     sign: 1.,
                     locked: flags & 4096 != 0,
                     collider: Collider::model(map, index, origin, Quat::IDENTITY, true)?,
@@ -2740,6 +2741,7 @@ pub(crate) mod tests {
             ("origin".into(), "0 100 0".into()),
             // Unauthored doors close after 3 s (native default); these tests drive them by hand.
             ("wait".into(), "-1".into()),
+            ("time".into(), "1".into()),
         ]);
         Bsp {
             visibility: Default::default(),

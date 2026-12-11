@@ -67,7 +67,8 @@ pub fn load(map: &Bsp) -> Result<Vec<Object>> {
                 flags: num(e, "spawnflags", 0.) as u32,
                 bounds: (base.translation + m.min, base.translation + m.max),
                 slide,
-                duration: num(e, "time", slide.length() / num(e, "speed", 100.).max(1.)).max(0.01),
+                // Native SlidingDoor setup (0x10061990): speed > 0 gives dist/speed, otherwise time (default 0.3 s).
+                duration: num(e, "time", if e.contains_key("speed") { slide.length() / num(e, "speed", 100.).max(1.) } else { 0.3 }).max(0.01),
                 wait: num(e, "wait", 1.5),
             })
         })
