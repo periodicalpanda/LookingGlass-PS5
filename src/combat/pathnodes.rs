@@ -242,6 +242,10 @@ pub(crate) struct Chase {
     /// Last move (TryMove code +0x344) was refused; it persists while the actor stands still.
     #[serde(default)]
     last_blocked: bool,
+    /// Native Chase 0x100ed7b0: a second blocked move while already on the path (state 1) drops
+    /// into the random-heading wander (state 2); `aim` starts it (it needs the world).
+    #[serde(default)]
+    wander_next: bool,
 }
 /// Jump::Begin (0x100ec8b0) -> Actor jump solver 0x1000bd80: horizontal speed (Jump +0x40, default
 /// 200; JumpAttack passes its first argument), flight time = distance / speed,
@@ -296,9 +300,13 @@ impl Chase {
             self.blocked = self.blocked.saturating_add(1);
             if self.blocked > 1 {
                 self.blocked = 0;
-                self.following = true;
-                self.path.clear();
-                self.replan = 0.;
+                if self.following {
+                    self.wander_next = true;
+                } else {
+                    self.following = true;
+                    self.path.clear();
+                    self.replan = 0.;
+                }
             }
         }
     }
@@ -314,6 +322,13 @@ impl Chase {
         step: f32,
         dt: f32,
     ) -> Vec3 {
+        if std::mem::take(&mut self.wander_next) && self.recover == 0. {
+            self.following = false;
+            self.path.clear();
+            if let Some(p) = self.start_recovery(world, feet, goal, half) {
+                return p;
+            }
+        }
         if self.recover > 0. {
             self.recover = (self.recover - dt).max(0.);
             if self.recover > 0. {
