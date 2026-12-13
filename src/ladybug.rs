@@ -483,13 +483,13 @@ impl Ladybug {
                         self.waypoint = (self.waypoint + 1) % self.route.len();
                     }
                 }
-                let horizontal = (self.feet - eye).truncate().length();
-                let height = self.target(0).center.z - eye.z;
+                // c_ladybug.st APPROACH: ATTACK : HAS_THING "1" RANGE "286" (after !CAN_SEE_ENEMY);
+                // RANGE is the 3D origin-to-origin distance < 286 (checkenemyrange).
+                let player_origin = eye - Vec3::Z * crate::movement::EYE_HEIGHT;
                 if sees
                     && self.carrying
                     && self.reload == 0.
-                    && horizontal < 80.
-                    && (120.0..=260.).contains(&height)
+                    && self.feet.distance(player_origin) < 286.
                 {
                     self.enter(State::Attack);
                     out.sounds.push(SOUNDS[0]);
