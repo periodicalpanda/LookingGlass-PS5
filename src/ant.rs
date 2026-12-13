@@ -39,6 +39,7 @@ pub const CORPORAL: &[&str] = &[
     "idle",
     "walk_medium",
     "retreat_1",
+    "retreat_2",
     "attack_1",
     "attack_2",
     "attack_3",
@@ -56,6 +57,7 @@ pub const REGULAR: &[&str] = &[
     "walk_medium",
     "walk_fast",
     "retreat_1",
+    "retreat_2",
     "attack_1",
     "attack_2_start",
     "raise",
@@ -77,6 +79,8 @@ pub enum Phase {
     Idle,
     Chase,
     Retreat,
+    /// c_armyant.st RETREAT_LOOK (`retreat_2`): alternates with RETREAT.
+    RetreatLook,
     Melee,
     /// Corporal c_armyantcorp.st SABER_ATTACK (`attack_2`).
     Saber,
@@ -134,6 +138,8 @@ pub struct Ant {
     /// HOLD_POSITION entered through the native NO_PATH condition.
     #[serde(default)]
     hold: bool,
+    #[serde(default)]
+    retreat_for: f32,
     /// Melee events already applied in the current attack clip.
     #[serde(default)]
     hits: u8,
@@ -175,6 +181,7 @@ impl Ant {
             memory: 0.,
             detour: Default::default(),
             hold: false,
+            retreat_for: 0.,
             hits: 0,
             drag: None,
             notarget: false,
@@ -214,7 +221,7 @@ impl Ant {
         }
     }
     pub fn loops(&self) -> bool {
-        matches!(self.phase, Phase::Idle | Phase::Chase | Phase::Retreat)
+        matches!(self.phase, Phase::Idle | Phase::Chase | Phase::Retreat | Phase::RetreatLook)
     }
     pub fn visual_scale(&self, timing: &impl Timing) -> f32 {
         // GIB entry commands: `surface all +nodraw`.
@@ -253,6 +260,7 @@ impl Ant {
             Phase::Idle => "idle",
             Phase::Chase => "walk_medium",
             Phase::Retreat => "retreat_1",
+            Phase::RetreatLook => "retreat_2",
             Phase::Melee => "attack_1",
             Phase::Saber => "attack_2",
             Phase::Stab => "attack_2_start",
@@ -659,16 +667,35 @@ impl Ant {
                 }
             }
             Phase::Recover | Phase::Pain if self.time >= duration => self.set(Phase::Chase),
-            Phase::Retreat => {
-                if pursuing {
+            Phase::Retreat | Phase::RetreatLook => {
+                // c_armyant.st RETREAT/RETREAT_LOOK: Flee with `time "2" "5"` / `time "1" "2"`;
+                // MELEE_READY after 1 s within 120; !RANGE 475 CHANCE 0.666 -> HOLD_POSITION;
+                // TIME_DONE swaps the two states.
+                let fleeing = self.phase == Phase::Retreat;
+                if pursuing && fleeing {
                     self.walk(world, -delta, data.speed(self.model(), "walk_medium") * dt);
                 }
-                if self.time >= 2. || distance >= 400. {
+                if self.time >= 1. && visible && distance < 120. * self.scale {
+                    self.set(Phase::Melee);
+                } else if distance >= 475. && self.chance_of(0.666) {
+                    self.hold = true;
+                    self.set(Phase::Idle);
+                } else if self.time >= self.retreat_for && !visible {
+                    // Flee ends (BEHAVIOR_DONE -> IDLE) once the enemy is out of sight.
                     self.set(Phase::Chase);
+                } else if self.time >= self.retreat_for {
+                    let (next, lo, hi) = if fleeing {
+                        (Phase::RetreatLook, 1., 2.)
+                    } else {
+                        (Phase::Retreat, 2., 5.)
+                    };
+                    self.set(next);
+                    self.retreat_for = lo + (self.random() % 1000) as f32 / 1000. * (hi - lo);
                 }
             }
             Phase::Idle | Phase::Chase if pursuing => {
                 if visible && self.health < 45. && distance < 400. && self.time > 0.5 {
+                    self.retreat_for = 2. + (self.random() % 1000) as f32 / 1000. * 3.;
                     self.set(Phase::Retreat);
                 } else if visible
                     && facing
