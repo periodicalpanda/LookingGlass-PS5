@@ -609,7 +609,9 @@ impl Piece {
         // Native c_chess_*.st: IDLE -> APPROACH on HAVE_ENEMY and APPROACH -> IDLE only on
         // !HAVE_ENEMY (enemy dead or FL_NOTARGET). Neither depends on sight, so an active piece
         // keeps hunting (GetCloseToEnemy heads for the enemy's real position) after it loses LOS.
-        let pursuing = !notarget;
+        // Native drops the enemy after MAX_INACTIVE_TIME (30 s) without sight
+        // (Actor::Think, actor.cpp 10171) and must re-acquire it through FindEnemy.
+        let pursuing = !notarget && self.memory > 0.;
         let toward = delta;
         if pursuing && !matches!(self.phase, Phase::Pain | Phase::Block | Phase::BlockEnd) {
             // Chase turns the body to its walking heading even with the enemy in sight, so a
