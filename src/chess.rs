@@ -314,6 +314,47 @@ impl Piece {
             })
             .fold(0., f32::max)
     }
+    /// Native `ObstacleAvoidance::Evaluate` (alice.exe fgamex86 0x100eb820, `Chase::Evaluate` calls it
+    /// every step): sweep the hull straight ahead along the facing for twice the move speed; on
+    /// hitting another entity turn away from it by 90 degrees x (1 - fraction), left when the entity
+    /// lies on the right. Returns the yaw force in radians (0 when the way is clear).
+    fn avoid_force(&self, speed: f32) -> f32 {
+        let half = self.kind.half() * self.scale;
+        let center = self.feet + Vec3::Z * (half.z + 1.);
+        let dir = vec2(self.yaw.cos(), self.yaw.sin());
+        let length = speed * 2.;
+        if length <= 0. {
+            return 0.;
+        }
+        let mut best: Option<(f32, f32)> = None;
+        for o in &self.solids {
+            let rel = center - o.center;
+            if rel.z.abs() >= o.half.z + half.z {
+                continue;
+            }
+            let (hx, hy) = (o.half.x + half.x, o.half.y + half.y);
+            let (mut t0, mut t1) = (0f32, length);
+            let mut hit = true;
+            for (p, d, h) in [(rel.x, dir.x, hx), (rel.y, dir.y, hy)] {
+                if d.abs() < 1e-6 {
+                    hit &= p.abs() < h;
+                } else {
+                    let (a, b) = ((-h - p) / d, (h - p) / d);
+                    t0 = t0.max(a.min(b));
+                    t1 = t1.min(a.max(b));
+                }
+            }
+            if hit && t0 < t1 && best.is_none_or(|(f, _)| t0 / length < f) {
+                let left = vec2(-dir.y, dir.x);
+                let side = left.dot((o.center - center).truncate());
+                best = Some((t0 / length, side));
+            }
+        }
+        best.map_or(0., |(fraction, side)| {
+            let urgency = 1. - fraction;
+            (if side < 0. { 90f32 } else { -90f32 }).to_radians() * urgency
+        })
+    }
     pub fn loops(&self) -> bool {
         matches!(
             self.phase,
@@ -731,8 +772,33 @@ impl Piece {
     fn walk(&mut self, world: &World, delta: Vec3, step: f32, sidestep: bool) -> bool {
         let direction = delta.truncate().extend(0.).normalize_or_zero();
         if sidestep {
-            // Direct step first, then the persistent A* detour when the hull is blocked.
             let before = self.feet;
+            let force = self.avoid_force(step * self.scale * 120.);
+            if force != 0. {
+                // Chase::Evaluate adds the avoidance force to the seek force and Accelerate limits
+                // the sum to TURN_SPEED (20 degrees per 20 Hz think) before the body walks on.
+                let goal = self.heading.unwrap_or_else(|| direction.y.atan2(direction.x));
+                let diff = (goal - self.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                    - std::f32::consts::PI;
+                let limit = 20f32.to_radians() * (1. / 120.) / 0.05;
+                let yaw = self.yaw + (diff + force).clamp(-limit, limit);
+                let (next, _) = crate::combat::walk_body_eye_why(
+                    world,
+                    self.feet,
+                    vec3(yaw.cos(), yaw.sin(), 0.) * step * self.scale,
+                    self.kind.half() * self.scale,
+                    self.kind.eye() * self.scale,
+                );
+                if next.truncate().distance_squared(self.feet.truncate()) > 0.0001
+                    && self.solid_depth(next) <= self.solid_depth(before)
+                {
+                    self.feet = next;
+                    self.heading = Some(yaw);
+                    self.yaw = yaw;
+                    return true;
+                }
+            }
+            // Direct step first, then the persistent A* detour when the hull is blocked.
             let goal = self.feet + delta;
             self.detour.set_facing(self.yaw);
             self.feet = self.detour.walk_path(
