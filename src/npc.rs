@@ -750,6 +750,46 @@ struct Model {
     electric_attachments: Vec<usize>,
     electric_props: Vec<String>,
 }
+/// Native cgame crossblend (cg_modelanim.c): when an actor's animation changes, its pose blends
+/// from the old animation, which keeps playing, over the new one's `crossblend` time (tiki
+/// default 200 ms). Actors share one `Puppet`, so the previous clip is remembered per draw slot
+/// (the n-th draw of this puppet in a frame) and trusted only while the actor is still in the
+/// same place.
+#[derive(Clone)]
+struct Slot {
+    clip: String,
+    looping: bool,
+    time: f32,
+    at: Vec3,
+    old: String,
+    old_looping: bool,
+    old_time: f32,
+    since: f64,
+    used: f64,
+}
+#[derive(Default)]
+struct Slots {
+    slots: Vec<Slot>,
+}
+thread_local! {
+    static SLOTS: std::cell::RefCell<std::collections::HashMap<usize, Slots>> = Default::default();
+}
+impl Default for Slot {
+    fn default() -> Self {
+        Self {
+            clip: String::new(),
+            looping: false,
+            time: 0.,
+            at: Vec3::splat(f32::MAX / 4.),
+            old: String::new(),
+            old_looping: false,
+            old_time: 0.,
+            since: 0.,
+            used: f64::MIN / 4.,
+        }
+    }
+}
+const CROSSBLEND: f64 = 0.2;
 /// A script-owned actor using the same mesh, attachment and animation path as placed NPCs.
 pub struct Puppet(
     Model,
@@ -1029,6 +1069,57 @@ impl Puppet {
         let d = &self.0.data;
         let animation = d.clips.get(clip).unwrap_or(&d.clips[&d.idle]);
         let mut local = animation.sample(time, looping);
+        let automatic: Option<(String, f32, f32)> = if dissolve == 0. {
+            let now = macroquad::time::get_time();
+            let key = self as *const Self as usize;
+            SLOTS.with(|slots| {
+                let mut slots = slots.borrow_mut();
+                let entry = slots.entry(key).or_default();
+                let here = transform.translation;
+                // Identify the actor by proximity to where a slot was last drawn.
+                let found = entry
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| now - s.used < 0.5 && s.at.distance(here) < 96.)
+                    .min_by(|a, b| a.1.at.distance(here).total_cmp(&b.1.at.distance(here)))
+                    .map(|(i, _)| i);
+                let index = found.unwrap_or_else(|| {
+                    if let Some(i) = entry.slots.iter().position(|s| now - s.used >= 0.5) {
+                        entry.slots[i] = Slot::default();
+                        i
+                    } else {
+                        entry.slots.push(Slot::default());
+                        entry.slots.len() - 1
+                    }
+                });
+                let slot = &mut entry.slots[index];
+                if slot.clip != clip && !slot.clip.is_empty() {
+                    slot.old = std::mem::take(&mut slot.clip);
+                    slot.old_looping = slot.looping;
+                    slot.old_time = slot.time;
+                    slot.since = now;
+                }
+                slot.clip = clip.to_owned();
+                slot.looping = looping;
+                slot.time = time;
+                slot.at = here;
+                slot.used = now;
+                let elapsed = now - slot.since;
+                (!slot.old.is_empty() && elapsed < CROSSBLEND).then(|| {
+                    let mut at = slot.old_time + elapsed as f32;
+                    if slot.old_looping {
+                        if let Some(c) = d.clips.get(&slot.old) {
+                            at = at.rem_euclid(c.duration().max(0.01));
+                        }
+                    }
+                    (slot.old.clone(), at, (elapsed / CROSSBLEND) as f32)
+                })
+            })
+        } else {
+            None
+        };
+        let from = from.or(automatic.as_ref().map(|(c, t, w)| (c.as_str(), *t, *w)));
         if let Some((old, at, weight)) = from {
             if let Some(old) = d.clips.get(old) {
                 for (p, o) in local.iter_mut().zip(old.sample(at, false)) {
