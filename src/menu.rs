@@ -396,6 +396,103 @@ fn binding_labels(bytes: &[u8]) -> Result<BTreeMap<String, String>> {
     Ok(labels)
 }
 
+/// `binditem name command anim loop yaw` (bindlistener::NewItem, cl_uibind.cpp 0x...): the
+/// animation the options mirror plays while the row is active, whether it loops, and the
+/// model yaw in degrees. Keyed by command.
+fn binding_anims(bytes: &[u8]) -> Result<BTreeMap<String, (String, bool, f32)>> {
+    let (text, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
+    let mut anims = BTreeMap::new();
+    for line in text.lines() {
+        let t = bsp::tokens(line)?;
+        if t.first().is_some_and(|s| s == "binditem") && t.len() >= 4 {
+            let looped = t.get(4).is_some_and(|v| v.eq_ignore_ascii_case("true"));
+            let yaw = t.get(5).and_then(|v| v.parse().ok()).unwrap_or(0.);
+            anims.insert(t[2].clone(), (t[3].clone(), looped, yaw));
+        }
+    }
+    Ok(anims)
+}
+
+/// UIAlice3D / UIWidget3D::setAnim state (alice.exe 0x4c5d30, 0x4c66e0) plus the row timer of
+/// UIFakkBindList (200 ms after the active row changes its animation is applied).
+struct MirrorAnim {
+    clip: String,
+    looped: bool,
+    yaw: f32,
+    old_yaw: f32,
+    /// Seconds into `clip` (the original counts frames at 20 per second).
+    time: f32,
+    old_clip: String,
+    old_time: f32,
+    blend: f32,
+    row: Option<usize>,
+    timer_row: Option<usize>,
+    timer: f32,
+    idle: usize,
+}
+impl MirrorAnim {
+    fn new() -> Self {
+        // UIFakkBindList::CreateBindWidgets starts with setAnim("idle_base_01", false, 0).
+        Self {
+            clip: "idle_base_01".into(),
+            looped: false,
+            yaw: 0.,
+            old_yaw: 0.,
+            time: 0.,
+            old_clip: String::new(),
+            old_time: 0.,
+            blend: 1.,
+            row: None,
+            timer_row: None,
+            timer: -1.,
+            idle: 0,
+        }
+    }
+    fn set(&mut self, clip: &str, looped: bool, yaw: f32) {
+        self.blend = 0.;
+        self.old_time = (self.time - 0.05).max(0.);
+        self.time = 0.;
+        self.old_yaw = self.yaw;
+        self.yaw = yaw;
+        self.looped = looped;
+        self.old_clip = std::mem::replace(&mut self.clip, clip.into());
+    }
+    /// One frame: `duration` is the current clip's length; `next` the row's animation, if any.
+    fn update(&mut self, dt: f32, duration: f32, next: Option<(String, bool, f32)>) {
+        if self.timer_row != self.row {
+            self.timer = 0.;
+            self.timer_row = self.row;
+        }
+        if self.timer != -1. {
+            if self.timer < 0.2 {
+                self.timer += dt;
+            } else {
+                if let Some((clip, looped, yaw)) = next {
+                    self.set(&clip, looped, yaw);
+                }
+                self.timer = -1.;
+            }
+        }
+        self.time += dt;
+        if self.time >= duration {
+            if self.looped {
+                self.time = 0.;
+            } else {
+                // One idle only: idles[] = { idle_stand_rocktoes }.
+                self.idle = 0;
+                let yaw = self.yaw;
+                self.set("idle_stand_rocktoes", true, yaw);
+            }
+        }
+        if self.blend < 1. {
+            self.blend = (self.blend + dt * 4.).min(1.);
+        }
+    }
+    fn yaw_degrees(&self) -> f32 {
+        self.blend * self.yaw + (1. - self.blend) * self.old_yaw
+    }
+}
+
 fn binding_command(label: &str) -> Option<&'static str> {
     Some(match label {
         "Forward" => "+forward", "Backward" => "+back",
@@ -465,6 +562,8 @@ pub struct Menu {
     /// Multi-stage or waved UI shaders (`ui/control/reflect_lightning`): `(image key, alphaGen wave)`.
     stages: BTreeMap<String, Vec<(String, Option<crate::materials::Wave>)>>,
     binding_labels: BTreeMap<String, String>,
+    bind_anims: BTreeMap<String, (String, bool, f32)>,
+    mirror_anim: MirrorAnim,
     map_titles: BTreeMap<String, String>,
     pub(crate) chapter_labels: crate::chapters::Labels,
     ui: std::rc::Rc<Ui>,
@@ -640,11 +739,18 @@ impl Menu {
                 textures.insert(key, texture);
             }
         }
-        let mut mirror =
-            crate::npc::Puppet::load(assets, "alice", &["idle_stand_rocktoes"], &specs)?;
-        mirror.show_attachments(false);
         let list = layouts["controls"].iter().find(|w| w.kind == "FakkBindList")
             .context("Missing original binding-list layout")?;
+        let bind_anims = if assets.contains(list.value("filename")) {
+            binding_anims(&assets.read(list.value("filename"))?)?
+        } else {BTreeMap::new()};
+        let mut clips = vec!["idle_stand_rocktoes".to_owned(), "idle_base_01".to_owned()];
+        clips.extend(bind_anims.values().map(|(clip, _, _)| clip.clone()));
+        clips.sort();
+        clips.dedup();
+        let clip_refs: Vec<&str> = clips.iter().map(String::as_str).collect();
+        let mut mirror = crate::npc::Puppet::load(assets, "alice", &clip_refs, &specs)?;
+        mirror.show_attachments(false);
         let binding_labels = if assets.contains(list.value("filename")) {
             binding_labels(&assets.read(list.value("filename"))?)?
         } else {BTreeMap::new()};
@@ -680,6 +786,8 @@ impl Menu {
             button_bounds,
             stages,
             binding_labels,
+            bind_anims,
+            mirror_anim: MirrorAnim::new(),
             map_titles,
             chapter_labels,
             ui: Ui::load(assets)?,
@@ -1591,14 +1699,30 @@ impl Menu {
             (45. * (pointer.y - 0.5)).to_radians(),
         ));
         self.material.bind();
+        // The active row's animation (setAnim 200 ms after the row changes), crossblended from
+        // the frozen pose of the previous one over 0.25 s, and turned by the row's yaw.
+        let next = self.mirror_anim.row
+            .and_then(|r| BINDINGS.get(r))
+            .and_then(|(label, _)| binding_command(label))
+            .and_then(|c| self.bind_anims.get(c))
+            .filter(|(clip, _, _)| !clip.is_empty())
+            .cloned();
+        let duration = self.mirror.clip_duration(&self.mirror_anim.clip);
+        self.mirror_anim.update(get_frame_time().min(0.1), duration, next);
+        let a = &self.mirror_anim;
+        let from = (a.blend < 1. && !a.old_clip.is_empty())
+            .then(|| (a.old_clip.as_str(), a.old_time, a.blend));
+        let rotation = Quat::from_rotation_z(std::f32::consts::PI + a.yaw_degrees().to_radians());
+        let (clip, at, looped) = (a.clip.clone(), a.time, a.looped);
         crate::lighting::without_grid(|| {
-            self.mirror.draw_filtered(
-                "idle_stand_rocktoes",
-                time,
-                true,
+            self.mirror.draw_filtered_blend(
+                &clip,
+                at,
+                looped,
+                from,
                 crate::skeletal::Transform {
                     translation: origin,
-                    rotation: Quat::from_rotation_z(std::f32::consts::PI),
+                    rotation,
                 },
                 1.,
                 false,
@@ -2016,6 +2140,16 @@ impl Menu {
             let buttons = self.buttons(page);
             self.selected = self.selected.min(buttons.len().saturating_sub(1));
             audio.update(0., listener, yaw, true, true);
+            if page.layout() == "controls" {
+                let canvas = Canvas::new(screen_width(), screen_height());
+                let hit = buttons.iter().position(|b| b.rect.contains(canvas.pointer(Vec2::from(mouse_position()))));
+                let active = if self.mouse_navigation { hit } else { Some(self.selected) };
+                if let Some(Click::Row(r)) = active.and_then(|i| buttons.get(i)).map(|b| b.click) {
+                    if page == Page::Controls && r < BINDINGS.len() {
+                        self.mirror_anim.row = Some(r);
+                    }
+                }
+            }
             if page.layout() == "controls" {
                 // The original's Alice widget flashes a light from noise and plays one of three
                 // thunder cracks when it peaks, at most every five seconds.

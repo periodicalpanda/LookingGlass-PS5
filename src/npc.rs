@@ -860,13 +860,27 @@ impl Puppet {
         fullbright: bool,
         hidden: &[&str],
     ) {
+        self.draw_filtered_blend(clip, time, looping, None, transform, scale, fullbright, hidden);
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_filtered_blend(
+        &mut self,
+        clip: &str,
+        time: f32,
+        looping: bool,
+        from: Option<(&str, f32, f32)>,
+        transform: Transform,
+        scale: f32,
+        fullbright: bool,
+        hidden: &[&str],
+    ) {
         let mut removed = Vec::new();
         for (i, surface) in self.0.data.skeleton.surfaces.iter().enumerate() {
             if hidden.contains(&surface.name.as_str()) {
                 removed.push((i, self.0.meshes[i].take()));
             }
         }
-        self.draw(clip, time, looping, transform, scale, fullbright);
+        self.draw_crossblend(clip, time, looping, from, transform, scale, fullbright, 0.);
         for (i, mesh) in removed {
             self.0.meshes[i] = mesh;
         }
@@ -874,6 +888,11 @@ impl Puppet {
     /// `dlight` emitters of the model's own tiki (the demon king's 300-unit red originemitter).
     pub(crate) fn effect_lights(&self) -> Vec<crate::lighting::Light> {
         self.0.own_effect.as_ref().map_or_else(Vec::new, |e| e.lights())
+    }
+    /// Length in seconds of a loaded clip (the idle clip's when it is missing).
+    pub fn clip_duration(&self, clip: &str) -> f32 {
+        let d = &self.0.data;
+        d.clips.get(clip).unwrap_or(&d.clips[&d.idle]).duration()
     }
     pub fn mouth(&mut self, amount: f32) {
         self.2 = amount;
@@ -991,9 +1010,32 @@ impl Puppet {
         fullbright: bool,
         dissolve: f32,
     ) {
+        self.draw_crossblend(clip, time, looping, None, transform, scale, fullbright, dissolve);
+    }
+    /// As `draw_dissolving`, blending from a frozen pose of `from = (clip, time, weight)`
+    /// (the UI widget's crossblend: weight 0 is the old pose, 1 the new one).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_crossblend(
+        &mut self,
+        clip: &str,
+        time: f32,
+        looping: bool,
+        from: Option<(&str, f32, f32)>,
+        transform: Transform,
+        scale: f32,
+        fullbright: bool,
+        dissolve: f32,
+    ) {
         let d = &self.0.data;
         let animation = d.clips.get(clip).unwrap_or(&d.clips[&d.idle]);
         let mut local = animation.sample(time, looping);
+        if let Some((old, at, weight)) = from {
+            if let Some(old) = d.clips.get(old) {
+                for (p, o) in local.iter_mut().zip(old.sample(at, false)) {
+                    *p = o.blend(*p, weight.clamp(0., 1.));
+                }
+            }
+        }
         self.5.apply(&d.skeleton, &mut local);
         if let Some(pose) = &mut self.4 {
             pose.local.clone_from(&local);
