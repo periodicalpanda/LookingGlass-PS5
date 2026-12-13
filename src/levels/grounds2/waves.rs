@@ -132,6 +132,9 @@ impl Royale {
                 }
                 offset += total;
             }
+            crate::cards::Guard::set_solids(
+                &mut self.saved.actors.iter_mut().filter(|a| a.spawned).map(|a| &mut a.body).collect::<Vec<_>>(),
+            );
             for a in &mut self.saved.actors {
                 if !a.spawned {
                     continue;

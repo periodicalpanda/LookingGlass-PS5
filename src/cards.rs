@@ -167,6 +167,8 @@ pub struct Guard {
     #[serde(default)]
     hold: bool,
     serial: u32,
+    #[serde(skip)]
+    solids: Vec<Target>,
 }
 impl Guard {
     pub fn new(kind: Kind, feet: Vec3, yaw: f32, scale: f32, seed: usize) -> Self {
@@ -200,7 +202,60 @@ impl Guard {
             detour: Default::default(),
             hold: false,
             serial: 0,
+            solids: Vec::new(),
         }
+    }
+    /// Other live guards' hulls for native ObstacleAvoidance (steering.cpp, 0x100eb820).
+    pub fn set_solids(guards: &mut [&mut Guard]) {
+        let bodies: Vec<_> = guards
+            .iter()
+            .map(|g| (g.health > 0.).then(|| g.target(0)))
+            .collect();
+        for (i, g) in guards.iter_mut().enumerate() {
+            g.solids = bodies
+                .iter()
+                .enumerate()
+                .filter_map(|(j, b)| if j == i { None } else { *b })
+                .collect();
+        }
+    }
+    /// Yaw force (radians): sweep the hull 2 x speed ahead; a hit on another actor steers
+    /// +-90 deg x (1 - fraction) away from it.
+    fn avoid_force(&self, dir: Vec3, speed: f32) -> f32 {
+        let half = self.target(0).half;
+        let center = self.feet + Vec3::Z * (half.z + 1.);
+        let length = speed * 2.;
+        let dir = dir.truncate();
+        if length <= 0. || dir.length_squared() < 1e-9 {
+            return 0.;
+        }
+        let dir = dir.normalize();
+        let mut best: Option<(f32, f32)> = None;
+        for o in &self.solids {
+            let rel = center - o.center;
+            if rel.z.abs() >= o.half.z + half.z {
+                continue;
+            }
+            let (hx, hy) = (o.half.x + half.x, o.half.y + half.y);
+            let (mut t0, mut t1) = (0f32, length);
+            let mut hit = true;
+            for (p, d, h) in [(rel.x, dir.x, hx), (rel.y, dir.y, hy)] {
+                if d.abs() < 1e-6 {
+                    hit &= p.abs() < h;
+                } else {
+                    let (a, b) = ((-h - p) / d, (h - p) / d);
+                    t0 = t0.max(a.min(b));
+                    t1 = t1.min(a.max(b));
+                }
+            }
+            if hit && t0 < t1 && best.is_none_or(|(f, _)| t0 / length < f) {
+                let left = vec2(-dir.y, dir.x);
+                best = Some((t0 / length, left.dot((o.center - center).truncate())));
+            }
+        }
+        best.map_or(0., |(fraction, side)| {
+            (if side < 0. { 90f32 } else { -90f32 }).to_radians() * (1. - fraction)
+        })
     }
     pub fn target(&self, id: usize) -> Target {
         let half = if self.kind == Kind::Heart {
@@ -668,10 +723,19 @@ impl Guard {
                     self.feet = if hunting_walk {
                         // GetCloseToEnemy: native Chase over the map's .pth graph (falls back to
                         // the bounded detour search on maps without one).
+                        let mut goal = self.last_seen;
+                        let force = self.avoid_force(goal - self.feet, stride / STEP);
+                        if force != 0. {
+                            // Turn limited to 20 deg per 20 Hz think (TURN_SPEED).
+                            let a = force.clamp(-20f32.to_radians(), 20f32.to_radians());
+                            let d = goal - self.feet;
+                            let (c, sn) = (a.cos(), a.sin());
+                            goal = self.feet + vec3(d.x * c - d.y * sn, d.x * sn + d.y * c, d.z);
+                        }
                         self.detour.walk_path(
                             world,
                             self.feet,
-                            self.last_seen,
+                            goal,
                             half,
                             stride,
                             STEP,

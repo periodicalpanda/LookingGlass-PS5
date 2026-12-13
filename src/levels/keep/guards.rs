@@ -53,6 +53,12 @@ impl Keep {
         if self.scripted() || !dt.is_finite() || dt <= 0. {
             return out;
         }
+        crate::cards::Guard::set_solids(
+            &mut self.saved.spawned.iter_mut().filter_map(|a| match &mut a.guard {
+                Body::Card(g) => Some(g),
+                _ => None,
+            }).collect::<Vec<_>>(),
+        );
         for a in &mut self.saved.spawned {
             a.electric = (a.electric - dt).max(0.);
             let mut f = crate::combat::Feedback::default();
