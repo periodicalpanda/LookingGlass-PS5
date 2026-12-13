@@ -399,6 +399,8 @@ pub(super) struct Art {
     shots: [crate::weapons::Prop; 2],
     belt: crate::weapons::Prop,
     pub clock: f32,
+    /// Per actor (Bill, Alice): the clip being played and the previous one it blends from.
+    switches: [Switch; 2],
     leaf: crate::weapons::Prop,
     lily: crate::weapons::Prop,
     fish: crate::weapons::Prop,
@@ -406,6 +408,19 @@ pub(super) struct Art {
     spray: crate::particles::Attached,
     material: crate::character::SkinMaterial,
 }
+/// Native cgame crossblend (cg_modelanim.c 0x...): on an animation change the new pose is blended
+/// from the old animation, which keeps playing, over the new animation's `crossblend` time
+/// (tiki default 200 ms; none of the clips used here override it).
+#[derive(Default)]
+struct Switch {
+    clip: &'static str,
+    time: f32,
+    old: &'static str,
+    old_looping: bool,
+    old_time: f32,
+    since: f64,
+}
+const CROSSBLEND: f32 = 0.2;
 impl Art {
     pub fn load(assets: &mut Assets) -> Result<Self> {
         let specs = crate::texture::read_materials(assets)?;
@@ -421,6 +436,7 @@ impl Art {
                 crate::weapons::Prop::load_animation(assets, "prj_grenade", "idle", &specs)?,
             ],
             clock: 0.,
+            switches: Default::default(),
             leaf: crate::weapons::Prop::load(assets, "leaf_ride", &specs)?,
             lily: crate::weapons::Prop::load(assets, "lilypad", &specs)?,
             fish: crate::weapons::Prop::load_animation(assets, "fish_head", "attack", &specs)?,
@@ -569,8 +585,28 @@ impl LevelArt for Art {
                 continue;
             }
             let (clip, time, looping) = o.acting(model);
+            let sw = &mut self.switches[usize::from(model != "c_bill")];
+            let now = get_time();
+            if sw.clip != clip {
+                if !sw.clip.is_empty() {
+                    sw.old = sw.clip;
+                    sw.old_looping = true;
+                    sw.old_time = sw.time;
+                    sw.since = now;
+                }
+                sw.clip = clip;
+            }
+            sw.time = time;
+            let elapsed = (now - sw.since) as f32;
+            let from = (!sw.old.is_empty() && elapsed < CROSSBLEND).then(|| {
+                let mut at = sw.old_time + elapsed;
+                if sw.old_looping {
+                    at = at.rem_euclid(p.clip_duration(sw.old).max(0.01));
+                }
+                (sw.old, at, elapsed / CROSSBLEND)
+            });
             p.atmosphere(atmosphere, camera);
-            p.draw(clip, time, looping, at, 1., fullbright);
+            p.draw_crossblend(clip, time, looping, from, at, 1., fullbright, 0.);
         }
         // Bill's local declaration omits attachment scale; the generic legacy
         // reader handles only explicit scales. Bind this reviewed prop here.
