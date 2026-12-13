@@ -190,6 +190,7 @@ impl Garden {
             return f;
         }
         self.advance_ambush(c.dt, c.world);
+        crate::ant::Ant::set_solids(&mut self.saved.ants.iter_mut().collect::<Vec<_>>());
         for a in &mut self.saved.ants {
             if a.enabled {
                 a.advance(c, &self.data, &mut f);

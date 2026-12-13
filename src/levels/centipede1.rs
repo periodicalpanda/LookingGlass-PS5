@@ -534,6 +534,7 @@ impl LevelController for Flora {
     fn combat(&mut self, c: &mut Combat<'_>) -> Feedback {
         let mut out = Feedback::default();
         if c.dt > 0. && !self.scripted() && c.stats.alive() {
+            crate::ant::Ant::set_solids(&mut self.saved.ants.iter_mut().map(|s| &mut s.ant).collect::<Vec<_>>());
             for s in &mut self.saved.ants {
                 s.ant.advance(c, &self.data, &mut out);
             }

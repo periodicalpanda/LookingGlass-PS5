@@ -140,6 +140,8 @@ pub struct Ant {
     hold: bool,
     #[serde(default)]
     retreat_for: f32,
+    #[serde(skip)]
+    solids: Vec<crate::combat::Target>,
     /// Melee events already applied in the current attack clip.
     #[serde(default)]
     hits: u8,
@@ -182,6 +184,7 @@ impl Ant {
             detour: Default::default(),
             hold: false,
             retreat_for: 0.,
+            solids: Vec::new(),
             hits: 0,
             drag: None,
             notarget: false,
@@ -750,7 +753,70 @@ impl Ant {
             _ => {}
         }
     }
+    /// Other live ants' hulls, for native ObstacleAvoidance (steering.cpp, 0x100eb820).
+    pub fn set_solids(ants: &mut [&mut Ant]) {
+        let bodies: Vec<_> = ants
+            .iter()
+            .map(|a| (a.enabled && a.health > 0.).then(|| a.target(0)))
+            .collect();
+        for (i, a) in ants.iter_mut().enumerate() {
+            a.solids = bodies
+                .iter()
+                .enumerate()
+                .filter_map(|(j, b)| if j == i { None } else { *b })
+                .collect();
+        }
+    }
+    /// Native ObstacleAvoidance yaw force (radians): sweep the hull ahead 2 x speed along the
+    /// heading; a hit on another actor steers +-90 deg x (1 - fraction) away from it.
+    fn avoid_force(&self, dir: Vec2, speed: f32) -> f32 {
+        let half = HALF * self.scale;
+        let center = self.feet + Vec3::Z * (half.z + 1.);
+        let length = speed * 2.;
+        if length <= 0. || dir.length_squared() < 1e-9 {
+            return 0.;
+        }
+        let dir = dir.normalize();
+        let mut best: Option<(f32, f32)> = None;
+        for o in &self.solids {
+            let rel = center - o.center;
+            if rel.z.abs() >= o.half.z + half.z {
+                continue;
+            }
+            let (hx, hy) = (o.half.x + half.x, o.half.y + half.y);
+            let (mut t0, mut t1) = (0f32, length);
+            let mut hit = true;
+            for (p, d, h) in [(rel.x, dir.x, hx), (rel.y, dir.y, hy)] {
+                if d.abs() < 1e-6 {
+                    hit &= p.abs() < h;
+                } else {
+                    let (a, b) = ((-h - p) / d, (h - p) / d);
+                    t0 = t0.max(a.min(b));
+                    t1 = t1.min(a.max(b));
+                }
+            }
+            if hit && t0 < t1 && best.is_none_or(|(f, _)| t0 / length < f) {
+                let left = Vec2::new(-dir.y, dir.x);
+                best = Some((t0 / length, left.dot((o.center - center).truncate())));
+            }
+        }
+        best.map_or(0., |(fraction, side)| {
+            (if side < 0. { 90f32 } else { -90f32 }).to_radians() * (1. - fraction)
+        })
+    }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32) {
+        // ObstacleAvoidance is added to the seek force and the turn is limited to 20 deg per
+        // 20 Hz think (TURN_SPEED).
+        let speed = step * 120.;
+        let force = self.avoid_force(delta.truncate(), speed);
+        let delta = if force != 0. {
+            let limit = 20f32.to_radians();
+            let a = force.clamp(-limit, limit);
+            let (c, sn) = (a.cos(), a.sin());
+            Vec3::new(delta.x * c - delta.y * sn, delta.x * sn + delta.y * c, delta.z)
+        } else {
+            delta
+        };
         // Native c_armyant `eyeoffset "0 0 64"` (fgamex86 TryMove water rule 0x10002fe0).
         self.feet = self.detour.walk_path(world, self.feet, self.feet + delta,
             HALF * self.scale, step * self.scale, 1. / 120., 64. * self.scale);
