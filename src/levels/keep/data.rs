@@ -118,6 +118,7 @@ impl Data {
             );
         }
         let mut clips = BTreeMap::new();
+        let mut diamond_frame = 0.;
         for (model, names) in [
             ("alice", ALICE),
             ("c_cheshire", CAT),
@@ -133,11 +134,12 @@ impl Data {
                     .animations
                     .get(*n)
                     .with_context(|| format!("Missing {model}/{n}"))?;
-                clips.insert(
-                    format!("{model}/{n}"),
-                    Animation::parse(&a.read(&format!("{}/{path}", d.path))?, sk.bones.len())?
-                        .duration(),
-                );
+                let animation =
+                    Animation::parse(&a.read(&format!("{}/{path}", d.path))?, sk.bones.len())?;
+                if model == "cardguard_diamond" && *n == "stand_attack" {
+                    diamond_frame = animation.frame_time;
+                }
+                clips.insert(format!("{model}/{n}"), animation.duration());
             }
         }
         let guard = crate::npc::guard_timing(a)?;
@@ -145,7 +147,8 @@ impl Data {
             sever: None,
             alert: clips["cardguard_diamond/alert1"],
             attack: clips["cardguard_diamond/stand_attack"],
-            hit: 0.35,
+            // cardguard_diamond.tik stand_attack: `5 proj tag_barrel prj_diamond.tik`.
+            hit: diamond_frame * 5.,
             pain: clips["cardguard_diamond/pain1"],
             death: clips["cardguard_diamond/death_1"],
             settle: 0.,

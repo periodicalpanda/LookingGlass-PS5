@@ -1,5 +1,5 @@
-//! Magma Man combat from supplied clip/cue data. Cooling time is an approximation:
-//! the native MagmaMan class that drove STAGE is not present in the supplied scripts.
+//! Magma Man combat from supplied clip/cue data. The stage timer, lava heal and heat armour follow
+//! the native MagmaMan class (decomp magmaman.cpp, fgamex86 FUN_10094220).
 use crate::{
     clockwork::Rig,
     collision::World,
