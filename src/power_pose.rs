@@ -446,7 +446,9 @@ impl Art {
                 mesh.texture = Some(
                     match state.skin() {
                         Some(Form::Rage) if state.age < 2.85 => &skin.normal,
-                        Some(Form::Rage) => &skin.rage,
+                        // MATERIAL skins return at timeradjust + 37.5.
+                        Some(Form::Rage) if state.age < 37.5 + self.tea_adjust.get() => &skin.rage,
+                        Some(Form::Rage) => &skin.normal,
                         // MATERIAL skins return to normal at timeradjust + 23.5.
                         Some(Form::Tea) if state.age < 23.5 + self.tea_adjust.get() => &skin.tea,
                         Some(Form::Tea) => &skin.normal,
@@ -478,6 +480,18 @@ impl Art {
             flare: false,
         })
     }
+    /// Hair (MATERIAL2) and bow (MATERIAL19) are hidden for the rage form from 8.0 / 7.75 s and
+    /// shown again at timeradjust + 39 / 38.75.
+    pub fn hidden(&self, state: &State, name: &str) -> bool {
+        let end = self.tea_adjust.get();
+        state.form == Some(Form::Rage)
+            && match name {
+                "material2" => (8. ..39. + end).contains(&state.age),
+                "material19" => (7.75..38.75 + end).contains(&state.age),
+                _ => false,
+            }
+    }
+    /// Timeradjust of the active power-up (end events run this many seconds earlier).
     pub fn tea_adjust(&self, seconds: f32) {
         self.tea_adjust.set(seconds);
     }
@@ -576,7 +590,11 @@ impl Art {
                 continue;
             }
             let growth = if a.form == Form::Rage {
-                effects::ease((state.age - a.start) / a.growth)
+                // Entity::Resize is linear; all four rage attachments shrink over 2 s at
+                // timeradjust + 39.5.
+                let grown = ((state.age - a.start) / a.growth).clamp(0., 1.);
+                let shrink = ((state.age - (39.5 + self.tea_adjust.get())) / 2.).clamp(0., 1.);
+                grown * (1. - 0.99 * shrink)
             } else {
                 let grown = ((state.age - a.start) / a.growth).clamp(0., 1.);
                 // Tea wings (3 s, event at 23) and headgear (1 s, event at 23.5) shrink to 0.01 of
