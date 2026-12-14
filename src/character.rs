@@ -1374,6 +1374,16 @@ impl Character {
     pub fn glass_ghost(&self, invisible: bool) -> bool {
         invisible && (!self.glass_performing() || self.power_pose.state.age >= crate::power_pose::GLASS_STEALTH)
     }
+    /// Bulletcam shot of the active glass / tea pickup pose (alice_torso.st states
+    /// LOOKINGGLASS and GRASSHOPPER, both `movetype absolute`).
+    pub fn pose_shot(&self) -> Option<(Vec3, Vec3)> {
+        let st = &self.power_pose.state;
+        match st.form {
+            Some(crate::power_pose::Form::Glass) if st.performing => Some(crate::camera::GlassCam::GLASS),
+            Some(crate::power_pose::Form::Tea) if st.performing => Some(crate::camera::GlassCam::TEA),
+            _ => None,
+        }
+    }
     pub fn glass_performing(&self) -> bool {
         self.power_pose.state.performing
             && self.power_pose.state.form == Some(crate::power_pose::Form::Glass)
