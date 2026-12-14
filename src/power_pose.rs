@@ -305,6 +305,10 @@ pub struct Art {
     poof: Option<crate::particles::PickupBurst>,
     air: std::cell::RefCell<Option<(crate::environment::Atmosphere, Vec3)>>,
     mirror_at: std::cell::Cell<Option<Vec3>>,
+    /// Feet of the rage form this frame (fx_ragebox_light hangs 64 units above the origin).
+    rage_at: std::cell::Cell<Option<Vec3>>,
+    /// gfx/light styles of fx_ragebox_light (`flare`, `flaredown`) and the mirror's light.
+    styles: [Option<crate::particles::light_style::Style>; 3],
     aura: effects::Aura,
     _layers: Vec<std::rc::Rc<crate::render_fx::Surface>>,
 }
@@ -430,6 +434,13 @@ impl Art {
             poof: crate::particles::PickupBurst::load_sprite(assets, "metadesat").ok(),
             air: Default::default(),
             mirror_at: Default::default(),
+            rage_at: Default::default(),
+            styles: [
+                "gfx/light/ragebox_lightning.tga",
+                "gfx/light/ragebox_lightning_fade.tga",
+                "gfx/light/lookingglass_lighting.tga",
+            ]
+            .map(|name| crate::particles::light_style::Style::load(assets, name).ok().flatten()),
             mirror: Prop::load_animation(assets, "w_lookingglass_pickup", "idle", specs)
                 .ok()
                 .map(|p| {
@@ -471,10 +482,29 @@ impl Art {
         if state.form != Some(Form::Glass) || !state.performing || !(GLASS_SHINE..GLASS_MIRROR_END.min(seconds)).contains(&state.age) {
             return None;
         }
+        let style = self.styles[2].as_ref().map_or(Vec3::ONE, |s| s.sample(state.age - GLASS_SHINE));
         self.mirror_at.get().map(|position| crate::lighting::Light {
             position,
-            color: vec3(1., 1., 0.),
+            color: vec3(1., 1., 0.) * style,
             radius: 100.,
+            only_models: false,
+            additive: false,
+            flare: false,
+        })
+    }
+    /// fx_ragebox_light: red 150-unit dlight at origin + (0,0,64), `lightemup` at 7.0 s with the
+    /// lightning style, `lightdown` at timeradjust + 39 switching to the fading style.
+    pub fn rage_light(&self, state: &State) -> Option<crate::lighting::Light> {
+        let down = 39. + self.tea_adjust.get();
+        if state.form != Some(Form::Rage) || state.age < 7. {
+            return None;
+        }
+        let (style, clock) = if state.age < down { (&self.styles[0], state.age - 7.) } else { (&self.styles[1], state.age - down) };
+        let colour = style.as_ref().map_or(Vec3::ONE, |s| s.sample(clock));
+        self.rage_at.get().map(|feet| crate::lighting::Light {
+            position: feet + Vec3::Z * 64.,
+            color: vec3(1., 0., 0.) * colour,
+            radius: 150.,
             only_models: false,
             additive: false,
             flare: false,
@@ -520,6 +550,9 @@ impl Art {
         fullbright: bool,
         _glass_seconds: f32,
     ) {
+        if state.form == Some(Form::Rage) {
+            self.rage_at.set(Some(root.translation));
+        }
         if state.form == Some(Form::Glass)
             && state.age >= GLASS_SPLASH
             && state.age < GLASS_SPLASH + 2.
