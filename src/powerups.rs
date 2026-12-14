@@ -35,6 +35,11 @@ impl Difficulty {
     pub fn outgoing(self) -> f32 {
         [1.25, 1., 0.7, 0.55][self as usize]
     }
+    /// Native `timeradjust` (InventoryItem::UseEvent): end-of-power-up events move earlier by 20 % /
+    /// 40 % of the item's timer on Hard / Nightmare.
+    pub fn time_adjust(self, seconds: f32) -> f32 {
+        seconds * [0., 0., -0.2, -0.4][self as usize]
+    }
     pub fn duration(self, seconds: f32) -> f32 {
         (seconds * [1., 1., 0.8, 0.6][self as usize]).floor()
     }

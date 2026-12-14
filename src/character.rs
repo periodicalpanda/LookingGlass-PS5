@@ -1503,6 +1503,7 @@ impl Character {
     }
     pub fn power_appearance(&mut self, stats: &crate::inventory::Stats) {
         self.power_art.remaining(stats.powers.rage);
+        self.power_art.tea_adjust(stats.difficulty.time_adjust(crate::powerups::Kind::Tea.duration()));
         self.visuals.dice.rage = stats.powers.rage > 0.;
         self.visuals.dice.difficulty = stats.difficulty;
         if !stats.alive() {
