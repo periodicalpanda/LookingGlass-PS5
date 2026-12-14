@@ -418,7 +418,7 @@ impl Plant {
             && delta.length_squared() < vision * vision
             && (self.kind != Kind::Rose
                 || crate::combat::in_default_fov(self.yaw, delta, self.phase != Phase::Dormant))
-            && crate::combat::can_see_from(world, self.feet, 0., aim);
+            && crate::combat::can_see_from(world, body.center, 0., aim);
         // c_bloodrose.st / c_evilmushroom.st: every active state is `Watch` (turnspeed 360, so the
         // plant faces the enemy on each think); IDLE*, WAIT, TWITCH, ALERT and PAIN are `idle`, and
         // SUCK / ATTACK_DIGEST run their own behaviours that never turn the body.
