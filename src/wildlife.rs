@@ -677,7 +677,7 @@ impl Creature {
             && (matches!(
                 self.phase,
                 Phase::Idle | Phase::Wake | Phase::Walk | Phase::Run | Phase::Windup
-            ) || ((self.kind.spider() || self.kind.jabber())
+            ) || ((self.kind.spider() || self.kind.jabber() || self.kind == Kind::Phantom)
                 && matches!(self.phase, Phase::Melee | Phase::Ranged)))
         {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
@@ -692,6 +692,13 @@ impl Creature {
                     Phase::Ranged => 2_f32.to_radians() * 20.,
                     Phase::Idle | Phase::Wake => 0.,
                     _ => std::f32::consts::PI,
+                }
+            } else if self.kind == Kind::Phantom {
+                // c_phantasm.tik `turnspeed 10` for APPROACH / CHARGE_ENEMY; attacks are Watch.
+                match self.phase {
+                    Phase::Melee | Phase::Ranged => 1000.,
+                    Phase::Idle | Phase::Wake | Phase::Windup => 0.,
+                    _ => 10_f32.to_radians() * 20.,
                 }
             } else if self.kind.jabber() {
                 // c_jabberspawn.tik `turnspeed 6` for APPROACH(_FAST); ATTACK_* are Watch
