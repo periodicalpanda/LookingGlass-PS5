@@ -1106,14 +1106,16 @@ impl Puppet {
                 slot.at = here;
                 slot.used = now;
                 let elapsed = now - slot.since;
-                (!slot.old.is_empty() && elapsed < CROSSBLEND).then(|| {
+                // The new animation's `crossblend` flag (tiki default 200 ms; 0 disables it).
+                let total = d.def.crossblend.get(clip).map_or(CROSSBLEND, |&t| t as f64);
+                (!slot.old.is_empty() && total > 0. && elapsed < total).then(|| {
                     let mut at = slot.old_time + elapsed as f32;
                     if slot.old_looping {
                         if let Some(c) = d.clips.get(&slot.old) {
                             at = at.rem_euclid(c.duration().max(0.01));
                         }
                     }
-                    (slot.old.clone(), at, (elapsed / CROSSBLEND) as f32)
+                    (slot.old.clone(), at, (elapsed / total) as f32)
                 })
             })
         } else {
@@ -4750,6 +4752,7 @@ mod tests {
             .into_iter()
             .map(|(n, f)| (n.into(), f.into()))
             .collect(),
+            crossblend: BTreeMap::new(),
         };
         assert_eq!(family(&def, "idle"), ["sit_idle1", "sit_idle2"]);
         assert_eq!(family(&def, "sit_talk1"), ["sit_talk1", "sit_talk2"]);
