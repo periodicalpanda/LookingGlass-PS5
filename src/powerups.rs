@@ -424,7 +424,15 @@ impl Art {
         let pre_essence = crate::frame_profile::span("pre_pessence");
         if let Some(loot) = stats.loot.get(visit) {
             essences.extend(loot.drops.iter().map(|d| {
-                (d.grade, d.origin, (d.age < crate::loot::GROW_CLIP_SECONDS).then_some(d.age))
+                (
+                    d.grade,
+                    d.origin,
+                    if d.age < crate::loot::GROW_CLIP_SECONDS {
+                        Some(crate::loot_art::Phase::Grow(d.age))
+                    } else {
+                        d.grade.morphing(d.remaining).map(crate::loot_art::Phase::Morph)
+                    },
+                )
             }));
         }
         // Placed and dropped translucent items share both the material passes

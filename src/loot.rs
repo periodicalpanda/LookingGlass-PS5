@@ -37,13 +37,27 @@ impl Grade {
     /// 21 for the others, 30 fps), after which `Mana::MorphEndEvent` swaps the model and, for
     /// the small one, removes it.
     pub fn duration(self) -> f32 {
+        self.wait() + self.morph_seconds()
+    }
+    /// `Mana::Start` wait before the morph clip (fgamex86 0x10087790; Super waits 5.0 s at 0x1015bdec).
+    pub fn wait(self) -> f32 {
         match self {
-            // Mana::Start (fgamex86 0x10087790): Super waits 5.0 s (0x1015bdec) before morphing to Large.
-            Self::Super => 5. + 21. / 30.,
-            Self::Large => 10. + 31. / 30.,
-            Self::Medium => 20. + 21. / 30.,
-            Self::Small => 40. + 21. / 30.,
+            Self::Super => 5.,
+            Self::Large => 10.,
+            Self::Medium => 20.,
+            Self::Small => 40.,
         }
+    }
+    /// Length of the grade's `morph` clip (me_*_morph.tan, 30 fps).
+    pub fn morph_seconds(self) -> f32 {
+        match self {
+            Self::Large => 31. / 30.,
+            _ => 21. / 30.,
+        }
+    }
+    /// Seconds into the `morph` clip while the drop is shrinking, else `None`.
+    pub fn morphing(self, remaining: f32) -> Option<f32> {
+        (remaining < self.morph_seconds()).then(|| (self.morph_seconds() - remaining).max(0.))
     }
     fn smaller(self) -> Option<Self> {
         match self {

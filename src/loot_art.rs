@@ -18,9 +18,17 @@ pub struct Art {
     props: Vec<crate::weapons::Prop>,
     /// `grow` clip meshes: a new drop builds itself before settling into `idle`.
     growing: Vec<crate::weapons::Prop>,
+    /// `morph` clip meshes: the drop shrinks into the next grade before `MorphEndEvent` swaps the model.
+    morphing: Vec<crate::weapons::Prop>,
     layers: Vec<Vec<Layer>>,
     effects: Vec<crate::pickup_effects::Effect>,
     materials: [Rc<Material>; 2],
+}
+/// Which authored clip a dropped essence is playing instead of `idle`.
+#[derive(Clone, Copy)]
+pub enum Phase {
+    Grow(f32),
+    Morph(f32),
 }
 pub const GRADES: [Grade; 4] = [Grade::Small, Grade::Medium, Grade::Large, Grade::Super];
 impl Art {
@@ -30,6 +38,7 @@ impl Art {
     ) -> Result<Self> {
         let mut props = Vec::new();
         let mut growing = Vec::new();
+        let mut morphing = Vec::new();
         let mut layers = Vec::new();
         let mut textures = BTreeMap::<String, Texture2D>::new();
         let direct = BTreeMap::new();
@@ -44,6 +53,12 @@ impl Art {
                 assets,
                 grade.model(),
                 "grow",
+                &direct,
+            )?);
+            morphing.push(crate::weapons::Prop::load_animation(
+                assets,
+                grade.model(),
+                "morph",
                 &direct,
             )?);
             let shader = format!("models/weapons/metaessence/skin{:02}", 4 - i);
@@ -82,6 +97,7 @@ impl Art {
         Ok(Self {
             props,
             growing,
+            morphing,
             layers,
             effects: GRADES
                 .iter()
@@ -108,7 +124,7 @@ impl Art {
         atmosphere: &Atmosphere,
         eye: Vec3,
         clock: f32,
-        growing: Option<f32>,
+        growing: Option<Phase>,
     ) {
         if crate::render_fx::active() {
             self.draw_inner(grade, origin, atmosphere, eye, clock, growing);
@@ -125,7 +141,7 @@ impl Art {
         atmosphere: &Atmosphere,
         eye: Vec3,
         clock: f32,
-        growing: Option<f32>,
+        growing: Option<Phase>,
     ) {
         let i = GRADES.iter().position(|g| *g == grade).unwrap();
         for (filter, material) in self.materials.iter().enumerate() {
@@ -137,7 +153,8 @@ impl Art {
             rotation: Quat::IDENTITY, // native essences bob and animate their texture but do not rotate
         };
         let meshes = match growing {
-            Some(age) => self.growing[i].meshes_at(pose, 1., true, age, false),
+            Some(Phase::Grow(age)) => self.growing[i].meshes_at(pose, 1., true, age, false),
+            Some(Phase::Morph(age)) => self.morphing[i].meshes_at(pose, 1., true, age, false),
             None => self.props[i].meshes_at(pose, 1., true, clock, true),
         };
         for mesh in meshes {
@@ -175,7 +192,7 @@ impl Art {
         }
         gl_use_default_material();
         // While growing, the clip's own emitters (drawn by the caller) replace the idle sparks.
-        if growing.is_none() {
+        if !matches!(growing, Some(Phase::Grow(_))) {
             self.effects[i].draw(clock, origin, 0., eye, atmosphere);
         }
     }
