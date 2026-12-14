@@ -322,7 +322,8 @@ impl Snark {
                 out.strike(
                     id,
                     if kind == Kind::Fire { 25. } else { 5. },
-                    s.direction * 30.,
+                    // prj_fireball / prj_acid_glob set no `knockback` (default 0).
+                    Vec3::ZERO,
                     if kind == Kind::Fire {
                         DamageKind::FireSword
                     } else {
