@@ -416,6 +416,9 @@ impl Boss {
             Kind::Seeker => 300.,
             Kind::Diamond => 700.,
         };
+        // c_chess_red_king.tik proj_accuracy 0.75 (moved by skill): scatter on the aim point.
+        let unit = [self.chance() * 2. - 1., self.chance() * 2. - 1., self.chance() * 2. - 1.];
+        let eye = eye + combat::proj_scatter(combat::proj_accuracy(0.75), unit);
         let mut velocity = (eye - at).normalize_or_zero() * speed;
         if kind == Kind::Ball {
             velocity.z += 320. * (eye - at).truncate().length() / speed;
