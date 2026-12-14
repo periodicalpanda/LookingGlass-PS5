@@ -418,11 +418,18 @@ impl Plant {
             && (self.kind != Kind::Rose
                 || crate::combat::in_default_fov(self.yaw, delta, self.phase != Phase::Dormant))
             && crate::combat::can_see_from(world, self.feet, 0., aim);
-        if visible && self.phase != Phase::Pain {
+        // c_bloodrose.st / c_evilmushroom.st: every active state is `Watch` (turnspeed 360, so the
+        // plant faces the enemy on each think); IDLE*, WAIT, TWITCH, ALERT and PAIN are `idle`, and
+        // SUCK / ATTACK_DIGEST run their own behaviours that never turn the body.
+        let watching = matches!(
+            self.phase,
+            Phase::Grow | Phase::Ready | Phase::Melee | Phase::Spit | Phase::Fan | Phase::Grab
+        );
+        if visible && watching {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += angle.clamp(-5. * STEP, 5. * STEP);
+            self.yaw += angle;
         }
         let facing =
             vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero()) > 0.6;
