@@ -1461,7 +1461,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         mouse_look.sensitivity = preferences.sensitivity;
         mouse_look.inverted = preferences.invert_mouse;
         let scripted_view = interactions.scripted()
-            || alice.glass_performing()
+            || alice.pose_shot().is_some()
             || interactions.duchess.as_ref().is_some_and(|d| d.cinematic())
             || interactions
                 .school
@@ -2058,7 +2058,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         control = Controls::default();
                         player.velocity = Vec3::ZERO;
                     }
-                    if alice.attack_movement_locked() || alice.glass_performing() {
+                    if alice.attack_movement_locked() || alice.pose_shot().is_some() {
                         control = Controls::default();
                     }
                     let _pre_clock = crate::frame_profile::span("pre_clock");
@@ -2472,11 +2472,11 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         // Resolve the handoff once, after all three, before animation/aim/rendering.
         // The looking-glass pose is its own camera shot: it must not hand off (and cancel
         // the clip) mid-way, and its end must keep the player's own facing.
-        if alice.glass_performing() {
+        if alice.pose_shot().is_some() {
             player.script_facing = yaw;
         }
         let still_scripted = interactions.scripted()
-            || alice.glass_performing()
+            || alice.pose_shot().is_some()
             || interactions.duchess.as_ref().is_some_and(|d| d.cinematic())
             || interactions
                 .school
@@ -2981,7 +2981,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
             .map(|(time, origin, yaw)| frozen_orbit.camera(&scene.world, time, origin, yaw));
         let glass_camera = glass_view.update(
             &scene.world,
-            alice.glass_performing(),
+            alice.pose_shot(),
             // fgame Entity::centroid: the middle of the 0..STAND_HEIGHT (64) box.
             player.feet + Vec3::Z * 32.,
             direction.y.atan2(direction.x),

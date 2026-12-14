@@ -522,8 +522,10 @@ pub struct GlassCam {
     clock: f32,
 }
 impl GlassCam {
-    const OFFSET: Vec3 = Vec3::new(-10., -65., 40.);
-    const TARGET: Vec3 = Vec3::new(0., 0., -20.);
+    /// alice_torso.st `LOOKINGGLASS`: bulletcam -10 -65 40 0.1 damped radial target 0 0 -20.
+    pub const GLASS: (Vec3, Vec3) = (Vec3::new(-10., -65., 40.), Vec3::new(0., 0., -20.));
+    /// alice_torso.st `GRASSHOPPER`: bulletcam 30 -40 10 0.1 damped radial target 0 0 10.
+    pub const TEA: (Vec3, Vec3) = (Vec3::new(30., -40., 10.), Vec3::new(0., 0., 10.));
     const TIME: f32 = 0.1;
     const STEP: f32 = 0.05;
     pub fn reset(&mut self) {
@@ -534,19 +536,19 @@ impl GlassCam {
     pub fn update(
         &mut self,
         world: &World,
-        performing: bool,
+        shot: Option<(Vec3, Vec3)>,
         centroid: Vec3,
         yaw: f32,
         eye: Vec3,
         forward: Vec3,
         dt: f32,
     ) -> Option<crate::cinematic::Camera> {
-        if !performing {
+        let Some((offset, aim)) = shot else {
             self.active = false;
             return None;
-        }
+        };
         let rotation = Quat::from_rotation_z(yaw);
-        let wanted = rotation * Self::OFFSET;
+        let wanted = rotation * offset;
         if !self.active {
             self.active = true;
             self.origin = eye;
@@ -560,7 +562,7 @@ impl GlassCam {
         while self.clock >= Self::STEP {
             self.clock -= Self::STEP;
             self.previous = (self.origin, self.lookat);
-            let target = centroid + rotation * Self::TARGET;
+            let target = centroid + rotation * aim;
             let current = self.origin - target;
             let length = current.length();
             let toward = wanted.normalize_or_zero();
