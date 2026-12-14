@@ -140,6 +140,9 @@ pub struct Ant {
     hold: bool,
     #[serde(default)]
     retreat_for: f32,
+    /// Native Flee::FindFleeNode target (a neighbour path node), not saved.
+    #[serde(skip)]
+    flee_node: Option<Vec3>,
     #[serde(skip)]
     solids: Vec<crate::combat::Target>,
     /// Melee events already applied in the current attack clip.
@@ -184,6 +187,7 @@ impl Ant {
             detour: Default::default(),
             hold: false,
             retreat_for: 0.,
+            flee_node: None,
             solids: Vec::new(),
             hits: 0,
             drag: None,
@@ -676,7 +680,27 @@ impl Ant {
                 // TIME_DONE swaps the two states.
                 let fleeing = self.phase == Phase::Retreat;
                 if pursuing && fleeing {
-                    self.walk(world, -delta, data.speed(self.model(), "walk_medium") * dt);
+                    // Flee::FindFleeNode: of the nearest node's neighbours, the one farthest from the
+                    // enemy; re-picked on arrival (Flee::Evaluate). Without a graph, straight away.
+                    let reached = self
+                        .flee_node
+                        .is_some_and(|n| (n - self.feet).truncate().length() < 24.);
+                    if self.flee_node.is_none() || reached {
+                        let enemy = self.feet + delta;
+                        self.flee_node = world.paths.as_ref().and_then(|g| {
+                            let start = g.nearest(world, self.feet, HALF * self.scale)?;
+                            let mut best: Option<(usize, f32)> = None;
+                            for l in &g.links[start] {
+                                let d = (g.pos[l.to] - enemy).length();
+                                if l.to != start && best.is_none_or(|(_, b)| d > b) {
+                                    best = Some((l.to, d));
+                                }
+                            }
+                            best.map(|(i, _)| g.pos[i])
+                        });
+                    }
+                    let goal = self.flee_node.map_or(-delta, |n| n - self.feet);
+                    self.walk(world, goal, data.speed(self.model(), "walk_medium") * dt);
                 }
                 if self.time >= 1. && visible && distance < 120. * self.scale {
                     self.set(Phase::Melee);
@@ -699,6 +723,7 @@ impl Ant {
             Phase::Idle | Phase::Chase if pursuing => {
                 if visible && self.health < 45. && distance < 400. && self.time > 0.5 {
                     self.retreat_for = 2. + (self.random() % 1000) as f32 / 1000. * 3.;
+                    self.flee_node = None;
                     self.set(Phase::Retreat);
                 } else if visible
                     && facing
