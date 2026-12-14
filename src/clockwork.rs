@@ -188,6 +188,10 @@ impl Automaton {
         self.contacts = 0;
         self.steam_hits = 0;
     }
+    /// crandom(): -1..1.
+    fn unit(&mut self) -> f32 {
+        (self.random() % 2001) as f32 / 1000. - 1.
+    }
     fn random(&mut self) -> u32 {
         self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
         self.random
@@ -449,7 +453,10 @@ impl Automaton {
                         let from = self
                             .tag(data, tag, frame * data.frame(MODEL, self.clip()))
                             .translation;
-                        let direction = (eye - Vec3::Z * 10. - from).normalize_or_zero();
+                        // c_clockwork.tik proj_accuracy 0.5 (moved by skill).
+                        let unit = [self.unit(), self.unit(), self.unit()];
+                        let scatter = crate::combat::proj_scatter(crate::combat::proj_accuracy(0.5), unit);
+                        let direction = (eye - Vec3::Z * 10. + scatter - from).normalize_or_zero();
                         let clear = world.sweep(body.center, from, Vec3::splat(8.));
                         if visible
                             && facing

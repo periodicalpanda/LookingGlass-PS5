@@ -296,6 +296,10 @@ impl Guard {
         self.time = 0.;
         self.contacts = 0;
     }
+    /// crandom(): -1..1.
+    fn unit(&mut self) -> f32 {
+        (self.random() % 2001) as f32 / 1000. - 1.
+    }
     fn random(&mut self) -> usize {
         self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.random >> 16) as usize
@@ -468,7 +472,10 @@ impl Guard {
             "tag_barrel",
         );
         let position = self.feet + Quat::from_rotation_z(self.yaw) * local.translation * self.scale;
-        let direction = (aim - position).normalize_or_zero();
+        // proj_accuracy: cardguard_heart 0.75, cardguard_spade 0.85 (moved by skill).
+        let unit = [self.unit(), self.unit(), self.unit()];
+        let accuracy = combat::proj_accuracy(if self.kind == Kind::Heart { 0.75 } else { 0.85 });
+        let direction = (aim + combat::proj_scatter(accuracy, unit) - position).normalize_or_zero();
         if direction.length_squared() < 0.5 {
             return;
         }
