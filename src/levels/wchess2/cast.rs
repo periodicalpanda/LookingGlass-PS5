@@ -386,6 +386,11 @@ impl Castle {
             })
             .collect();
         let mut hits = Vec::new();
+        // Live pieces are solid to each other (native hull traces hit other actors), which also
+        // drives Chase's ObstacleAvoidance; without this they walk through each other and clump.
+        CombatPiece::set_solids(
+            &mut self.saved.cast.iter_mut().map(|a| &mut a.piece).collect::<Vec<_>>(),
+        );
         for a in &mut self.saved.cast {
             if a.walk.is_some() {
                 continue;
