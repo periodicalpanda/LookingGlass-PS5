@@ -957,7 +957,15 @@ impl Guard {
             let difference = (angle - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += difference.clamp(-dt * 4., dt * 4.);
+            // cardguard_diamond / club .tik `turnspeed 15` / `12` degrees per 20 Hz think while
+            // chasing (GetCloseToEnemy); the club's ALERT is Watch (instant), diamond's is idle.
+            let limit = match self.state {
+                State::Chase => (if self.ranged { 15_f32 } else { 12. }).to_radians() * 20. * dt,
+                State::Alert if !self.ranged => std::f32::consts::PI,
+                State::Alert => 0.,
+                _ => (if self.ranged { 15_f32 } else { 12. }).to_radians() * 20. * dt,
+            };
+            self.yaw += difference.clamp(-limit, limit);
         }
         match self.state {
             State::Idle if aware => {
