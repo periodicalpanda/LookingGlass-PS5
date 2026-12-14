@@ -682,8 +682,19 @@ impl Creature {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            // c_spider.tik `turnspeed 9`: 9 degrees per 20 Hz think (180 deg/s) for spiders.
-            let rate = if self.kind.spider() { std::f32::consts::PI } else { 2.5 };
+            // c_spider.tik `turnspeed 9`: 9 degrees per 20 Hz think (180 deg/s) for APPROACH / CHARGE
+            // (GetCloseToEnemy); ATTACK_IMPALE is Watch (instant), ATTACK_POISON_SPRAY Watch "2"
+            // (2 degrees per think); IDLE, ALERT and TWITCH are `idle`.
+            let rate = if self.kind.spider() {
+                match self.phase {
+                    Phase::Melee => 1000.,
+                    Phase::Ranged => 2_f32.to_radians() * 20.,
+                    Phase::Idle | Phase::Wake => 0.,
+                    _ => std::f32::consts::PI,
+                }
+            } else {
+                2.5
+            };
             self.yaw =
                 (self.yaw + angle.clamp(-rate * DT, rate * DT)).rem_euclid(std::f32::consts::TAU);
         }
