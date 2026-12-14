@@ -471,7 +471,10 @@ impl Ladybug {
                     let turn = (angle - self.yaw + std::f32::consts::PI)
                         .rem_euclid(std::f32::consts::TAU)
                         - std::f32::consts::PI;
-                    self.yaw += turn.clamp(-4. * STEP, 4. * STEP);
+                    // c_ladybug.st FlyCloseToEnemy / FlyWander turn 5 degrees per 20 Hz think, FlyToSplinePath 8
+                    // (FlyToPoint::LerpAngle).
+                    let limit = (if next_state == State::Return { 8_f32 } else { 5. }).to_radians() * STEP / 0.05;
+                    self.yaw += turn.clamp(-limit, limit);
                 }
                 self.feet += next - body.center;
                 if !pursue && next.distance(patrol) < 24. {

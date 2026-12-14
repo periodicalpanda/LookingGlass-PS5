@@ -378,12 +378,20 @@ impl Snark {
         let visible = !notarget
             && distance < 1000.
             && crate::combat::can_see_from(world, self.feet, 0., aim);
-        if visible && self.phase != Phase::Pain {
+        // c_snark.st: APPROACH is FlyCloseToEnemy with turn 15 degrees per 20 Hz think
+        // (FlyToPoint::LerpAngle); ATTACK is Watch (faces the enemy each think); IDLE and PAIN are
+        // `idle`. The tongue/spit states keep the previous rate (TongueGrab is not read yet).
+        let turn_limit = match self.phase {
+            Phase::Swim => Some(15_f32.to_radians() * STEP / 0.05),
+            Phase::Bite => Some(std::f32::consts::PI),
+            Phase::Idle | Phase::Pain | Phase::Dead => None,
+            _ => Some(3. * STEP),
+        };
+        if let (true, Some(limit)) = (visible, turn_limit) {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw =
-                (self.yaw + angle.clamp(-3. * STEP, 3. * STEP)).rem_euclid(std::f32::consts::TAU);
+            self.yaw = (self.yaw + angle.clamp(-limit, limit)).rem_euclid(std::f32::consts::TAU);
         }
         let facing = delta.truncate().length_squared() < 1.
             || vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero()) > 0.6;
