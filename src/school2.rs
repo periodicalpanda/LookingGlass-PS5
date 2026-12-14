@@ -536,7 +536,7 @@ impl School2 {
             .collect();
         for (offset, guards) in [(100, &self.guards), (200, &self.reinforcements)] {
             out.extend(guards.iter().enumerate().map(|(i, g)| Source {
-                delay: crate::loot::CORPSE_SECONDS,
+                delay: if g.ranged { 2.2 } else { 2.0 },
                 id: ENEMY_BASE + offset + i,
                 feet: g.feet,
                 grade: if g.ranged {

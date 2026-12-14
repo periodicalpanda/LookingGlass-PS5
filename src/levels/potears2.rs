@@ -632,7 +632,7 @@ impl LevelController for PoolTwo {
             .guards
             .iter()
             .map(|g| Source {
-                delay: crate::loot::CORPSE_SECONDS,
+                delay: g.death_seconds(),
                 id: guards::BASE + g.id,
                 feet: g.feet,
                 dead: g.health == 0.,

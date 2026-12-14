@@ -312,7 +312,7 @@ impl Encounters {
                     delay: match &a.enemy {
                         Enemy::Boojum(_) => 0.475,
                         Enemy::Ladybug(_) => 0.85,
-                        Enemy::Guard(_) => crate::loot::CORPSE_SECONDS,
+                        Enemy::Guard(g) => if g.ranged { 2.2 } else { 2.0 },
                     },
                     id: BASE + i,
                     feet,
