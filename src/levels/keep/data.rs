@@ -156,6 +156,7 @@ impl Data {
             hit2: 0.,
             ready_hit: 0.,
             ready_damage: 0.,
+            muzzle: None,
         };
         let mut spawns = vec![];
         for (id, e) in map

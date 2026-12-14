@@ -284,6 +284,8 @@ pub struct Timing {
     /// `walk_2attack` carries its own server `melee` (club 7 -> 10, diamond 6 -> 1): time and damage.
     pub ready_hit: f32,
     pub ready_damage: f32,
+    /// Model-space `tag_barrel` at the ranged attack's fire frame; None spawns from the body centre.
+    pub muzzle: Option<Vec3>,
 }
 /// Co-op keeps the legacy Alice ID for single-player and self-inflicted hits.
 pub const COOP_BLUE: usize = 5_000_001;
@@ -1068,7 +1070,12 @@ impl Guard {
                 if !self.hit && self.time >= if self.pick == 1 { timing.hit2 } else { timing.hit } {
                     self.hit = true;
                     if self.ranged && visible {
-                        let position = self.target(0).center;
+                        let position = match timing.muzzle {
+                            Some(m) => {
+                                self.feet + Quat::from_rotation_z(self.yaw) * m * self.scale
+                            }
+                            None => self.target(0).center,
+                        };
                         // cardguard_diamond.tik proj_accuracy 0.65 (skill adjusted).
                         let unit = [
                             self.random() * 2. - 1.,
@@ -1670,6 +1677,7 @@ mod tests {
             hit2: 0.,
             ready_hit: 0.,
             ready_damage: 0.,
+            muzzle: None,
         }
     }
     fn floor() -> World {

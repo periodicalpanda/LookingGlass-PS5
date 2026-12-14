@@ -817,5 +817,15 @@ fn diamond_timing(data: &Data) -> combat::Timing {
         hit2: 0.,
         ready_hit: data.clips["walk_2attack"].frame_time * 6.,
         ready_damage: 1.,
+        // stand_attack fires `proj tag_barrel` on frame 5.
+        muzzle: Some(
+            crate::clockwork::Rig::tag(
+                data,
+                "stand_attack",
+                data.clips["stand_attack"].frame_time * 5.,
+                "tag_barrel",
+            )
+            .translation,
+        ),
     }
 }

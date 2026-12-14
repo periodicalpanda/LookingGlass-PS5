@@ -595,6 +595,7 @@ impl Data {
             hit2: clips["attack2"].frame_time * 12.,
             ready_hit: clips["walk_2attack"].frame_time * 7.,
             ready_damage: 10.,
+            muzzle: None,
         });
         let card_muzzle = if name == "cardguard_spade" {
             let (staff, model) = crate::weapons::read_model(assets, "w_spadestaff")?;
