@@ -442,10 +442,11 @@ impl Animator {
             } else {
                 Motion::Air
             }
-        } else if speed > 1.
+        } else if !player.keys_released
+            && (speed > 1.
             || (dt < crate::movement::FIXED_DT
                 && player.velocity.truncate().length() > 1.
-                && matches!(self.motion, Motion::Walk | Motion::Run))
+                && matches!(self.motion, Motion::Walk | Motion::Run)))
         {
             if running {
                 Motion::Run
