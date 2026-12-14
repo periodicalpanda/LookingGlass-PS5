@@ -649,7 +649,16 @@ impl Guard {
             let angle = (d.y.atan2(d.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += angle.clamp(-5. * STEP, 5. * STEP);
+            // cardguard_*.st: Chase / Run are GetCloseToEnemy and Flee is Flee (tik `turnspeed` 15
+            // degrees per 20 Hz think); every attack state is Watch (face the enemy each think),
+            // GROUND_SLAM is Watch "2".
+            let limit = match self.phase {
+                Phase::Melee | Phase::ComboStart | Phase::Combo | Phase::ComboEnd | Phase::Charge
+                | Phase::Fire => std::f32::consts::PI,
+                Phase::Slam => 2_f32.to_radians() * STEP / 0.05,
+                _ => 15_f32.to_radians() * STEP / 0.05,
+            };
+            self.yaw += angle.clamp(-limit, limit);
         }
         let duration = rig.duration(self.kind.model(), self.clip());
         match self.phase {
