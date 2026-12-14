@@ -353,11 +353,18 @@ impl Imp {
         } else {
             self.last_seen - body.center
         };
-        if pursuing && self.phase != Phase::Pain {
+        // c_fireimp.st: GetCloseToEnemy (APPROACH, APPROACH_FAST) turns at the tik `turnspeed` 10
+        // degrees per 20 Hz think; ATTACK is Watch (faces the enemy every think); the rest are `idle`.
+        let turn_limit = match self.phase {
+            Phase::Walk | Phase::Run => Some(10_f32.to_radians() * STEP / 0.05),
+            Phase::Attack => Some(std::f32::consts::PI),
+            _ => None,
+        };
+        if let (true, Some(limit)) = (pursuing, turn_limit) {
             let turn = (toward.y.atan2(toward.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += turn.clamp(-10. * STEP, 10. * STEP);
+            self.yaw += turn.clamp(-limit, limit);
         }
         let facing =
             vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero()) > 0.6;
@@ -438,7 +445,7 @@ impl Imp {
                                     let turn = (heading.y.atan2(heading.x) - self.yaw + std::f32::consts::PI)
                                         .rem_euclid(std::f32::consts::TAU)
                                         - std::f32::consts::PI;
-                                    self.yaw += turn.clamp(-10. * STEP, 10. * STEP);
+                                    self.yaw += turn.clamp(-10_f32.to_radians() * STEP / 0.05, 10_f32.to_radians() * STEP / 0.05);
                                 }
                             }
                             None => {

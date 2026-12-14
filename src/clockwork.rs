@@ -397,11 +397,25 @@ impl Automaton {
         } else {
             self.last_seen - body.center
         };
-        if pursuing && self.phase != Phase::Pain {
+        // c_clockwork.st: GetCloseToEnemy (APPROACH, APPROACH_FAST) turns through Accelerate at the
+        // tik `turnspeed` 6 degrees per 20 Hz think; every ATTACK_* state is Watch (turnspeed 360,
+        // facing the enemy each think); IDLE, TWITCH, ALERT, IDLE_TO_READY, READY and PAIN are `idle`.
+        let turn_limit = match self.phase {
+            Phase::Walk | Phase::Fast => Some(6_f32.to_radians() * STEP / 0.05),
+            Phase::Punch
+            | Phase::FistReady
+            | Phase::FistFire
+            | Phase::FistBack
+            | Phase::SteamReady
+            | Phase::SteamFire
+            | Phase::SteamBack => Some(std::f32::consts::PI),
+            _ => None,
+        };
+        if let (true, Some(limit)) = (pursuing, turn_limit) {
             let angle = (toward.y.atan2(toward.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += angle.clamp(-6. * STEP, 6. * STEP);
+            self.yaw += angle.clamp(-limit, limit);
         }
         let facing =
             vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero()) > 0.65;
