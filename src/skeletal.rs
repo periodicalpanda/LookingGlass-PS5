@@ -452,6 +452,8 @@ pub struct Definition {
     pub scale: f32,
     pub skins: BTreeMap<String, String>,
     pub animations: BTreeMap<String, String>,
+    /// Per-animation `crossblend` time in seconds (tiki flag, milliseconds; default 200 ms).
+    pub crossblend: BTreeMap<String, f32>,
 }
 impl Definition {
     pub fn alice(assets: &mut Assets) -> Result<Self> {
@@ -477,6 +479,7 @@ impl Definition {
             scale: 1.,
             skins: BTreeMap::new(),
             animations: BTreeMap::new(),
+            crossblend: BTreeMap::new(),
         };
         let mut i = start + 2;
         while i < t.len() && t[i] != "}" {
@@ -530,6 +533,22 @@ impl Definition {
                                 .animations
                                 .entry(t[i].to_ascii_lowercase())
                                 .or_insert(file.clone());
+                            // Flags follow the file on the same declaration, up to its frame
+                            // commands or the next animation.
+                            let mut j = i + 2;
+                            while j + 1 < t.len() && t[j] != "{" && t[j] != "}"
+                                && !t.get(j + 1).is_some_and(|n| n.ends_with(".tan") || n.ends_with(".ska"))
+                            {
+                                if t[j].eq_ignore_ascii_case("crossblend") {
+                                    if let Ok(ms) = t[j + 1].parse::<f32>() {
+                                        result
+                                            .crossblend
+                                            .entry(t[i].to_ascii_lowercase())
+                                            .or_insert(ms / 1000.);
+                                    }
+                                }
+                                j += 1;
+                            }
                         }
                     }
                     _ => {}
