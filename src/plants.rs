@@ -356,7 +356,8 @@ impl Plant {
             s.position = s.position.lerp(end, hit.map_or(wall.fraction, |(_, f)| f));
             s.age += STEP;
             if let Some((id, _)) = hit {
-                out.strike(id, 10., s.direction * 30., DamageKind::Other);
+                // prj_thorn.tik sets no `knockback` (Projectile default 0).
+                out.strike(id, 10., Vec3::ZERO, DamageKind::Other);
             }
             hit.is_none() && !wall.start_solid && wall.fraction >= 1. && s.age < 5.
         });
