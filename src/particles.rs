@@ -942,12 +942,8 @@ impl Steam {
                     let width = textures.first().map_or(64., |t| t.width());
                     spec.size.low *= width / 64.;
                     spec.size.high *= width / 64.;
-                    // The original plume (clips side by side) tops out near the pickup box, about a
-                    // third of the height the authored accel gives in this renderer.
-                    for a in &mut spec.accel {
-                        a.low *= 0.36;
-                        a.high *= 0.36;
-                    }
+                    // The authored accel (0 0 150 over a uniform 0..1.5 s life) is used as is: the
+                    // native staff altar plume rises well past the pickup (reference screenshot).
                 }
                 // The underwater bubble emitters use the same engine sprite sizing: the 16-32 px
                 // bubble sprite at scale .25 is far smaller than this renderer's 64 px baseline.
