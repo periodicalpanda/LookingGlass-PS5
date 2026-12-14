@@ -723,8 +723,8 @@ impl Guard {
                         let mut goal = self.last_seen;
                         let force = self.avoid_force(goal - self.feet, stride / STEP);
                         if force != 0. {
-                            // Turn limited to 20 deg per 20 Hz think (TURN_SPEED).
-                            let a = force.clamp(-20f32.to_radians(), 20f32.to_radians());
+                            // Accelerate limits the turn to the tik `turnspeed` (cardguard_heart / spade 15) per 20 Hz think.
+                            let a = force.clamp(-15f32.to_radians(), 15f32.to_radians());
                             let d = goal - self.feet;
                             let (c, sn) = (a.cos(), a.sin());
                             goal = self.feet + vec3(d.x * c - d.y * sn, d.x * sn + d.y * c, d.z);

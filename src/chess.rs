@@ -779,11 +779,11 @@ impl Piece {
             let force = self.avoid_force(step * self.scale * 120.);
             if force != 0. {
                 // Chase::Evaluate adds the avoidance force to the seek force and Accelerate limits
-                // the sum to TURN_SPEED (20 degrees per 20 Hz think) before the body walks on.
+                // the sum to the tik `turnspeed` (every chess tik: 10 degrees per 20 Hz think) before the body walks on.
                 let goal = self.heading.unwrap_or_else(|| direction.y.atan2(direction.x));
                 let diff = (goal - self.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
                     - std::f32::consts::PI;
-                let limit = 20f32.to_radians() * (1. / 120.) / 0.05;
+                let limit = 10f32.to_radians() * (1. / 120.) / 0.05;
                 let yaw = self.yaw + (diff + force).clamp(-limit, limit);
                 let (next, _) = crate::combat::walk_body_eye_why(
                     world,

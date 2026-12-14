@@ -844,12 +844,12 @@ impl Ant {
         })
     }
     fn walk(&mut self, world: &World, delta: Vec3, step: f32) {
-        // ObstacleAvoidance is added to the seek force and the turn is limited to 20 deg per
-        // 20 Hz think (TURN_SPEED).
+        // ObstacleAvoidance is added to the seek force and Actor::Accelerate limits the turn to the
+        // tik's `turnspeed` (c_armyant / c_armyantcorp 10) degrees per 20 Hz think.
         let speed = step * 120.;
         let force = self.avoid_force(delta.truncate(), speed);
         let delta = if force != 0. {
-            let limit = 20f32.to_radians();
+            let limit = 10f32.to_radians();
             let a = force.clamp(-limit, limit);
             let (c, sn) = (a.cos(), a.sin());
             Vec3::new(delta.x * c - delta.y * sn, delta.x * sn + delta.y * c, delta.z)
