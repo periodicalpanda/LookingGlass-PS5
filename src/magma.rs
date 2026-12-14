@@ -94,7 +94,7 @@ pub struct Magma {
     pub wade: f32,
     /// Floor decal origins (native `floordecal lava_puddle1_1 24` at the hand tags) not yet drawn.
     #[serde(skip)]
-    pub puddles: Vec<Vec3>,
+    pub puddles: Vec<(Vec3, f32)>,
     velocity: Vec3,
     grounded: bool,
     launched: bool,
@@ -562,8 +562,10 @@ impl Magma {
             let crossed = if b >= a { a <= t && t < b || old == 0. && t == 0. } else { t >= a || t < b };
             if crossed {
                 let local = data.tag(clip, t, tag).translation;
-                self.puddles
-                    .push(self.feet + Quat::from_rotation_z(self.yaw) * local * self.scale);
+                self.puddles.push((
+                    self.feet + Quat::from_rotation_z(self.yaw) * local * self.scale,
+                    self.yaw.to_degrees(),
+                ));
             }
         }
     }
@@ -832,12 +834,14 @@ impl Magma {
                         + Quat::from_rotation_z(self.yaw)
                             * data.tag(self.clip(), frame, "tag_mouth").translation
                             * self.scale;
-                    let scatter = (1. - self.accuracy) * 64.;
+                    // Actor::FireProjectile: x,y within +-(1 - a) * 64, z twice that, with the
+                    // tik accuracy moved by skill (SetProjAccuracy).
+                    let scatter = (1. - combat::proj_accuracy(self.accuracy)) * 64.;
                     let target = aim
                         + vec3(
                             self.crandom(scatter),
                             self.crandom(scatter),
-                            self.crandom(scatter),
+                            self.crandom(scatter * 2.),
                         );
                     let direction = (target - position).normalize_or_zero();
                     let muzzle = world.sweep(b.center, position, Vec3::splat(4.));

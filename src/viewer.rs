@@ -3241,8 +3241,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         }
         blood_skip = false;
         blood_sanity = sanity;
-        for at in npcs.take_puddles() {
-            blood.puddle(&mut assets, &blood_specs, &scene.world, at);
+        for (at, yaw) in npcs.take_puddles() {
+            blood.puddle(&mut assets, &blood_specs, &scene.world, at, yaw);
         }
         for (at, normal) in npcs.take_chain_landings() {
             blood.chain_landing(&mut assets, &blood_specs, at, normal);

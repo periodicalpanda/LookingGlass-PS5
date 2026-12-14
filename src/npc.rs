@@ -3405,7 +3405,7 @@ impl Npcs {
             .collect()
     }
     /// Magma Man hand-tag floor decals queued by this tick's steps.
-    pub fn take_puddles(&mut self) -> Vec<Vec3> {
+    pub fn take_puddles(&mut self) -> Vec<(Vec3, f32)> {
         self.actors
             .iter_mut()
             .filter_map(|a| a.resident.as_mut())

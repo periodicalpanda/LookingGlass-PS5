@@ -77,6 +77,22 @@ fn impact_mark_axes(normal: Vec3) -> (Vec3, Vec3) {
     // Roll 0: axis[1] = (-sy, cy, 0), axis[2] = (sp*cy, sp*sy, cp).
     (vec3(-sy, cy, 0.), -vec3(sp * cy, sp * sy, cp))
 }
+/// CG_ImpactMark's texture axes (cg_marks.c) when `orientation` (degrees) is non-zero:
+/// axis1 = PerpendicularVector(dir), axis2 = axis1 turned about dir by `orientation`,
+/// axis1 = dir x axis2. Returns (s, t).
+fn oriented_axes(normal: Vec3, orientation: f32) -> (Vec3, Vec3) {
+    if orientation == 0. {
+        return impact_mark_axes(normal);
+    }
+    let dir = normal.normalize_or_zero();
+    let a = dir.abs();
+    let pos = if a.y < a.x { if a.z < a.y { 2 } else { 1 } } else if a.z < a.x { 2 } else { 0 };
+    let mut temp = Vec3::ZERO;
+    temp[pos] = 1.;
+    let perp = (temp - dir * temp.dot(dir)).normalize_or_zero();
+    let axis2 = Quat::from_axis_angle(dir, orientation.to_radians()) * perp;
+    (dir.cross(axis2), axis2)
+}
 #[cfg(test)]
 mod decal_tests {
     use super::*;
@@ -264,6 +280,7 @@ impl Blood {
         specs: &BTreeMap<String, texture::MaterialSpec>,
         world: &World,
         at: Vec3,
+        yaw: f32,
     ) {
         let key = "lava_puddle1_1".to_string();
         let loaded = self.textures.entry(key.clone()).or_insert_with(|| {
@@ -274,15 +291,17 @@ impl Blood {
         if loaded.is_none() {
             return;
         }
-        let start = at + Vec3::Z * 16.;
-        let trace = world.sweep(start, start - Vec3::Z * 96., Vec3::splat(0.1));
+        // Sentient::FloorDecal: a point trace from 1 above the tag to 25 below it (DEADSOLID);
+        // no world hit within that, no decal. The decal turns with the actor's yaw (degrees).
+        let start = at + Vec3::Z * 1.;
+        let trace = world.sweep(start, start - Vec3::Z * 25., Vec3::ZERO);
         if trace.start_solid || trace.fraction >= 1. {
             return;
         }
         if self.decals.len() >= MAX_DECALS {
             self.decals.remove(0);
         }
-        let center = start.lerp(start - Vec3::Z * 96., trace.fraction);
+        let center = start.lerp(start - Vec3::Z * 25., trace.fraction);
         self.decals.push(Decal {
             center: center + trace.normal * 0.4,
             normal: trace.normal,
@@ -291,7 +310,7 @@ impl Blood {
             life: 10.,
             age: 0.,
             texture: key,
-            axes: None,
+            axes: Some(oriented_axes(trace.normal, yaw)),
             alpha_test: 0,
         });
     }
