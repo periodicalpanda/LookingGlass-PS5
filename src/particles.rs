@@ -81,6 +81,8 @@ struct Spec {
     /// `parentlink`: tempmodels move with the parent model (cgamex86 tempmodel help text).
     parent_link: bool,
     fade_in: f32,
+    /// `fadedelay`: fade is 1 - (age - delay) / (life - delay), clamped to 0..1 (native).
+    fade_delay: f32,
     alpha: f32,
     color: Vec3,
     random_roll: bool,
@@ -125,6 +127,7 @@ impl Default for Spec {
             fade: false,
             parent_link: false,
             fade_in: 0.,
+            fade_delay: 0.,
             alpha: 1.,
             color: Vec3::ONE,
             random_roll: false,
@@ -316,6 +319,7 @@ fn parse(text: &str) -> Vec<Spec> {
             "velocity" => s.forward = n(1).unwrap_or(0.),
             "fade" => s.fade = true,
             "parentlink" => s.parent_link = true,
+            "fadedelay" => s.fade_delay = n(1).unwrap_or(0.).max(0.),
             "fadein" => s.fade_in = n(1).unwrap_or(0.).max(0.),
             "alpha" => s.alpha = n(1).unwrap_or(1.).max(0.),
             "color" if t.len() >= 4 => {
@@ -480,7 +484,7 @@ impl ModelBurst {
                 model: self.model().into(), tag: s.tag.clone(), age,
                 offset: offset + velocity * age + accel * (0.5 * age * age),
                 scale: s.size.sample(&mut seed) * (s.growth * age).min(8.).exp(),
-                alpha: s.alpha * if s.fade { (1. - age / life).max(0.) } else { 1. },
+                alpha: s.alpha * if s.fade { fade_factor(age, life, s.fade_delay) } else { 1. },
             })
         }).collect()
     }
@@ -519,6 +523,13 @@ pub(crate) fn attached_lights(assets: &mut Assets, name: &str) -> Result<Vec<(St
 pub(crate) mod light_style;
 mod check;
 pub(crate) use check::ambient_render;
+
+fn fade_factor(age: f32, life: f32, delay: f32) -> f32 {
+    if life <= delay {
+        return if age <= delay { 1. } else { 0. };
+    }
+    (1. - (age - delay) / (life - delay)).clamp(0., 1.)
+}
 
 #[derive(Clone)]
 struct Emitter {
@@ -1239,7 +1250,7 @@ impl Steam {
         let x = (right * p.roll.cos() + up * p.roll.sin()) * radius;
         let y = (-right * p.roll.sin() + up * p.roll.cos()) * radius;
         let opacity = e.spec.alpha
-            * if e.spec.fade { 1. - p.age / p.life } else { 1. }
+            * if e.spec.fade { fade_factor(p.age, p.life, e.spec.fade_delay) } else { 1. }
             * if e.spec.fade_in > 0. { (p.age / e.spec.fade_in).min(1.) } else { 1. }
             * (camera.distance(p.position) / 28.).min(1.);
         let color = Color::new(e.spec.color.x, e.spec.color.y, e.spec.color.z, opacity);
