@@ -2499,14 +2499,7 @@ fn draw_skin_deformed(
                 (Some(lights), _) => {
                     // RB_CalcDiffuseColor numLights branch (ambient 0): per light the clamped
                     // dot * colour, summed, clamped to 255, truncated to bytes.
-                    let mut local = inverse * *n;
-                    // Same restoration as the world path (entity_light::Shading::vertex): lip-corner
-                    // normals blended between Head and tag_mouth are only a few tenths long and
-                    // light dark, which reads as a grin.
-                    let length = local.length();
-                    if length > 1e-4 && length < 1. {
-                        local /= length;
-                    }
+                    let local = inverse * *n;
                     let mut sum = Vec3::ZERO;
                     for (dir, color) in lights {
                         let incoming = local.dot(*dir);
