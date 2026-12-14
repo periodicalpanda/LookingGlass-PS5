@@ -484,6 +484,7 @@ impl Castle {
             .iter()
             .filter(|a| !a.white)
             .map(|a| crate::loot::Source {
+                delay: a.piece.kind.death_seconds(),
                 id: a.id(),
                 feet: a.piece.feet,
                 grade: a.piece.kind.grade(),

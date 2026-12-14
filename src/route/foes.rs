@@ -142,6 +142,7 @@ impl Route {
             .iter()
             .enumerate()
             .map(|(id, g)| Source {
+                delay: crate::loot::CORPSE_SECONDS,
                 id,
                 feet: g.feet,
                 grade: Grade::Small,

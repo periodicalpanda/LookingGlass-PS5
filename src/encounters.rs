@@ -309,6 +309,7 @@ impl Encounters {
                     Enemy::Ladybug(b) => (b.feet, b.health, Grade::Medium),
                 };
                 Source {
+                    delay: crate::loot::CORPSE_SECONDS,
                     id: BASE + i,
                     feet,
                     grade,

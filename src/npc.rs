@@ -3293,6 +3293,7 @@ impl Npcs {
             .filter_map(|(id, a)| {
                 if let Some(p) = &a.resident {
                     return p.active.then(|| crate::loot::Source {
+                        delay: crate::loot::CORPSE_SECONDS,
                         id,
                         feet: p.position(),
                         dead: p.health() <= 0.,
@@ -3301,6 +3302,7 @@ impl Npcs {
                 }
                 if let Some(p) = &a.clock {
                     return p.active.then_some(crate::loot::Source {
+                        delay: crate::loot::CORPSE_SECONDS,
                         id,
                         feet: p.feet,
                         dead: p.health <= 0.,
@@ -3309,6 +3311,7 @@ impl Npcs {
                 }
                 if let Some(p) = &a.imp {
                     return p.active.then_some(crate::loot::Source {
+                        delay: crate::loot::CORPSE_SECONDS,
                         id,
                         feet: p.feet,
                         dead: p.health <= 0.,
@@ -3317,6 +3320,7 @@ impl Npcs {
                 }
                 if let Some(p) = &a.chess {
                     return p.active.then_some(crate::loot::Source {
+                        delay: p.kind.death_seconds(),
                         id,
                         feet: p.feet,
                         dead: p.health <= 0.,
@@ -3325,6 +3329,7 @@ impl Npcs {
                 }
                 if let Some(ant) = &a.ant {
                     return ant.enabled.then_some(crate::loot::Source {
+                        delay: ant.death_seconds(),
                         id,
                         feet: ant.feet,
                         dead: ant.health <= 0.,
@@ -3332,6 +3337,7 @@ impl Npcs {
                     });
                 }
                 a.guard.as_ref().map(|g| crate::loot::Source {
+                    delay: crate::loot::CORPSE_SECONDS,
                     id,
                     feet: g.feet,
                     dead: g.health <= 0.,

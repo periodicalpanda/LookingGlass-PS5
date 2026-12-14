@@ -1106,6 +1106,7 @@ impl LevelController for Encounter {
             .iter()
             .enumerate()
             .map(|(i, w)| crate::loot::Source {
+                delay: 3.25,
                 id: self.saved.kind.base() + 100 + i,
                 feet: w.actor.feet,
                 grade: crate::loot::Grade::Medium,

@@ -381,6 +381,7 @@ impl LevelController for Royale {
             .enumerate()
             .filter(|(_, a)| a.spawned)
             .map(|(i, a)| crate::loot::Source {
+                delay: crate::loot::CORPSE_SECONDS,
                 id: BASE + i,
                 feet: a.body.feet,
                 grade: crate::loot::Grade::Medium,

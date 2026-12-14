@@ -707,6 +707,7 @@ impl LevelController for Garden {
             .iter()
             .filter(|a| a.enabled)
             .map(|a| crate::loot::Source {
+                delay: a.death_seconds(),
                 id: BASE + a.id,
                 feet: a.feet,
                 dead: a.health == 0.,
@@ -718,6 +719,7 @@ impl LevelController for Garden {
                     .iter()
                     .filter(|l| l.enabled)
                     .map(|l| crate::loot::Source {
+                        delay: crate::loot::CORPSE_SECONDS,
                         id: BASE + l.id,
                         feet: l.actor.feet,
                         dead: l.actor.health <= 0.,

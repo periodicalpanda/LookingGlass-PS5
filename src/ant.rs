@@ -245,6 +245,15 @@ impl Ant {
         let settle = timing.duration(self.model(), self.clip());
         self.scale * (1. - (self.time - settle - 5.).max(0.) / 2.).clamp(0., 1.)
     }
+    /// Length of the death clip this ant plays (death_1/2/3.ska, 1.4/1.2/3.05 s): native spawns the
+    /// essence in `Actor::Dead`, which runs when that clip ends.
+    pub fn death_seconds(&self) -> f32 {
+        if self.frozen {
+            1.4
+        } else {
+            [1.4, 1.2, 3.05][self.variant.min(2)]
+        }
+    }
     pub fn grade(&self) -> crate::loot::Grade {
         if self.corporal {
             crate::loot::Grade::Large
@@ -1145,6 +1154,7 @@ mod tests {
                 a.hit(hit(10., DamageKind::Other));
                 assert_eq!(a.time, 0.5);
                 let before = [crate::loot::Source {
+                    delay: crate::loot::CORPSE_SECONDS,
                     id: 1,
                     feet: a.feet,
                     grade: a.grade(),
@@ -1156,6 +1166,7 @@ mod tests {
                 assert!(a.hit(hit(1., kind)).is_none());
                 let mut b: Ant = serde_json::from_value(serde_json::to_value(&a).unwrap()).unwrap();
                 let after = [crate::loot::Source {
+                    delay: crate::loot::CORPSE_SECONDS,
                     dead: true,
                     ..before[0]
                 }];

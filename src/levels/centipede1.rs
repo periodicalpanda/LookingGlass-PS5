@@ -559,6 +559,7 @@ impl LevelController for Flora {
             .iter()
             .filter(|s| s.ant.enabled)
             .map(|s| crate::loot::Source {
+                delay: s.ant.death_seconds(),
                 id: BASE + s.ant.id,
                 feet: s.ant.feet,
                 dead: s.ant.health == 0.,

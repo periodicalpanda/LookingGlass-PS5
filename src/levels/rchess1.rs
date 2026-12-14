@@ -452,6 +452,7 @@ impl LevelController for Encounter {
             .pieces
             .iter()
             .map(|(i, p)| crate::loot::Source {
+                delay: p.kind.death_seconds(),
                 id: BASE + 100 + i,
                 feet: p.feet,
                 grade: p.kind.grade(),

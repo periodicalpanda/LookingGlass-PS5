@@ -374,6 +374,7 @@ impl Battle {
             .iter()
             .enumerate()
             .map(|(i, l)| crate::loot::Source {
+                delay: 0.55,
                 id: super::BASE + 1000 + self.larva_ids.get(i).copied().filter(|n| *n > 0).unwrap_or(900 + i as u32) as usize,
                 feet: l.feet,
                 grade: crate::loot::Grade::Small,

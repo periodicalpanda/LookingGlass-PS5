@@ -270,6 +270,7 @@ impl Interactions {
         }
         if let Some(d) = &self.duchess {
             out.push(crate::loot::Source {
+                delay: 9.2,
                 id: crate::duchess::ID,
                 feet: d.state.feet,
                 grade: crate::loot::Grade::Super,

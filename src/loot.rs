@@ -56,6 +56,8 @@ impl Grade {
 }
 #[derive(Clone, Copy)]
 pub struct Source {
+    /// Seconds until the essence appears: the enemy's death clip (native `Actor::Dead` runs when it ends).
+    pub delay: f32,
     pub id: usize,
     pub feet: Vec3,
     pub grade: Grade,
@@ -148,7 +150,7 @@ impl Loot {
                 start.lerp(start - Vec3::Z * 4096., floor.fraction)
             };
             self.pending.push((
-                CORPSE_SECONDS,
+                s.delay,
                 Drop {
                     id: s.id,
                     origin,
@@ -283,12 +285,14 @@ mod tests {
             (vec3(-1000., -1000., 0.), vec3(0., 1000., 40.)),
         ]);
         let before = [Source {
+            delay: crate::loot::CORPSE_SECONDS,
             id: 9,
             feet: vec3(8., 0., 0.1),
             grade: Grade::Large,
             dead: false,
         }];
         let after = [Source {
+            delay: crate::loot::CORPSE_SECONDS,
             dead: true,
             ..before[0]
         }];
@@ -356,12 +360,14 @@ mod tests {
             (vec3(8., -100., 0.), vec3(12., 100., 100.)),
         ]);
         let before = [Source {
+            delay: crate::loot::CORPSE_SECONDS,
             id: 3,
             feet: vec3(20., 0., 1.),
             grade: Grade::Large,
             dead: false,
         }];
         let after = [Source {
+            delay: crate::loot::CORPSE_SECONDS,
             dead: true,
             ..before[0]
         }];

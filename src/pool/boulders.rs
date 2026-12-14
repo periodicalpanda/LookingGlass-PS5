@@ -278,6 +278,7 @@ impl Pool {
             .enumerate()
             .filter(|(_, a)| a.enabled)
             .map(|(i, a)| Source {
+                delay: a.death_seconds(),
                 id: ants::IDS[i],
                 feet: a.feet,
                 grade: Grade::Medium,

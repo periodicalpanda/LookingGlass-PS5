@@ -70,6 +70,16 @@ impl Kind {
             Self::Bishop => vec3(30., 30., 54.),
         }
     }
+    /// Mean length of the piece's two death clips (c_chess_*: pawn 1.15/2.55, knight 1.55/1.05,
+    /// bishop 1.05/0.65, rook 1.65/1.3 s); native drops the essence when the clip ends.
+    pub fn death_seconds(self) -> f32 {
+        match self {
+            Self::Pawn => 1.85,
+            Self::Knight => 1.3,
+            Self::Bishop => 0.85,
+            Self::Rook => 1.475,
+        }
+    }
     pub fn grade(self) -> crate::loot::Grade {
         match self {
             Self::Pawn => crate::loot::Grade::Small,

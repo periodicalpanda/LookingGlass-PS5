@@ -637,7 +637,7 @@ impl LevelController for Keep {
         // A later group contains new enemies even when it reuses the same
         // map spawn points. Generation zero preserves existing saves' IDs.
         let reward_base=BASE+usize::from(self.saved.spawn_generation)*LOOT_WAVE_STRIDE;
-        self.saved.spawned.iter().map(|a|crate::loot::Source{id:reward_base+a.entity,feet:a.guard.feet(),grade:if matches!(&a.guard,guards::Body::Card(g) if g.kind==crate::cards::Kind::Heart){crate::loot::Grade::Large}else{crate::loot::Grade::Medium},dead:a.guard.health()==0.}).collect()
+        self.saved.spawned.iter().map(|a|crate::loot::Source{delay:crate::loot::CORPSE_SECONDS,id:reward_base+a.entity,feet:a.guard.feet(),grade:if matches!(&a.guard,guards::Body::Card(g) if g.kind==crate::cards::Kind::Heart){crate::loot::Grade::Large}else{crate::loot::Grade::Medium},dead:a.guard.health()==0.}).collect()
     }
     fn scripted(&self) -> bool {
         self.saved.scene.is_some()
