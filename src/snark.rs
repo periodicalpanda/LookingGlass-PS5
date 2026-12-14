@@ -389,7 +389,7 @@ impl Snark {
         let duration = data.duration(self.kind.model(), self.clip());
         let airborne_attack = matches!(self.phase, Phase::Rise | Phase::Spit | Phase::Tongue);
         if !wet && !airborne_attack {
-            self.fall = (self.fall + 600. * STEP).min(600.);
+            self.fall = (self.fall + 800. * STEP).min(800.);
             self.movement(world, -Vec3::Z * self.fall * STEP, false);
         } else {
             self.fall = 0.;
@@ -553,7 +553,7 @@ impl Snark {
                 && (0. ..=1.).contains(&self.cooldown)
                 && (0. ..=0.4).contains(&self.pain)
                 && self.recoil.valid()
-                && (0. ..=600.).contains(&self.fall)
+                && (0. ..=800.).contains(&self.fall)
                 && self.rise_to.is_finite()
                 && self.tongue.is_none_or(|p| p.is_finite())
                 && self.shots.len() <= 4
