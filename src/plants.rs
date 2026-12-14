@@ -474,11 +474,18 @@ impl Plant {
                     && self.time >= 14. * data.frame(self.kind.model(), self.clip())
                 {
                     self.contacts = 1;
-                    if visible
-                        && facing
-                        && distance < 225. * self.scale
-                        && delta.z.abs() < 150. * self.scale
-                    {
+                    // Actor::MeleeEvent / MeleeAttack with c_bloodrose.tik `melee 25 \"\" \"\" \"10 150 120\"`:
+                    // a box of half-width 10 and z -120..120 swept from the centroid forward 150
+                    // (end raised 50, no tag) hits whatever it overlaps; no sight or facing test.
+                    let dir = vec3(self.yaw.cos(), self.yaw.sin(), 0.);
+                    let half = crate::collision::PLAYER_HALF + vec3(10., 10., 120.);
+                    let hit = (0..=30).any(|i| {
+                        let t = i as f32 / 30.;
+                        let p = body.center + dir * 150. * t + Vec3::Z * 50. * t;
+                        let d = (aim - p).abs();
+                        d.x <= half.x && d.y <= half.y && d.z <= half.z
+                    });
+                    if hit {
                         out.strike(
                             victim,
                             25.,
