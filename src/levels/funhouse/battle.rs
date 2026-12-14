@@ -444,9 +444,17 @@ impl Boss {
                     let at = rig
                         .tag("tag_sword", clip, self.time, self.pose(), false)
                         .translation;
-                    let mut velocity = (eye - at).normalize_or_zero() * 500.;
-                    velocity.z +=
-                        crate::movement::GRAVITY * 0.5 * (eye - at).truncate().length() / 500.;
+                    // `proj tag_sword prj_grenade.tik 1 1`: arc, no speed (so no leading, default 500);
+                    // proj_accuracy dee 0.5, dum 0.75, mini dee 0.45, mini dum 0.5 (skill adjusted).
+                    let tik = match (self.family, self.mini) {
+                        (0, false) => 0.5,
+                        (1, false) => 0.75,
+                        (0, true) => 0.45,
+                        _ => 0.5,
+                    };
+                    let unit = [self.chance() * 2. - 1., self.chance() * 2. - 1., self.chance() * 2. - 1.];
+                    let aim = eye + combat::proj_scatter(combat::proj_accuracy(tik), unit);
+                    let velocity = combat::arc_velocity(aim - at, 0., crate::movement::GRAVITY);
                     self.serial = self.serial.wrapping_add(1);
                     self.grenades.push(Grenade {
                         at,

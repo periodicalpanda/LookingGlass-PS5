@@ -452,6 +452,19 @@ pub fn proj_scatter(accuracy: f32, unit: [f32; 3]) -> Vec3 {
     vec3(unit[0] * spread, unit[1] * spread, unit[2] * spread * 2.)
 }
 
+/// Actor::FireProjectile `arc` solve: horizontal speed `speed` (default 500), travel time = xy distance /
+/// speed, vertical speed = dz / time + 0.5 * gravity * time. The projectile is launched at the
+/// resulting speed (the length of this velocity).
+pub fn arc_velocity(dir: Vec3, speed: f32, gravity: f32) -> Vec3 {
+    let speed = if speed == 0. { 500. } else { speed };
+    let xy = dir.truncate();
+    let time = xy.length() / speed;
+    if time <= 0. {
+        return Vec3::Z * speed;
+    }
+    (xy.normalize() * speed).extend(dir.z / time + 0.5 * gravity * time)
+}
+
 /// Velocity a melee hit adds to a player (Sentient::ArmorDamage, fgamex86): `500 * knockback / mass`
 /// with player mass 200, the tik's explicit knockback argument or else `damage * 8`
 /// (Actor::MeleeEvent). Along the attack direction.
