@@ -139,6 +139,9 @@ impl DamageKind {
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Recoil {
     velocity: Vec3,
+    /// Time since the last 20 Hz native think (friction is applied once per think).
+    #[serde(default)]
+    clock: f32,
 }
 impl Recoil {
     pub fn valid(&self) -> bool {
@@ -177,7 +180,19 @@ impl Recoil {
         if trace.fraction < 1. {
             self.velocity -= trace.normal * self.velocity.dot(trace.normal).min(0.);
         }
-        self.velocity *= (-6. * dt).exp();
+        // G_Physics_Step: once per 0.05 s think, ground friction on x/y only,
+        // newspeed = speed - frametime * max(speed, stopspeed 50) * friction 6.
+        self.clock += dt;
+        while self.clock >= 0.05 {
+            self.clock -= 0.05;
+            let speed = self.velocity.truncate().length();
+            if speed > 0. {
+                let scale = ((speed - 0.05 * speed.max(50.) * 6.).max(0.)) / speed;
+                self.velocity.x *= scale;
+                self.velocity.y *= scale;
+            }
+        }
+        self.velocity.z *= (-6. * dt).exp();
         delta * trace.fraction
     }
 }
