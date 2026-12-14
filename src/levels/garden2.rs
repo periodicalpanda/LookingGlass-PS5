@@ -719,7 +719,7 @@ impl LevelController for Garden {
                     .iter()
                     .filter(|l| l.enabled)
                     .map(|l| crate::loot::Source {
-                        delay: crate::loot::CORPSE_SECONDS,
+                        delay: 0.85,
                         id: BASE + l.id,
                         feet: l.actor.feet,
                         dead: l.actor.health <= 0.,

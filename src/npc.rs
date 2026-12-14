@@ -3293,7 +3293,7 @@ impl Npcs {
             .filter_map(|(id, a)| {
                 if let Some(p) = &a.resident {
                     return p.active.then(|| crate::loot::Source {
-                        delay: crate::loot::CORPSE_SECONDS,
+                        delay: p.death_seconds(),
                         id,
                         feet: p.position(),
                         dead: p.health() <= 0.,
@@ -3302,7 +3302,7 @@ impl Npcs {
                 }
                 if let Some(p) = &a.clock {
                     return p.active.then_some(crate::loot::Source {
-                        delay: crate::loot::CORPSE_SECONDS,
+                        delay: 2.4,
                         id,
                         feet: p.feet,
                         dead: p.health <= 0.,
@@ -3311,7 +3311,7 @@ impl Npcs {
                 }
                 if let Some(p) = &a.imp {
                     return p.active.then_some(crate::loot::Source {
-                        delay: crate::loot::CORPSE_SECONDS,
+                        delay: 1.6,
                         id,
                         feet: p.feet,
                         dead: p.health <= 0.,
@@ -3337,7 +3337,13 @@ impl Npcs {
                     });
                 }
                 a.guard.as_ref().map(|g| crate::loot::Source {
-                    delay: crate::loot::CORPSE_SECONDS,
+                    delay: match a.spawn.model.as_str() {
+                        "cardguard_heart" => 2.2,
+                        "cardguard_spade" => 2.0,
+                        "cardguard_diamond" => 1.4,
+                        "cardguard_club" => 1.7,
+                        _ => crate::loot::CORPSE_SECONDS,
+                    },
                     id,
                     feet: g.feet,
                     dead: g.health <= 0.,

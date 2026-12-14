@@ -301,6 +301,26 @@ impl Resident {
             Body::Wildlife(b) => b.target(id),
         }
     }
+    /// Mean length of the body's death clips (`.ska` headers): native drops the essence in
+    /// `Actor::Dead`, when that clip ends. Bodies whose clips are not measured keep the old 4 s.
+    pub fn death_seconds(&self) -> f32 {
+        match &self.body {
+            Body::Card(b) => match b.kind {
+                crate::cards::Kind::Heart => 2.2,
+                crate::cards::Kind::Spade => 2.0,
+            },
+            Body::Insect(b) => match b.kind {
+                crate::burrow::Kind::Larva => 0.55,
+                _ => 2.4,
+            },
+            Body::Snark(_) => 1.3,
+            Body::Boojum(_) => 0.475,
+            Body::Ladybug(_) => 0.85,
+            Body::Diamond(_) => 1.4,
+            Body::Plant(_) => 1.75,
+            _ => crate::loot::CORPSE_SECONDS,
+        }
+    }
     pub fn grade(&self) -> crate::loot::Grade {
         match &self.body {
             Body::Card(b) => {
