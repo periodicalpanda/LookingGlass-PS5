@@ -127,7 +127,7 @@ impl Hud {
         let specs = texture::read_materials(assets)?;
         let pickup_models = WEAPONS
             .iter()
-            .map(|(id, _)| crate::weapons::Prop::load(assets, &format!("w_{id}"), &specs))
+            .map(|(id, _)| crate::weapons::Prop::load(assets, &format!("a_{id}"), &specs))
             .collect::<Result<Vec<_>>>()?;
         let meters = [
             load(assets, "models/ui/pieces/main/health.ftx")?,
@@ -670,9 +670,9 @@ impl Hud {
             match item.kind {
                 PickupKind::Power(_) => {}
                 PickupKind::Weapon(i) => {
-                    self.pickup_models.borrow_mut()[i].draw_pickup(
-                        item.origin + Vec3::Z * (44. + (clock * 2.).sin() * 2.),
-                        clock * 0.6,
+                    // WeaponPickup::Think: origin + 50 + sin(time * 5) * 10, no spin.
+                    self.pickup_models.borrow_mut()[i].draw_world_pickup(
+                        item.origin + Vec3::Z * (50. + (clock * 5.).sin() * 10.),
                     );
                 }
                 _ => {} // Resource and powerup art shares the world item renderer.

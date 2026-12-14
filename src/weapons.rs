@@ -844,6 +844,28 @@ impl Prop {
         };
         self.draw(attachment, size / self.scale, true);
     }
+    /// `WeaponPickup` art: the `a_` model at the tik's own scale, its long axis stood up (the
+    /// item is spawned with `Vector(0,0,1).toAngles()`), placed by the model origin.
+    pub(crate) fn draw_world_pickup(&mut self, origin: Vec3) {
+        let (lo, hi) = self
+            .model
+            .surfaces
+            .iter()
+            .flat_map(|s| s.frames[0].iter())
+            .fold(
+                (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+                |(lo, hi), &p| (lo.min(p), hi.max(p)),
+            );
+        let e = hi - lo;
+        let rotation = if e.z >= e.x && e.z >= e.y {
+            Quat::IDENTITY
+        } else if e.x >= e.y {
+            Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2)
+        } else {
+            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)
+        };
+        self.draw(Transform { translation: origin, rotation }, 1., true);
+    }
     pub(crate) fn load(
         assets: &mut Assets,
         name: &str,
