@@ -3193,7 +3193,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         let mut lights = steam.lights();
         lights.extend(alice.lights());
         lights.extend(npcs.lights());
-        lights.extend(power_art.drop_lights(&stats, &loot_visit));
+        lights.extend(power_art.drop_lights(&pickups, &stats, &loot_visit, pickup_clock));
         for slot in &interactions.levels { lights.extend(slot.ctl.lights()); }
         drop(pre_lights);
         let pre_portals = crate::frame_profile::span("pre_portals");

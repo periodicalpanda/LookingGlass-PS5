@@ -273,23 +273,55 @@ pub struct Art {
     cued: std::collections::BTreeSet<(String, usize)>,
     ready: Vec<macroquad::prelude::Vec3>,
     /// Each grade's authored `dlight` (w_me_*.tik light emitter: 0.25 0.25 0.5, radius 75-150).
-    grade_lights: Vec<Vec<crate::lighting::Light>>,
+    grade_lights: Vec<Vec<GradeLight>>,
+}
+/// One `dlight` emitter of a w_me_* tik and the animated tag it rides on (`tagemitter tag_emitter_*`).
+struct GradeLight {
+    light: crate::lighting::Light,
+    /// (frame time, tag offset per `idle` frame, model scale).
+    tag: Option<(f32, Vec<macroquad::prelude::Vec3>, f32)>,
+}
+impl GradeLight {
+    fn at(&self, origin: macroquad::prelude::Vec3, clock: f32) -> crate::lighting::Light {
+        let offset = self.tag.as_ref().map_or(macroquad::prelude::Vec3::ZERO, |(dt, frames, scale)| {
+            if frames.is_empty() {
+                return macroquad::prelude::Vec3::ZERO;
+            }
+            frames[((clock / dt.max(1e-4)) as usize) % frames.len()] * *scale
+        });
+        crate::lighting::Light {
+            position: origin + offset + self.light.position,
+            ..self.light
+        }
+    }
 }
 impl Art {
-    /// The purplish pool every dropped essence casts, in the gem's centre like placed ones.
-    pub fn drop_lights(&self, stats: &crate::inventory::Stats, visit: &str) -> Vec<crate::lighting::Light> {
-        let Some(loot) = stats.loot.get(visit) else { return Vec::new() };
-        loot.drops
-            .iter()
-            .filter_map(|d| {
-                let i = crate::loot_art::GRADES.iter().position(|g| *g == d.grade)?;
-                Some(self.grade_lights[i].iter().map(move |l| crate::lighting::Light {
-                    position: d.origin + l.position,
-                    ..*l
-                }))
-            })
-            .flatten()
-            .collect()
+    /// The purplish pool every essence casts, at its animated emitter tag in the gem: dropped
+    /// ones and the level's placed ones (items not yet collected).
+    pub fn drop_lights(
+        &self,
+        items: &[crate::inventory::Pickup],
+        stats: &crate::inventory::Stats,
+        visit: &str,
+        clock: f32,
+    ) -> Vec<crate::lighting::Light> {
+        let mut out = Vec::new();
+        if let Some(loot) = stats.loot.get(visit) {
+            for d in &loot.drops {
+                if let Some(i) = crate::loot_art::GRADES.iter().position(|g| *g == d.grade) {
+                    out.extend(self.grade_lights[i].iter().map(|l| l.at(d.origin, clock)));
+                }
+            }
+        }
+        for item in items {
+            if !matches!(item.kind, crate::inventory::PickupKind::Essence) || stats.collected.contains(&item.id) {
+                continue;
+            }
+            if let Some(i) = crate::loot_art::GRADES.iter().position(|g| g.model() == item.model) {
+                out.extend(self.grade_lights[i].iter().map(|l| l.at(item.origin, clock)));
+            }
+        }
+        out
     }
     pub fn load(assets: &mut crate::assets::Assets) -> Result<Self> {
         let specs = crate::texture::read_materials(assets)?;
@@ -330,7 +362,20 @@ impl Art {
             ready: Vec::new(),
             grade_lights: crate::loot_art::GRADES
                 .iter()
-                .map(|g| crate::particles::declared_lights(assets, g.model()).unwrap_or_default())
+                .map(|g| {
+                    let track = crate::weapons::read_model_clip(assets, g.model(), Some("idle")).ok();
+                    crate::particles::attached_lights(assets, g.model())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|(_, _, on, _)| *on)
+                        .map(|(_, tag, _, light)| GradeLight {
+                            tag: tag.zip(track.as_ref()).and_then(|(tag, (def, m))| {
+                                Some((m.frame_time, m.tags.get(&tag)?.clone(), def.scale))
+                            }),
+                            light,
+                        })
+                        .collect()
+                })
                 .collect(),
         })
     }
