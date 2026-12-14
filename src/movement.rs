@@ -146,6 +146,10 @@ pub struct Player {
     /// Players that never run this update (remote co-op bodies) keep the velocity-driven gait.
     #[serde(skip)]
     pub keys_released: bool,
+    /// Native `forwardmove < 0` (signed char at player+0x5d2): the backward key is held, which
+    /// Player_PlayerAngles (0x100b16b0) uses to fold the leg swing target behind the view.
+    #[serde(skip)]
+    pub moving_back: bool,
     #[serde(skip)]
     pub tea: bool,
     /// Standing on an ENV_SLIDING surface: the legs play `slide` and she cannot walk.
@@ -259,6 +263,7 @@ impl Player {
             swims_in_water: false,
             swim_forward: false,
             keys_released: false,
+            moving_back: false,
             tea: false,
             sliding: false,
             back_tag: None,
@@ -535,6 +540,7 @@ impl Player {
             && (level >= 2 || (was_swimming && !self.grounded && level >= 1));
         self.keys_released = input.wish.length_squared() <= 0.01;
         let facing = input.facing.truncate().normalize_or_zero();
+        self.moving_back = facing != Vec2::ZERO && input.wish.dot(facing) < -0.1;
         self.swim_forward = if facing == Vec2::ZERO {
             input.wish.length_squared() > 0.01
         } else {
