@@ -419,10 +419,13 @@ impl Boss {
         // c_chess_red_king.tik proj_accuracy 0.75 (moved by skill): scatter on the aim point.
         let unit = [self.chance() * 2. - 1., self.chance() * 2. - 1., self.chance() * 2. - 1.];
         let eye = eye + combat::proj_scatter(combat::proj_accuracy(0.75), unit);
-        let mut velocity = (eye - at).normalize_or_zero() * speed;
-        if kind == Kind::Ball {
-            velocity.z += 320. * (eye - at).truncate().length() / speed;
-        }
+        // `proj tag_ball prj_kingball.tik 1 1`: native arc solve at the default 500 with the
+        // actor's gravity 1 x sv_gravity.
+        let velocity = if kind == Kind::Ball {
+            combat::arc_velocity(eye - at, 0., crate::movement::GRAVITY)
+        } else {
+            (eye - at).normalize_or_zero() * speed
+        };
         self.serial = self.serial.wrapping_add(1);
         self.shots.push(Shot {
             id: self.serial,
@@ -592,7 +595,8 @@ impl Boss {
                 return s.age - end < 1.5;
             }
             if s.kind == Kind::Ball {
-                s.velocity.z -= 640. * STEP;
+                // prj_kingball.tik `gravity 1.0`: G_AddGravity = gravity * sv_gravity.
+                s.velocity.z -= crate::movement::GRAVITY * STEP;
             }
             if s.kind == Kind::Seeker {
                 let target = if paired {
