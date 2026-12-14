@@ -3013,6 +3013,9 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 alice.idle_camera() && scripted_camera.is_none(),
                 if active { dt } else { 0. },
             );
+            if active && idle_view.turned() && scripted_camera.is_none() {
+                alice.interrupt_idle();
+            }
             follow_camera.update(
                 &scene.world,
                 player.feet,

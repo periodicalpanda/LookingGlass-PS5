@@ -1351,6 +1351,9 @@ impl Character {
     pub fn idle_camera(&self) -> bool {
         self.acting.camera_idle()
     }
+    pub fn interrupt_idle(&mut self) {
+        self.acting.interrupt_idle();
+    }
     pub fn frozen(&self) -> Option<(f32, Vec3, f32)> {
         self.visuals.frozen()
     }
