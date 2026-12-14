@@ -112,13 +112,13 @@ fn projectile_first_contact_world_occlusion_and_resource_cap() {
     p.set(Phase::Spit);
     let eye = vec3(300., 0., 68.);
     for _ in 0..100 {
-        p.fire(&Clips, eye, 10., 0.);
+        p.fire(&floor(), &Clips, eye, 10., 0., false);
     }
     assert_eq!(p.shots.len(), 12);
     let wall = World::fixture(&[(vec3(150., -1000., -100.), vec3(160., 1000., 1000.))]);
     assert_eq!(run(&mut p, &wall, eye, 120).damage, 0.);
     assert!(p.shots.is_empty());
-    p.fire(&Clips, eye, 10., 0.);
+    p.fire(&floor(), &Clips, eye, 10., 0., false);
     assert_eq!(run(&mut p, &floor(), eye, 80).damage, 10.);
 }
 #[test]

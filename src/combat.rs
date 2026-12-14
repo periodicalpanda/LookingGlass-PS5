@@ -433,6 +433,27 @@ impl Feedback {
     }
 }
 
+thread_local! { static PLAYER_VELOCITY: std::cell::Cell<Vec3> = const { std::cell::Cell::new(Vec3::ZERO) }; }
+/// The local player's velocity, for Actor::FireProjectile lead aiming (enemy->velocity).
+pub fn set_player_velocity(v: Vec3) {
+    PLAYER_VELOCITY.with(|p| p.set(v));
+}
+/// Actor::FireProjectile leading: only when the `proj` event passes a speed and
+/// `proj_leading_accuracy` > 0. The target moves on by `dist / speed * leading * velocity`; when a
+/// point trace from the muzzle to that spot is cut short (fraction < 0.6) the lead is halved.
+pub fn lead_target(world: &World, origin: Vec3, centroid: Vec3, speed: f32, leading: f32) -> Vec3 {
+    if speed <= 0. || leading <= 0. {
+        return centroid;
+    }
+    let velocity = PLAYER_VELOCITY.with(|p| p.get());
+    let time = origin.distance(centroid) / speed * leading;
+    let target = centroid + velocity * time;
+    if world.sweep(origin, target, Vec3::ZERO).fraction < 0.6 {
+        centroid + velocity * time * 0.5
+    } else {
+        target
+    }
+}
 thread_local! { static SKILL: std::cell::Cell<u8> = const { std::cell::Cell::new(1) }; }
 /// The live `skill` cvar (0 easy .. 3 nightmare), set from `Stats::update`.
 pub fn set_skill(d: crate::powerups::Difficulty) {

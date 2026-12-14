@@ -316,7 +316,7 @@ impl Plant {
         }
         None
     }
-    fn fire(&mut self, data: &impl Rig, aim: Vec3, frame: f32, side: f32) {
+    fn fire(&mut self, world: &World, data: &impl Rig, aim: Vec3, frame: f32, side: f32, spit: bool) {
         if self.shots.len() >= 12 {
             return;
         }
@@ -325,11 +325,19 @@ impl Plant {
             data.frame(self.kind.model(), self.clip()) * frame,
             self.kind.tag(),
         );
-        let position = self.feet
+        let mut position = self.feet
             + Quat::from_rotation_z(self.yaw)
                 * local.translation
                 * self.scale
                 * self.growth_scale();
+        // c_bloodrose attack_2: `proj tag_barrel prj_thorn.tik 0 0 600`: zero tags means
+        // GetClosestTag finds nothing, so the thorn leaves the centroid, and the speed argument
+        // turns on leading (proj_leading_accuracy 0.65).
+        let mut aim = aim;
+        if spit && self.kind == Kind::Rose {
+            position = self.target(0).center;
+            aim = crate::combat::lead_target(world, position, aim, 600., 0.65);
+        }
         // Actor::FireProjectile: scatter from proj_accuracy (c_bloodrose.tik 0.5, c_evilmushroom.tik
         // 0.65, moved by skill), then the tik's `side` argument shifts the target along the actor's
         // right vector in units (c_bloodrose attack_3: -80, 80, -40, 40, 0), not as an angle.
@@ -524,7 +532,7 @@ impl Plant {
                     {
                         self.contacts |= 1 << i;
                         if visible {
-                            self.fire(data, aim, frame, yaw);
+                            self.fire(world, data, aim, frame, yaw, self.phase == Phase::Spit);
                         }
                     }
                 }

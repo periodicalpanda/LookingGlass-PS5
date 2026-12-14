@@ -2496,6 +2496,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         if active {
             played = true;
             stats.update(dt);
+            crate::combat::set_player_velocity(player.velocity);
             pickup_clock += dt;
         }
         // Keep conversation participants safe while listening. Exploration continues;
