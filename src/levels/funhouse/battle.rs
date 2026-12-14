@@ -343,12 +343,21 @@ impl Boss {
             && seen
             // c_tweedle_dee/dum.tik `fov 300`; any action past Idle already has its enemy.
             && combat::in_fov(self.yaw, delta, 300., self.action != Action::Idle);
-        if visible {
+        // c_tweedle_*.st: walk/run chase 7 deg/think (tik turnspeed), READY and KNIFE_ATTACK
+        // Watch "5", rattle states Watch (instant), the rest idle or fixed.
+        let degrees: Option<f32> = match self.action {
+            Action::Walk | Action::Run => Some(7.),
+            Action::Ready | Action::Knife => Some(5.),
+            Action::Rattle | Action::RattleOut => Some(360.),
+            _ => None,
+        };
+        if let (true, Some(deg)) = (visible, degrees) {
+            let limit = (deg.to_radians() * STEP / 0.05).min(std::f32::consts::PI);
             let desired = aim.y.atan2(aim.x);
             let diff = (desired - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += diff.clamp(-7. * STEP, 7. * STEP);
+            self.yaw += diff.clamp(-limit, limit);
         }
         let crossed =
             |frame: f32| old <= frame * rig.frame(clip) && self.time > frame * rig.frame(clip);
