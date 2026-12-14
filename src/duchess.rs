@@ -1392,9 +1392,13 @@ impl Duchess {
                     if visible {
                         let p = self.state.feet
                             + vec3(self.state.yaw.cos() * 34., self.state.yaw.sin() * 34., 80.);
+                        // c_duchess.tik proj_accuracy 0.65 (moved by skill); the proj event passes
+                        // no speed, so there is no leading.
+                        let unit = [self.roll() * 2. - 1., self.roll() * 2. - 1., self.roll() * 2. - 1.];
+                        let scatter = combat::proj_scatter(combat::proj_accuracy(0.65), unit);
                         self.state.shots.push(Shot {
                             position: p,
-                            velocity: (eye - Vec3::Z * 16. - p).normalize_or_zero()
+                            velocity: (eye - Vec3::Z * 16. + scatter - p).normalize_or_zero()
                                 * if pig { 600. } else { 750. },
                             age: 0.,
                             pig,
@@ -1412,7 +1416,11 @@ impl Duchess {
                         out.strike(
                             victim,
                             15.,
-                            delta.normalize_or_zero() * 170. + Vec3::Z * 80.,
+                            // `melee 15` with no knockback arg: damage * 8 along the attack
+                            // vector (forward * 100, end z + 50).
+                            (Vec3::new(self.state.yaw.cos(), self.state.yaw.sin(), 0.) * 100. + Vec3::Z * 50.)
+                                .normalize()
+                                * combat::melee_push(15., None),
                             combat::DamageKind::Other,
                         );
                     }
