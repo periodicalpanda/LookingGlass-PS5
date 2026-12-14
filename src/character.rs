@@ -26,13 +26,15 @@ fn leg_swing(leg: f32, view: f32, swinging: bool, player: &Player, dt: f32) -> (
     const CLAMP_ANGLE: f32 = 65.;
     const SWING_SPEED: f32 = 200.;
     let velocity = player.velocity.truncate();
-    let moving = player.grounded && velocity.length() > 32.;
+    // Native: speed over 32, a ground entity, and a forward or side key held (+0x5d2/+0x5d3).
+    let moving = player.grounded && velocity.length() > 32. && !player.keys_released;
     let mut diff = 0.;
     if moving {
         diff = wrap_degrees(velocity.y.atan2(velocity.x).to_degrees() - view);
-        let forward = Vec2::from_angle(view.to_radians()).dot(velocity.normalize());
-        if forward < 0. && diff.abs() > 90. {
-            diff = wrap_degrees(180. - diff);
+        // Backward key and more than 90 degrees off the view: AngleSubtract(diff, 180), i.e.
+        // diff - 180 (not 180 - diff), so the legs follow the reversed travel direction.
+        if player.moving_back && diff.abs() > 90. {
+            diff = wrap_degrees(diff - 180.);
         }
         diff = diff.clamp(-CLAMP_ANGLE, CLAMP_ANGLE);
     }
