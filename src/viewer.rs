@@ -651,6 +651,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
     let mut pickups =
         inventory::pickups_for_visit(&scene.map, &maps[current], entry_spawn.as_deref(), &catalog);
     let mut pickup_clock = 0.;
+    let mut hoppers = crate::grasshopper::Hoppers::load(&mut assets)?;
     let mut pickup_feedback = inventory::PickupFeedback::default();
     let mut environment_clock = 0.;
     audio.load(&mut assets, &maps[current], &scene.map);
@@ -2142,6 +2143,13 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                     pending_transition = None;
                     hud.announce("Lost beyond the level / Enter to retry");
                 }
+                {
+                    let mut cues = Vec::new();
+                    hoppers.update(dt, &mut pickups, &scene.world, &mut cues);
+                    for at in cues {
+                        audio.world_effect_at("sound/item/tea/jump.wav", at);
+                    }
+                }
                 if stats.alive() {
                     let dice_before = stats.copies(6);
                     let rage_before = stats.powers.rage;
@@ -3263,6 +3271,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         { let _p = crate::frame_profile::span("level_art_draw");
         level_art.draw(&interactions, &hints, &scene.atmosphere, camera, fullbright); }
         { let _p = crate::frame_profile::span("a_power");
+        power_art.set_hoppers(&hoppers, &pickups);
         power_art.draw(
             &pickups,
             &stats,

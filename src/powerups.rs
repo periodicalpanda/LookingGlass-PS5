@@ -265,6 +265,8 @@ fn check_watch_world(assets: &mut crate::assets::Assets) -> Result<()> {
 /// Original item meshes share ordinary world depth and fog.
 pub struct Art {
     props: Vec<crate::weapons::Prop>,
+    hop_props: Vec<crate::weapons::Prop>,
+    hop_poses: std::collections::BTreeMap<String, crate::grasshopper::Pose>,
     resources: Vec<crate::weapons::Prop>,
     material: crate::character::SkinMaterial,
     /// The casing shader's `deformVertexes move 0 0 1 sin 1 2 1 1`: every vial and shard
@@ -339,8 +341,14 @@ impl Art {
                 assets, model, "idle", &specs,
             )?);
         }
+        let hop_props = crate::grasshopper::CLIPS
+            .iter()
+            .map(|clip| crate::weapons::Prop::load_animation(assets, "w_grasshoppertea", clip, &specs))
+            .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             props,
+            hop_props,
+            hop_poses: Default::default(),
             resources: ["p_h1", "p_h2", "p_m1", "p_m2"]
                 .iter()
                 .map(|name| crate::weapons::Prop::load_animation(assets, name, "idle", &specs))
@@ -410,6 +418,12 @@ impl Art {
     pub fn take_drop_cues(&mut self) -> Vec<macroquad::prelude::Vec3> {
         std::mem::take(&mut self.ready)
     }
+    pub fn set_hoppers(&mut self, hoppers: &crate::grasshopper::Hoppers, items: &[crate::inventory::Pickup]) {
+        self.hop_poses = items
+            .iter()
+            .filter_map(|p| hoppers.pose(&p.id).map(|pose| (p.id.clone(), pose)))
+            .collect();
+    }
     pub fn draw(
         &mut self,
         items: &[crate::inventory::Pickup],
@@ -430,6 +444,21 @@ impl Art {
                 || !crate::render_fx::sphere_visible(item.origin, 64.)
             {
                 continue;
+            }
+            if matches!(item.kind, crate::inventory::PickupKind::Power(Kind::Tea)) {
+                if let Some(pose) = self.hop_poses.get(&item.id) {
+                    self.hop_props[pose.clip].draw_frame(
+                        crate::skeletal::Transform {
+                            translation: item.origin,
+                            rotation: Quat::from_rotation_z(pose.yaw.to_radians()),
+                        },
+                        1.,
+                        false,
+                        pose.time,
+                        false,
+                    );
+                    continue;
+                }
             }
             let prop = match item.kind {
                 crate::inventory::PickupKind::Power(kind) => {

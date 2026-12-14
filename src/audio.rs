@@ -55,6 +55,7 @@ const WORLD_EFFECTS: &[&str] = &[
     "sound/item/ragebox/ragebox_power.wav",
     "sound/item/ragebox/ragebox_pickup.wav",
     "sound/item/tea/powerup.wav",
+    "sound/item/tea/jump.wav",
     "sound/item/glass/powerup.wav",
     "sound/item/watch/use_watch.wav",
     "sound/item/essence/small/mtespu.wav",
