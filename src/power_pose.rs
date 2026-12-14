@@ -298,6 +298,8 @@ pub struct Art {
     skins: Vec<Skin>,
     props: Vec<Attachment>,
     cup: (usize, Prop),
+    /// Native `timeradjust` of the active tea (end events run this many seconds earlier).
+    tea_adjust: std::cell::Cell<f32>,
     /// w_lookingglass_pickup held at tag_03 during the Glass pose, with its shine layers.
     mirror: Option<(Prop, Vec<String>, Texture2D)>,
     poof: Option<crate::particles::PickupBurst>,
@@ -424,6 +426,7 @@ impl Art {
                     .context("Missing Tea pickup tag")?,
                 Prop::load_animation(assets, "w_grasshopper_pickup", "idle", specs)?,
             ),
+            tea_adjust: Default::default(),
             poof: crate::particles::PickupBurst::load_sprite(assets, "metadesat").ok(),
             air: Default::default(),
             mirror_at: Default::default(),
@@ -444,7 +447,9 @@ impl Art {
                     match state.skin() {
                         Some(Form::Rage) if state.age < 2.85 => &skin.normal,
                         Some(Form::Rage) => &skin.rage,
-                        Some(Form::Tea) => &skin.tea,
+                        // MATERIAL skins return to normal at timeradjust + 23.5.
+                        Some(Form::Tea) if state.age < 23.5 + self.tea_adjust.get() => &skin.tea,
+                        Some(Form::Tea) => &skin.normal,
                         Some(Form::Glass) => &skin.normal,
                         None => &skin.normal,
                     }
@@ -472,6 +477,9 @@ impl Art {
             additive: false,
             flare: false,
         })
+    }
+    pub fn tea_adjust(&self, seconds: f32) {
+        self.tea_adjust.set(seconds);
     }
     pub fn remaining(&self, remaining: f32) {
         self.aura.remaining.set(remaining);
@@ -570,7 +578,12 @@ impl Art {
             let growth = if a.form == Form::Rage {
                 effects::ease((state.age - a.start) / a.growth)
             } else {
-                ((state.age - a.start) / a.growth).clamp(0., 1.)
+                let grown = ((state.age - a.start) / a.growth).clamp(0., 1.);
+                // Tea wings (3 s, event at 23) and headgear (1 s, event at 23.5) shrink to 0.01 of
+                // their size; native times are offset by timeradjust.
+                let (at, over) = if a.start > 3.25 { (23.5, 1.) } else { (23., 3.) };
+                let shrink = ((state.age - (at + self.tea_adjust.get())) / over).clamp(0., 1.);
+                grown * (1. - 0.99 * shrink)
             };
             let anchor = Transform {
                 translation: root.point(pose[a.tag].translation * scale),
