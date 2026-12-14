@@ -1696,6 +1696,7 @@ impl Character {
             &self.power_pose.state,
             self.power_pose.duration(crate::power_pose::Form::Glass),
         ));
+        lights.extend(self.power_art.rage_light(&self.power_pose.state));
         lights
     }
     /// Renderer regression after a staged scene; keep the live shared pipeline.
