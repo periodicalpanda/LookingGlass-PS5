@@ -555,11 +555,25 @@ impl Ant {
         if !visible && pursuing {
             delta = self.last_seen.unwrap_or(eye) - self.target(0).center;
         }
-        if pursuing && !matches!(self.phase, Phase::Melee | Phase::Saber | Phase::Stab | Phase::Fling | Phase::StabEnd | Phase::Fire | Phase::Pain) {
+        // c_armyant.st / c_armyantcorp.st: APPROACH and CHARGE are GetCloseToEnemy (tik `turnspeed` 10
+        // degrees per 20 Hz think); HOLD_POSITION is Watch ("5" for the soldier, 360 for the
+        // corporal); MELEE_READY, the attacks, MUSKET_READY and END_ATTACK are Watch (face every
+        // think); PAIN, END_STAB and STAB_FLING (DragEnemy) never turn. Retreat is Flee, unchanged.
+        let turn_limit = match self.phase {
+            Phase::Chase if self.hold && !self.corporal => Some(5_f32.to_radians() * dt / 0.05),
+            Phase::Chase if self.hold => Some(std::f32::consts::PI),
+            Phase::Chase => Some(10_f32.to_radians() * dt / 0.05),
+            Phase::Melee | Phase::Saber | Phase::Stab | Phase::Ready | Phase::Fire | Phase::Recover => {
+                Some(std::f32::consts::PI)
+            }
+            Phase::Retreat | Phase::RetreatLook => Some(10. * dt),
+            _ => None,
+        };
+        if let (true, Some(limit)) = (pursuing, turn_limit) {
             let difference = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += difference.clamp(-dt * 10., dt * 10.);
+            self.yaw += difference.clamp(-limit, limit);
         }
         let facing =
             vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero()) > 0.7;
