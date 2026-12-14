@@ -84,6 +84,8 @@ struct Spec {
     alpha: f32,
     color: Vec3,
     random_roll: bool,
+    /// `avelocity` roll component, degrees per second (sprites only show roll).
+    roll_rate: Range,
     sphere: bool,
     /// `inwardsphere R`: spawn on a sphere of radius R, facing the centre (velocity x runs inward).
     inward: Option<f32>,
@@ -124,6 +126,7 @@ impl Default for Spec {
             alpha: 1.,
             color: Vec3::ONE,
             random_roll: false,
+            roll_rate: Range::default(),
             sphere: false,
             inward: None,
             start_off: false,
@@ -304,6 +307,11 @@ fn parse(text: &str) -> Vec<Spec> {
                 s.color = vec3(n(1).unwrap_or(1.), n(2).unwrap_or(1.), n(3).unwrap_or(1.))
             }
             "randomroll" => s.random_roll = true,
+            "avelocity" => {
+                if let Some(v) = vector(&t) {
+                    s.roll_rate = v[2];
+                }
+            }
             "sphere" => s.sphere = true,
             "inwardsphere" => s.inward = Some(n(1).unwrap_or(0.).clamp(0., 4096.)),
             "startoff" => s.start_off = true,
@@ -541,6 +549,7 @@ struct Puff {
     life: f32,
     size: f32,
     roll: f32,
+    roll_rate: f32,
     emitter: usize,
 }
 pub struct Steam {
@@ -1007,6 +1016,12 @@ impl Steam {
             };
             if dt == 0. { continue; }
             p.age += dt;
+            p.roll += p.roll_rate * dt;
+            // cgamex86 TempModelPhysics: randomroll draws a new roll every physics step (10 Hz).
+            if self.emitters[p.emitter].spec.random_roll && (p.age * 10.) as u32 != ((p.age - dt) * 10.) as u32 {
+                let mut r = (index as u32 ^ tick.wrapping_mul(2654435761)).wrapping_add(1);
+                p.roll = random(&mut r) * std::f32::consts::TAU;
+            }
             p.velocity += p.accel * dt;
             let mut next = p.position + p.velocity * dt;
             if let Some(bounds) = self.emitters[p.emitter].spec.constrain {
@@ -1146,6 +1161,7 @@ impl Steam {
                     } else {
                         0.
                     },
+                    roll_rate: e.spec.roll_rate.sample(&mut self.seed).to_radians(),
                     emitter: index,
                 });
               }
@@ -1807,6 +1823,7 @@ impl Attached {
                     } else {
                         0.
                     },
+                    roll_rate: 0.,
                     emitter: index,
                 });
             }
