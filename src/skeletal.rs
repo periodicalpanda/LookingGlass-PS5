@@ -208,10 +208,20 @@ impl Skeleton {
     }
 }
 impl SkinVertex {
-    /// alice.exe FUN_0049fc10: sum over the weights of amount * (bone rotation * stored normal),
-    /// not renormalised (the cube lookup weights axes by the absolute components).
+    /// Live capture from alice.exe (Cheat Engine on the tess normal array DAT_01916120 while the
+    /// options menu draws Alice): every skinned normal is exactly unit length, and for the Head /
+    /// tag_mouth lip vertices (weights 0.5/0.5 and 0.67/0.33, tag bone turned 172 degrees from the
+    /// head) it equals the Head bone's rotation of the stored normal alone. The blended sum that
+    /// FUN_0049fc10 appears to compute would be 0.08-0.43 long there, so the normal follows a single
+    /// bone: the heaviest weight, the first listed on ties.
     pub fn skinned_normal(&self, pose: &[Transform]) -> Vec3 {
-        self.weights.iter().map(|w| pose[w.bone].rotation * self.normal * w.amount).sum()
+        let mut best = &self.weights[0];
+        for w in &self.weights[1..] {
+            if w.amount > best.amount {
+                best = w;
+            }
+        }
+        pose[best.bone].rotation * self.normal
     }
     pub fn position(&self, pose: &[Transform]) -> Vec3 {
         self.weights
