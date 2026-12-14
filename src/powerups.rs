@@ -272,6 +272,9 @@ pub struct Art {
     grow: Vec<crate::pickup_effects::Effect>,
     cued: std::collections::BTreeSet<(String, usize)>,
     ready: Vec<macroquad::prelude::Vec3>,
+    /// (visit, drop, grade) whose `morph` clip has already played its frame-0 `mtesactive` sound.
+    morph_cued: std::collections::BTreeSet<(String, usize, usize)>,
+    morph_ready: Vec<macroquad::prelude::Vec3>,
     /// Each grade's authored `dlight` (w_me_*.tik light emitter: 0.25 0.25 0.5, radius 75-150).
     grade_lights: Vec<Vec<crate::lighting::Light>>,
 }
@@ -328,6 +331,8 @@ impl Art {
                 .collect::<Result<_>>()?,
             cued: Default::default(),
             ready: Vec::new(),
+            morph_cued: Default::default(),
+            morph_ready: Vec::new(),
             grade_lights: crate::loot_art::GRADES
                 .iter()
                 .map(|g| crate::particles::declared_lights(assets, g.model()).unwrap_or_default())
@@ -344,8 +349,14 @@ impl Art {
         self.collected.clear();
         self.cued.clear();
         self.ready.clear();
+        self.morph_cued.clear();
+        self.morph_ready.clear();
     }
     /// World positions where a freshly grown drop plays its authored `mtespu` sound.
+    /// World positions where a drop starts its `morph` clip (frame 0 `mtesactive` sound).
+    pub fn take_morph_cues(&mut self) -> Vec<macroquad::prelude::Vec3> {
+        std::mem::take(&mut self.morph_ready)
+    }
     pub fn take_drop_cues(&mut self) -> Vec<macroquad::prelude::Vec3> {
         std::mem::take(&mut self.ready)
     }
@@ -466,6 +477,12 @@ impl Art {
                     crate::render::depth_read_only(|| {
                         self.grow[i].draw(d.age, d.origin, 0.4, camera, atmosphere)
                     });
+                }
+                if d.age >= crate::loot::GROW_SECONDS
+                    && d.grade.morphing(d.remaining).is_some()
+                    && self.morph_cued.insert((visit.to_string(), d.id, i))
+                {
+                    self.morph_ready.push(d.origin);
                 }
                 // mtespu.wav plays at frame 40, once, when the drop turns solid.
                 if (crate::loot::GROW_SECONDS..crate::loot::GROW_SECONDS + 0.75).contains(&d.age)
