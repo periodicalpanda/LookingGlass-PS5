@@ -84,6 +84,8 @@ struct Spec {
     alpha: f32,
     color: Vec3,
     random_roll: bool,
+    /// scalemin/scalemax seen: native T_RANDSCALE, which overrides any plain `scale`.
+    rand_scale: bool,
     /// `avelocity` roll component, degrees per second (sprites only show roll).
     roll_rate: Range,
     sphere: bool,
@@ -126,6 +128,7 @@ impl Default for Spec {
             alpha: 1.,
             color: Vec3::ONE,
             random_roll: false,
+            rand_scale: false,
             roll_rate: Range::default(),
             sphere: false,
             inward: None,
@@ -253,9 +256,21 @@ fn parse(text: &str) -> Vec<Spec> {
                     .map(|v| v.trim_end_matches(".spr").to_owned())
                     .collect();
             }
-            "scale" => s.size = Range::fixed(n(1).unwrap_or(0.3)),
-            "scalemin" => s.size.low = n(1).unwrap_or(s.size.low),
-            "scalemax" => s.size.high = n(1).unwrap_or(s.size.high),
+            // cgamex86 SetScale/SetScaleMin/SetScaleMax: either bound sets T_RANDSCALE (scale is
+            // then uniform in [scalemin, scalemax], defaults 0 and 999999) and a plain `scale`
+            // no longer matters.
+            "scale" if !s.rand_scale => s.size = Range::fixed(n(1).unwrap_or(0.3)),
+            "scalemin" | "scalemax" => {
+                if !s.rand_scale {
+                    s.rand_scale = true;
+                    s.size = Range { low: 0., high: 999999. };
+                }
+                if t[0] == "scalemin" {
+                    s.size.low = n(1).unwrap_or(s.size.low);
+                } else {
+                    s.size.high = n(1).unwrap_or(s.size.high);
+                }
+            }
             "scalerate" => s.growth = n(1).unwrap_or(0.),
             "bouncefactor" => s.bounce = Some(n(1).unwrap_or(1.).max(0.)),
             "life" => {
