@@ -431,6 +431,27 @@ impl Feedback {
     }
 }
 
+thread_local! { static SKILL: std::cell::Cell<u8> = const { std::cell::Cell::new(1) }; }
+/// The live `skill` cvar (0 easy .. 3 nightmare), set from `Stats::update`.
+pub fn set_skill(d: crate::powerups::Difficulty) {
+    SKILL.with(|s| s.set(d as u8));
+}
+/// Actor::SetProjAccuracy (fgamex86 / actor.cpp): the tik value moved by skill (-0.2 at 0, +0.1 at 2,
+/// +0.2 at 3) and clamped to 0.2..1.
+pub fn proj_accuracy(tik: f32) -> f32 {
+    let skill = SKILL.with(|s| s.get());
+    (tik + [-0.2, 0., 0.1, 0.2][skill as usize]).clamp(0.2, 1.)
+}
+/// Actor::FireProjectile aim scatter when accuracy < 1: x and y within +-(1 - a) * 64, z twice that.
+/// `unit` are three random numbers in -1..1.
+pub fn proj_scatter(accuracy: f32, unit: [f32; 3]) -> Vec3 {
+    if accuracy >= 1. {
+        return Vec3::ZERO;
+    }
+    let spread = (1. - accuracy) * 64.;
+    vec3(unit[0] * spread, unit[1] * spread, unit[2] * spread * 2.)
+}
+
 /// Velocity a melee hit adds to a player (Sentient::ArmorDamage, fgamex86): `500 * knockback / mass`
 /// with player mass 200, the tik's explicit knockback argument or else `damage * 8`
 /// (Actor::MeleeEvent). Along the attack direction.

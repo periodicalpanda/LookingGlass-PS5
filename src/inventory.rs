@@ -376,6 +376,7 @@ impl Stats {
         true
     }
     pub fn update(&mut self, dt: f32) {
+        crate::combat::set_skill(self.difficulty);
         if !self.alive() || !dt.is_finite() || dt <= 0. {
             return;
         }

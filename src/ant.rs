@@ -216,6 +216,10 @@ impl Ant {
         ant.enabled = false;
         ant
     }
+    /// crandom(): -1..1.
+    fn unit(&mut self) -> f32 {
+        (self.random() % 2001) as f32 / 1000. - 1.
+    }
     fn random(&mut self) -> u32 {
         self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
         self.random
@@ -655,6 +659,13 @@ impl Ant {
                     self.fired = true;
                     if visible && self.shots.len() < 32 {
                         let at = self.feet + Vec3::Z * 54. * self.scale;
+                        // proj_accuracy 0.5 (c_armyant.tik) / 0.6 (c_armyantcorp.tik), moved by skill.
+                        let unit = [self.unit(), self.unit(), self.unit()];
+                        let eye = eye
+                            + crate::combat::proj_scatter(
+                                crate::combat::proj_accuracy(if self.corporal { 0.6 } else { 0.5 }),
+                                unit,
+                            );
                         self.shots.push(Bullet {
                             at,
                             grenade: self.corporal,

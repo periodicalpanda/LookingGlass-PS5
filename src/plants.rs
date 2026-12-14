@@ -254,6 +254,10 @@ impl Plant {
         self.time = 0.;
         self.contacts = 0;
     }
+    /// crandom(): -1..1.
+    fn unit(&mut self) -> f32 {
+        ((self.random() >> 8) % 2001) as f32 / 1000. - 1.
+    }
     fn random(&mut self) -> u32 {
         self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
         self.random
@@ -312,7 +316,7 @@ impl Plant {
         }
         None
     }
-    fn fire(&mut self, data: &impl Rig, aim: Vec3, frame: f32, yaw: f32) {
+    fn fire(&mut self, data: &impl Rig, aim: Vec3, frame: f32, side: f32) {
         if self.shots.len() >= 12 {
             return;
         }
@@ -326,8 +330,14 @@ impl Plant {
                 * local.translation
                 * self.scale
                 * self.growth_scale();
-        let direction =
-            Quat::from_rotation_z(yaw.to_radians()) * (aim - position).normalize_or_zero();
+        // Actor::FireProjectile: scatter from proj_accuracy (c_bloodrose.tik 0.5, c_evilmushroom.tik
+        // 0.65, moved by skill), then the tik's `side` argument shifts the target along the actor's
+        // right vector in units (c_bloodrose attack_3: -80, 80, -40, 40, 0), not as an angle.
+        let unit = [self.unit(), self.unit(), self.unit()];
+        let accuracy = crate::combat::proj_accuracy(if self.kind == Kind::Rose { 0.5 } else { 0.65 });
+        let right = vec3(self.yaw.sin(), -self.yaw.cos(), 0.);
+        let target = aim + crate::combat::proj_scatter(accuracy, unit) + right * side;
+        let direction = (target - position).normalize_or_zero();
         if direction.length_squared() < 0.5 {
             return;
         }
