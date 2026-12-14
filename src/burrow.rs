@@ -267,6 +267,9 @@ impl Insect {
             (Kind::Larva, Phase::Land) => Some("sound/character/larva/jump_land.wav"),
             (Kind::Larva, Phase::Dead) => Some("sound/character/larva/death_norm.wav"),
             (Kind::Larva, _) => None,
+            // c_antlion-underground.tik defines its sound folder as `ant_lion` (a typo; the paks
+            // only have `antlion`), so every cue of this variant is silent in the original.
+            (Kind::Underground, _) => None,
             (_, Phase::Rise) => Some("sound/character/antlion/anl_burrowup.wav"),
             (_, Phase::Dive) => Some("sound/character/antlion/anl_burrowdown.wav"),
             (_, Phase::Melee) => Some(
@@ -276,13 +279,12 @@ impl Insect {
                     "sound/character/antlion/anl_attksting.wav",
                 ][self.variant % 3],
             ),
-            (_, Phase::Pain) => Some(
-                [
-                    "sound/character/antlion/anl_painshakeoff.wav",
-                    "sound/character/antlion/anl_painsquirm.wav",
-                    "sound/character/antlion/anl_painstrong.wav",
-                ][self.variant % 3],
-            ),
+            // pain_folding plays `anl_painfolding.wav`, which is not in the paks (silent natively).
+            (_, Phase::Pain) => [
+                Some("sound/character/antlion/anl_painshakeoff.wav"),
+                None,
+                Some("sound/character/antlion/anl_painstrong.wav"),
+            ][self.variant % 3],
             (_, Phase::Dead) => Some(
                 [
                     "sound/character/antlion/anl_death1.wav",
