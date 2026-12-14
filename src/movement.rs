@@ -140,6 +140,12 @@ pub struct Player {
     /// Native FORWARD condition (forwardmove > 0) this tick, for the legs' SWIM_FORWARD state.
     #[serde(skip)]
     pub swim_forward: bool,
+    /// No movement key is held this tick (the native FORWARD / BACKWARD / STRAFE_LEFT /
+    /// STRAFE_RIGHT conditions of alice_legs.st are all false): the legs leave WALK_FORWARD /
+    /// RUN_FORWARD for STAND at once, however long ground friction takes to stop the body.
+    /// Players that never run this update (remote co-op bodies) keep the velocity-driven gait.
+    #[serde(skip)]
+    pub keys_released: bool,
     #[serde(skip)]
     pub tea: bool,
     /// Standing on an ENV_SLIDING surface: the legs play `slide` and she cannot walk.
@@ -252,6 +258,7 @@ impl Player {
             water_jump: 0.,
             swims_in_water: false,
             swim_forward: false,
+            keys_released: false,
             tea: false,
             sliding: false,
             back_tag: None,
@@ -526,6 +533,7 @@ impl Player {
         // ground at level 1 or less, or for RUN_JUMP_FALL only in the air at level 0.
         self.swimming = !lava
             && (level >= 2 || (was_swimming && !self.grounded && level >= 1));
+        self.keys_released = input.wish.length_squared() <= 0.01;
         let facing = input.facing.truncate().normalize_or_zero();
         self.swim_forward = if facing == Vec2::ZERO {
             input.wish.length_squared() > 0.01
