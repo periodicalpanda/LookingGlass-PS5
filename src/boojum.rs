@@ -365,7 +365,7 @@ impl Boojum {
         self.waves.retain_mut(|w| {
             // FUN_100fb4c0: every 0.1 s turn yaw and pitch toward the enemy origin by at most
             // `seeker` degrees, then rebuild the velocity at projectile speed.
-            if w.seeker > 0. && (w.age * 10.).floor() < ((w.age + dt) * 10.).floor() {
+            if w.seeker > 0. && combat::seek_due(w.age, dt) {
                 if let Some(t) = player.first() {
                     let want = t.center - Vec3::Z * t.half.z - w.position;
                     let angles = |v: Vec3| (v.y.atan2(v.x), v.z.atan2(v.truncate().length()));

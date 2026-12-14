@@ -266,17 +266,10 @@ impl Automaton {
         let bodies = self.opponents.bodies(eye);
         self.fists.retain_mut(|f| {
             if let Some(target) = bodies.iter().find(|t| t.id == f.victim) {
-                let desired = (target.center - f.position).normalize_or_zero();
-                if desired.length_squared() > 0.5 {
-                    // A bounded turn rate keeps the missile dodgeable; seeker units are approximated.
-                    let angle = f.direction.dot(desired).clamp(-1., 1.).acos();
-                    if angle > 0.00001 {
-                        let q = Quat::from_rotation_arc(f.direction, desired);
-                        f.direction = (Quat::IDENTITY
-                            .slerp(q, (120_f32.to_radians() * STEP / angle).min(1.))
-                            * f.direction)
-                            .normalize();
-                    }
+                // prj_hand `seeker 6`: Projectile::Seek turns yaw and pitch by at most 6 degrees,
+                // first 0.2 s after launch and then every 0.1 s.
+                if combat::seek_due(f.age, STEP) {
+                    f.direction = combat::seek_turn(f.direction, f.position, target.center, 6.);
                 }
             }
             let end = f.position + f.direction * 500. * STEP;

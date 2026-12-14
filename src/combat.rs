@@ -433,6 +433,27 @@ impl Feedback {
     }
 }
 
+/// `Projectile::Seek` (fgamex86 0x100fb4c0) timing: ProjectileAttack posts the first seek 0.2 s after
+/// launch, and each seek re-posts itself 0.1 s later. True when a seek falls inside (age, age + dt].
+pub fn seek_due(age: f32, dt: f32) -> bool {
+    let (a, b) = (age - 0.2, age + dt - 0.2);
+    b >= 0. && (a < 0. || (a * 10.).floor() < (b * 10.).floor())
+}
+/// `Projectile::Seek` turn: yaw and pitch each move toward `to` by at most `max_deg` (tik `seeker N`,
+/// default 5), then the velocity is rebuilt along the new heading.
+pub fn seek_turn(direction: Vec3, from: Vec3, to: Vec3, max_deg: f32) -> Vec3 {
+    let want = (to - from).normalize_or_zero();
+    if want.length_squared() < 0.5 {
+        return direction;
+    }
+    let angles = |v: Vec3| (v.y.atan2(v.x).to_degrees(), v.z.clamp(-1., 1.).asin().to_degrees());
+    let wrap = |a: f32| (a + 180.).rem_euclid(360.) - 180.;
+    let (yaw, pitch) = angles(direction.normalize_or_zero());
+    let (want_yaw, want_pitch) = angles(want);
+    let yaw = (yaw + wrap(want_yaw - yaw).clamp(-max_deg, max_deg)).to_radians();
+    let pitch = (pitch + wrap(want_pitch - pitch).clamp(-max_deg, max_deg)).to_radians();
+    vec3(yaw.cos() * pitch.cos(), yaw.sin() * pitch.cos(), pitch.sin())
+}
 thread_local! { static PLAYER_VELOCITY: std::cell::Cell<Vec3> = const { std::cell::Cell::new(Vec3::ZERO) }; }
 /// The local player's velocity, for Actor::FireProjectile lead aiming (enemy->velocity).
 pub fn set_player_velocity(v: Vec3) {

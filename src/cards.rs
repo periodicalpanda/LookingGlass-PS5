@@ -495,21 +495,11 @@ impl Guard {
         });
         let targets = self.opponents.bodies(eye);
         self.shots.retain_mut(|s| {
-            // prj_heart `seeker 7` (Projectile seeker think, FUN_100fb4c0): every 0.1 s the
-            // heading's yaw and pitch each turn toward the enemy by at most 7 degrees.
-            if self.kind == Kind::Heart && (s.age / 0.1).floor() < ((s.age + STEP) / 0.1).floor() {
+            // prj_heart `seeker 7` (Projectile::Seek, fgamex86 0x100fb4c0): from 0.2 s after launch,
+            // every 0.1 s the heading's yaw and pitch each turn toward the enemy by at most 7 degrees.
+            if self.kind == Kind::Heart && combat::seek_due(s.age, STEP) {
                 if let Some(t) = targets.iter().find(|t| t.id == s.victim) {
-                    let desired = (t.center - s.position).normalize_or_zero();
-                    if desired.length_squared() > 0.5 {
-                        let angles = |v: Vec3| (v.y.atan2(v.x).to_degrees(), v.z.clamp(-1., 1.).asin().to_degrees());
-                        let wrap = |a: f32| (a + 180.).rem_euclid(360.) - 180.;
-                        let (yaw, pitch) = angles(s.direction);
-                        let (want_yaw, want_pitch) = angles(desired);
-                        let yaw = yaw + wrap(want_yaw - yaw).clamp(-7., 7.);
-                        let pitch = pitch + wrap(want_pitch - pitch).clamp(-7., 7.);
-                        let (yaw, pitch) = (yaw.to_radians(), pitch.to_radians());
-                        s.direction = vec3(yaw.cos() * pitch.cos(), yaw.sin() * pitch.cos(), pitch.sin());
-                    }
+                    s.direction = combat::seek_turn(s.direction, s.position, t.center, 7.);
                 }
             }
             let end = s.position + s.direction * 850. * STEP;

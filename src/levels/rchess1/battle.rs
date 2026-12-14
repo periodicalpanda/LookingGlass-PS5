@@ -604,14 +604,10 @@ impl Boss {
                         combat::player_slot(t.id) == Some(slot)))
                 } else { targets.first() };
                 if let Some(target) = target {
-                    let desired = (target.center - s.at).normalize_or_zero();
-                    let dir = s.velocity.normalize_or_zero();
-                    let angle = dir.dot(desired).clamp(-1., 1.).acos();
-                    if angle > 0.0001 {
-                        s.velocity = dir
-                            .lerp(desired, (90_f32.to_radians() * STEP / angle).min(1.))
-                            .normalize_or_zero()
-                            * 300.;
+                    // prj_kingballseek `seeker` (no argument: Projectile max_turnspeed 5): yaw and
+                    // pitch turn by at most 5 degrees, from 0.2 s after launch every 0.1 s.
+                    if combat::seek_due(s.age - STEP, STEP) {
+                        s.velocity = combat::seek_turn(s.velocity, s.at, target.center, 5.) * 300.;
                     }
                 }
             }
