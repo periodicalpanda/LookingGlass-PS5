@@ -427,12 +427,25 @@ impl Insect {
             self.last_seen = aim;
         }
         let facing = vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero());
-        if self.memory > 0. && !matches!(self.phase, Phase::Attach | Phase::Suck) {
+        // c_antlion*.st: APPROACH, APPROACH_FAST and BURROW_MOVE_TOWARDS are GetCloseToEnemy (tik
+        // `turnspeed` 15 degrees per 20 Hz think); the ATTACK_* states are Watch (face the enemy
+        // each think); idle, burrow up/down and pain never turn. c_larva.st: the run states are
+        // GetCloseToEnemy at turnspeed 5, ATTACK is Watch, jumping (JumpAttack) and the rest are idle.
+        let turn_degrees: Option<f32> = match (self.kind, self.phase) {
+            (Kind::Larva, Phase::Run) => Some(5.),
+            (Kind::Larva, Phase::Melee) => Some(360.),
+            (Kind::Larva, _) => None,
+            (_, Phase::Walk | Phase::Run | Phase::Tunnel) => Some(15.),
+            (_, Phase::Melee) => Some(360.),
+            _ => None,
+        };
+        if let (true, Some(degrees)) = (self.memory > 0., turn_degrees) {
             let d = self.last_seen - from;
             let angle = (d.y.atan2(d.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += angle.clamp(-5. * STEP, 5. * STEP);
+            let limit = (degrees.to_radians() * STEP / 0.05).min(std::f32::consts::PI);
+            self.yaw += angle.clamp(-limit, limit);
         }
         if self.kind == Kind::Larva {
             self.larva(world, eye, rig, out, visible, aim, victim);
