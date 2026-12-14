@@ -387,10 +387,12 @@ impl Snark {
             Phase::Idle | Phase::Pain | Phase::Dead => None,
             _ => Some(3. * STEP),
         };
+        let mut yaw_off = false;
         if let (true, Some(limit)) = (visible, turn_limit) {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
+            yaw_off = angle.abs() > 1e-3;
             self.yaw = (self.yaw + angle.clamp(-limit, limit)).rem_euclid(std::f32::consts::TAU);
         }
         let facing = delta.truncate().length_squared() < 1.
@@ -431,7 +433,7 @@ impl Snark {
                         self.set(Phase::Swim);
                     }
                     let desired = aim - Vec3::Z * 40. - body.center;
-                    let travel = desired.normalize_or_zero() * 240. * STEP;
+                    let travel = desired.normalize_or_zero() * 240. * if yaw_off { 0.8 } else { 1. } * STEP;
                     let before = self.feet;
                     self.movement(world, travel, true);
                     if self.feet == before {
