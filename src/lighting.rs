@@ -332,8 +332,9 @@ pub fn flares(eye: Vec3, direction: Vec3) {
             // matches the recorded native halo.
             let distance = eye.distance(l.position);
             let r = if l.radius > 1. { distance * 0.06 } else { l.radius }.clamp(8., 4000.);
-            let peak = l.color.max_element().max(0.001);
-            let tint = if l.radius > 1. { (l.color / peak).lerp(Vec3::ONE, 0.3) } else { l.color };
+            // Tinted by the raw light colour, as native: an essence's dlight (.25 .25 .5) gives a
+            // dim violet halo, not a normalised bright white-blue one.
+            let tint = l.color.min(Vec3::ONE);
             let color: [u8; 4] = Color::new(tint.x, tint.y, tint.z, (distance / 32.).min(1.)).into();
             // Native halo reads as a bright core inside a soft glow: a wide and a tight pass.
             for scale in [1., 0.45] {
