@@ -18,7 +18,7 @@ impl Art {
             alice: Puppet::load(a, "alice", data::ALICE, &specs)?,
             cat: Puppet::load(a, "c_cheshire", data::CAT, &specs)?,
             humpty: Puppet::load(a, "c_humptydumpty", data::HUMPTY, &specs)?,
-            staff: crate::weapons::Prop::load(a, "w_eyestaff_staff", &specs)?,
+            staff: crate::weapons::Prop::load(a, "a_eyestaff_staff", &specs)?,
             blast: crate::particles::Attached::load(a, "fx_blundersplode_wall", &specs)?
                 .context("Missing wall explosion")?,
             essence: crate::loot_art::Art::load(a, &specs)?,
@@ -53,10 +53,16 @@ impl LevelArt for Art {
     ) {
         let f = l.downcast_ref::<Forest>().unwrap();
         if f.altar() {
-            self.staff.draw_pickup(
-                f.data.at("first_eyestaff").translation
-                    + Vec3::Z * (44. + (f.saved.clock * 2.).sin() * 2.),
-                f.saved.clock * 0.6,
+            // WeaponPickup::Think: the `a_` model (a_eyestaff_staff.tik, scale 3) sits at the item's
+            // origin + 50 + sin(time * 5) * 10 and does not spin.
+            self.staff.draw(
+                crate::skeletal::Transform {
+                    translation: f.data.at("first_eyestaff").translation
+                        + Vec3::Z * (50. + (f.saved.clock * 5.).sin() * 10.),
+                    rotation: Quat::IDENTITY,
+                },
+                1.,
+                true,
             );
         }
         if let Some(at) = f.alice_pose() {
