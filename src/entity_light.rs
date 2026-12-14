@@ -137,6 +137,22 @@ fn normalize_color(c: Vec3) -> Vec3 {
     if max == 0. { Vec3::ZERO } else { c / max }
 }
 
+/// RDF_NOWORLDMODEL scenes (the options menu's Alice, UIAlice3D): no lightgrid, so the ambient
+/// and directed light start at zero (R_SetupEntityLighting, tr_light.c:242) and only the scene's
+/// dlights light the vertices, each by colour * radius * 30000 * cos / d^2.
+pub fn menu_shade(rotation: Quat, dynamic: &[Light]) -> Shading {
+    Shading {
+        cube: [Vec3::ZERO; 6],
+        dlights: Some(
+            dynamic
+                .iter()
+                .map(|l| DLight { position: l.position, color: l.color, radius: l.radius })
+                .collect(),
+        ),
+        inverse: rotation.inverse(),
+    }
+}
+
 /// Builds the cube for one entity (`FUN_004a5ce0` ambient-cube branch). `fullbright` is r_fullbright.
 pub fn shade(frame: &Frame, flags: u32, fullbright: bool, dynamic: &[Light]) -> Shading {
     let white = Vec3::splat(255.);

@@ -2433,7 +2433,9 @@ fn draw_skin_deformed(
     // bounds centre (FUN_004a3c40; radius = bounds radius * 0.5). Renderer dlights take the native
     // per-vertex path (FUN_004a5ac0 + FUN_004a4fb0).
     let dynamic = crate::lighting::dynamic_lights();
-    let shading = (!fullbright && !crate::lighting::menu_scene() && lo.x <= hi.x).then(|| {
+    let menu = (!fullbright && crate::lighting::menu_scene() && !dynamic.is_empty())
+        .then(|| crate::entity_light::menu_shade(transform.rotation, &dynamic));
+    let shading = menu.or_else(|| (!fullbright && !crate::lighting::menu_scene() && lo.x <= hi.x).then(|| {
         // FUN_004a3c40: centre = frame bounds midpoint, radius = frame radius * scale * 0.5.
         let center = transform.point((mlo + mhi) * 0.5);
         let frame = crate::entity_light::Frame {
@@ -2443,7 +2445,7 @@ fn draw_skin_deformed(
             radius: mlo.abs().max(mhi.abs()).length() * 0.5,
         };
         crate::entity_light::shade(&frame, crate::entity_light::FLAG_BETTERLIGHTING, false, &dynamic)
-    });
+    }));
     for (mesh, normals) in meshes.iter_mut().zip(&lit) {
         let Some(mesh) = mesh else {
             continue;
