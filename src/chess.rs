@@ -206,6 +206,10 @@ pub struct Piece {
     /// toward the enemy, so a piece led away by the node route has Alice behind it.
     #[serde(default)]
     heading: Option<f32>,
+    /// Native APPROACH_FAST (`walk_2`): knight/bishop/rook switch to it at a clip end while the
+    /// enemy is beyond RANGE 400/500 and back to APPROACH (`walk_1`) when it is within.
+    #[serde(default)]
+    fast: bool,
     /// Planned detours around obstacles and step edges (shared with spiders/ants).
     #[serde(default)]
     detour: crate::combat::navigation::Detour,
@@ -245,6 +249,7 @@ impl Piece {
             sight_timer: 0.,
             sight_cache: false,
             heading: None,
+            fast: false,
             detour: Default::default(),
             solids: Vec::new(),
         }
@@ -318,10 +323,10 @@ impl Piece {
     /// every step): sweep the hull straight ahead along the facing for twice the move speed; on
     /// hitting another entity turn away from it by 90 degrees x (1 - fraction), left when the entity
     /// lies on the right. Returns the yaw force in radians (0 when the way is clear).
-    fn avoid_force(&self, speed: f32) -> f32 {
+    fn avoid_force(&self, yaw: f32, speed: f32) -> f32 {
         let half = self.kind.half() * self.scale;
         let center = self.feet + Vec3::Z * (half.z + 1.);
-        let dir = vec2(self.yaw.cos(), self.yaw.sin());
+        let dir = vec2(yaw.cos(), yaw.sin());
         let length = speed * 2.;
         if length <= 0. {
             return 0.;
@@ -374,6 +379,8 @@ impl Piece {
             Phase::Chase => {
                 if self.kind == Kind::Pawn {
                     "walk"
+                } else if self.fast {
+                    "walk_2"
                 } else {
                     "walk_1"
                 }
@@ -431,6 +438,7 @@ impl Piece {
         self.phase = phase;
         self.time = 0.;
         self.fired = false;
+        self.fast = false;
     }
     fn roll(&mut self) {
         self.random = self.random.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -538,7 +546,8 @@ impl Piece {
         self.time += dt;
         self.block_cooldown = (self.block_cooldown - dt).max(0.);
         self.feet += self.recoil.step(dt, world, self.target(0));
-        self.falling = (self.falling + 800. * dt).min(800.);
+        // G_Physics_Step: gravity 800 until sv_maxvelocity (2000, gamecvars.cpp) clamps the fall.
+        self.falling = (self.falling + 800. * dt).min(2000.);
         let body = self.target(0);
         let down = world.sweep(
             body.center,
@@ -619,6 +628,9 @@ impl Piece {
         // 360 and so faces the enemy every think; `idle` (PAIN, knight START_APPROACH / BLOCK_*)
         // never turns.
         let turn_limit = match self.phase {
+            // A walking Chase turns inside `walk` (the steering force moves the body along the
+            // new facing); only a Chase that is not stepping this tick turns here.
+            Phase::Chase if toward.truncate().length() > 24. => None,
             Phase::Chase | Phase::Charge => Some(10_f32.to_radians() * dt / 0.05),
             Phase::Melee | Phase::Beam | Phase::ChargeHit => Some(std::f32::consts::PI),
             _ => None,
@@ -733,6 +745,17 @@ impl Piece {
                 self.set(Phase::Chase)
             }
             Phase::Idle | Phase::Chase if pursuing => {
+                if self.phase == Phase::Chase && self.kind != Kind::Pawn && self.time >= duration {
+                    // ANIM_DONE is true: APPROACH -> APPROACH_FAST on !RANGE, back on RANGE.
+                    let range = match self.kind {
+                        Kind::Rook => 500.,
+                        _ => 400.,
+                    };
+                    if self.fast == (distance <= range) {
+                        self.fast = !self.fast;
+                        self.time = 0.;
+                    }
+                }
                 if self.phase == Phase::Idle && self.kind == Kind::Knight {
                     self.set(Phase::Ready);
                 } else if visible && facing && distance <= reach && delta.z.abs() < 72. * self.scale
@@ -786,35 +809,12 @@ impl Piece {
         let direction = delta.truncate().extend(0.).normalize_or_zero();
         if sidestep {
             let before = self.feet;
-            let force = self.avoid_force(step * self.scale * 120.);
-            if force != 0. {
-                // Chase::Evaluate adds the avoidance force to the seek force and Accelerate limits
-                // the sum to the tik `turnspeed` (every chess tik: 10 degrees per 20 Hz think) before the body walks on.
-                let goal = self.heading.unwrap_or_else(|| direction.y.atan2(direction.x));
-                let diff = (goal - self.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
-                    - std::f32::consts::PI;
-                let limit = 10f32.to_radians() * (1. / 120.) / 0.05;
-                let yaw = self.yaw + (diff + force).clamp(-limit, limit);
-                let (next, _) = crate::combat::walk_body_eye_why(
-                    world,
-                    self.feet,
-                    vec3(yaw.cos(), yaw.sin(), 0.) * step * self.scale,
-                    self.kind.half() * self.scale,
-                    self.kind.eye() * self.scale,
-                );
-                if next.truncate().distance_squared(self.feet.truncate()) > 0.0001
-                    && self.solid_depth(next) <= self.solid_depth(before)
-                {
-                    self.feet = next;
-                    self.heading = Some(yaw);
-                    self.yaw = yaw;
-                    return true;
-                }
-            }
-            // Direct step first, then the persistent A* detour when the hull is blocked.
+            let pi = std::f32::consts::PI;
+            let wrap = |a: f32| (a + pi).rem_euclid(std::f32::consts::TAU) - pi;
+            // Where Chase wants to go this tick: the detour/path aim (Seek / FollowPath target).
             let goal = self.feet + delta;
             self.detour.set_facing(self.yaw);
-            self.feet = self.detour.walk_path(
+            let aimed = self.detour.walk_path(
                 world,
                 self.feet,
                 goal,
@@ -823,20 +823,46 @@ impl Piece {
                 1. / 120.,
                 self.kind.eye() * self.scale,
             );
-            let depth = self.solid_depth(self.feet);
-            if depth > 0. && depth >= self.solid_depth(before) - 0.01 {
-                // Another actor is in the way (a hull sweep hitting an entity is a blocked
-                // move, native TryMove 0x10017020): the step is refused like a wall unless it
-                // backs out of an existing overlap.
-                self.feet = before;
-                self.detour.refused();
-            }
-            let step = self.feet.truncate() - before.truncate();
-            if step.length_squared() > 0.0001 {
-                self.heading = Some(step.y.atan2(step.x));
+            if self.detour.airborne() {
+                // Native Jump behaviour: ballistic flight, not steered.
+                self.feet = aimed;
                 return true;
             }
-            self.heading = None;
+            let want = (aimed - before).truncate();
+            let desired = if want.length_squared() > 1e-6 {
+                want.y.atan2(want.x)
+            } else {
+                self.heading.unwrap_or_else(|| direction.y.atan2(direction.x))
+            };
+            // Chase::Evaluate: seek force = angle from the current facing to the aim; the
+            // ObstacleAvoidance sweep runs along the facing turned by that force, and
+            // Actor::Accelerate limits the summed yaw force to the tik `turnspeed` (10 degrees
+            // per 20 Hz think). Actor::CalcMove then walks along the *new* facing, so a chasing
+            // piece cannot sidestep: it arcs toward its goal.
+            let seek = wrap(desired - self.yaw);
+            let steered = self.yaw + seek;
+            let force = self.avoid_force(steered, step * self.scale * 120.);
+            let limit = 10f32.to_radians() * (1. / 120.) / 0.05;
+            let yaw = self.yaw + (seek + force).clamp(-limit, limit);
+            self.yaw = yaw;
+            self.heading = Some(yaw);
+            let (next, _) = crate::combat::walk_body_eye_why(
+                world,
+                before,
+                vec3(yaw.cos(), yaw.sin(), 0.) * step * self.scale,
+                self.kind.half() * self.scale,
+                self.kind.eye() * self.scale,
+            );
+            let moved = next.truncate().distance_squared(before.truncate()) > 0.0001;
+            let depth = self.solid_depth(next);
+            // Another actor in the way is a blocked move (native TryMove 0x10017020): refused
+            // like a wall unless the step backs out of an existing overlap.
+            if moved && (depth <= 0. || depth < self.solid_depth(before) - 0.01) {
+                self.feet = next;
+                return true;
+            }
+            self.feet = before;
+            self.detour.refused();
             return false;
         }
         for angle in if sidestep {
@@ -883,7 +909,7 @@ impl Piece {
                 && self.last_seen.is_finite()
                 && (0. ..=crate::combat::MAX_INACTIVE_TIME).contains(&self.memory)
                 && (0. ..=2.).contains(&self.block_cooldown)
-                && (0. ..=800.).contains(&self.falling)
+                && (0. ..=2000.).contains(&self.falling)
                 && (0. ..=0.01).contains(&self.accumulator)
                 && self.time.is_finite()
                 && (0. ..=1e6).contains(&self.time)
