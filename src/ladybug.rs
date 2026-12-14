@@ -453,12 +453,23 @@ impl Ladybug {
                 if self.state != next_state {
                     self.enter(next_state);
                 }
+                // FlyToPoint: forwardspeed = 0.8 * speed while yaw (or pitch) is not yet at the
+                // target angle, compared before this think's LerpAngle (pitch is not modelled).
+                let yaw_off = {
+                    let want = (goal - body.center).truncate();
+                    want.length_squared() > 0.01 && {
+                        let d = (want.y.atan2(want.x) - self.yaw + std::f32::consts::PI)
+                            .rem_euclid(std::f32::consts::TAU)
+                            - std::f32::consts::PI;
+                        d.abs() > 1e-3
+                    }
+                };
                 let next = self.navigation.advance(
                     world,
                     body.center,
                     goal,
                     body.half,
-                    if pursue { 240. } else { 180. },
+                    (if pursue { 240. } else { 180. }) * if yaw_off { 0.8 } else { 1. },
                     STEP,
                 );
                 let delta = if next.distance(body.center) > 0.01 {
