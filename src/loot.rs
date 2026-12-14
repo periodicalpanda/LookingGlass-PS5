@@ -32,13 +32,17 @@ impl Grade {
             Self::Super => "w_me_super",
         }
     }
+    /// Seconds from appearing (or from the previous shrink) until the drop shrinks again: the
+    /// `Mana::Start` wait plus the grade's own `morph` clip (me_*_morph.tan: 31 frames for large,
+    /// 21 for the others, 30 fps), after which `Mana::MorphEndEvent` swaps the model and, for
+    /// the small one, removes it.
     pub fn duration(self) -> f32 {
         match self {
-            Self::Small => 40.,
-            Self::Medium => 20.,
             // Mana::Start (fgamex86 0x10087790): Super waits 5.0 s (0x1015bdec) before morphing to Large.
-            Self::Super => 5.,
-            _ => 10.,
+            Self::Super => 5. + 21. / 30.,
+            Self::Large => 10. + 31. / 30.,
+            Self::Medium => 20. + 21. / 30.,
+            Self::Small => 40. + 21. / 30.,
         }
     }
     fn smaller(self) -> Option<Self> {
