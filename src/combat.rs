@@ -1069,9 +1069,16 @@ impl Guard {
                     self.hit = true;
                     if self.ranged && visible {
                         let position = self.target(0).center;
+                        // cardguard_diamond.tik proj_accuracy 0.65 (skill adjusted).
+                        let unit = [
+                            self.random() * 2. - 1.,
+                            self.random() * 2. - 1.,
+                            self.random() * 2. - 1.,
+                        ];
+                        let scatter = proj_scatter(proj_accuracy(0.65), unit);
                         self.shots.push(Bolt {
                             position,
-                            direction: (eye - Vec3::Z * 16. - position).normalize_or_zero(),
+                            direction: (eye - Vec3::Z * 16. + scatter - position).normalize_or_zero(),
                             age: 0.,
                         });
                         self.attacks += 1;

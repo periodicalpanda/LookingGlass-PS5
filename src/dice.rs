@@ -1182,10 +1182,21 @@ impl State {
                             let trace = ctx.world.sweep(center, muzzle, Vec3::splat(4.));
                             if !trace.start_solid && trace.fraction >= 1. {
                                 self.next_id = self.next_id.wrapping_add(1).max(1);
+                                // c_demon_normal / c_demon_king proj_accuracy 0.75 (skill adjusted);
+                                // no speed arg, so no leading.
+                                let mut unit = [0.; 3];
+                                for u in &mut unit {
+                                    self.seed ^= self.seed << 13;
+                                    self.seed ^= self.seed >> 17;
+                                    self.seed ^= self.seed << 5;
+                                    *u = (self.seed & 0x7fff) as f32 / 16384. - 1.;
+                                }
+                                let scatter =
+                                    combat::proj_scatter(combat::proj_accuracy(0.75), unit);
                                 self.bolts.push(Bolt {
                                     id: self.next_id,
                                     position: muzzle,
-                                    velocity: (t.center - muzzle).normalize_or_zero()
+                                    velocity: (t.center + scatter - muzzle).normalize_or_zero()
                                         * if ice { 800. } else { 700. },
                                     age: 0.,
                                     hostile: d.hostile,
