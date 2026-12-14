@@ -271,7 +271,7 @@ impl Boss {
                 g.ended = Some(g.age);
             } else if wall.fraction < 1. {
                 g.at = g.at.lerp(to, wall.fraction) + wall.normal * 0.1;
-                g.velocity = (g.velocity - 2. * wall.normal * g.velocity.dot(wall.normal)) * 0.6;
+                g.velocity = combat::bounce_velocity(g.velocity, wall.normal);
             } else {
                 g.at = to;
             }

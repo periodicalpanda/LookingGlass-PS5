@@ -496,6 +496,21 @@ pub fn proj_scatter(accuracy: f32, unit: [f32; 3]) -> Vec3 {
     vec3(unit[0] * spread, unit[1] * spread, unit[2] * spread * 2.)
 }
 
+/// Native MOVETYPE_BOUNCE impact (`G_Physics_Toss`): `G_ClipVelocity` with overbounce 1.5, so the
+/// normal component reverses at half speed and the tangential part is kept; components under 0.1
+/// are zeroed, and on a floor (normal z > 0.7) with vertical speed under 60 the body stops dead.
+pub fn bounce_velocity(velocity: Vec3, normal: Vec3) -> Vec3 {
+    let mut out = velocity - normal * velocity.dot(normal) * 1.5;
+    for v in [&mut out.x, &mut out.y, &mut out.z] {
+        if v.abs() < 0.1 {
+            *v = 0.;
+        }
+    }
+    if normal.z > 0.7 && out.z < 60. {
+        return Vec3::ZERO;
+    }
+    out
+}
 /// Actor::FireProjectile `arc` solve: horizontal speed `speed` (default 500), travel time = xy distance /
 /// speed, vertical speed = dz / time + 0.5 * gravity * time. The projectile is launched at the
 /// resulting speed (the length of this velocity).

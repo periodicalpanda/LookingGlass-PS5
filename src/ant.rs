@@ -471,7 +471,7 @@ impl Ant {
             }
             if b.grenade && wall.fraction < 1. {
                 b.at = b.at.lerp(end, wall.fraction) + wall.normal * 0.1;
-                b.direction = (b.direction - 2. * b.direction.dot(wall.normal) * wall.normal) * 0.5;
+                b.direction = crate::combat::bounce_velocity(b.direction, wall.normal);
             } else {
                 b.at = end;
             }
