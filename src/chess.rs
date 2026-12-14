@@ -613,7 +613,17 @@ impl Piece {
         // (Actor::Think, actor.cpp 10171) and must re-acquire it through FindEnemy.
         let pursuing = !notarget && self.memory > 0.;
         let toward = delta;
-        if pursuing && !matches!(self.phase, Phase::Pain | Phase::Block | Phase::BlockEnd) {
+        // Per-state native behaviour (c_chess_*.st): GetCloseToEnemy (APPROACH, CHARGE_n) turns
+        // through Chase/Accelerate, limited to the tik `turnspeed` 10 degrees per 20 Hz think;
+        // Watch (ATTACK*, PUNCH, CHARGE_n_END, the king's BLOCK_SHIELD, which is not this module) overrides turnspeed with
+        // 360 and so faces the enemy every think; `idle` (PAIN, knight START_APPROACH / BLOCK_*)
+        // never turns.
+        let turn_limit = match self.phase {
+            Phase::Chase | Phase::Charge => Some(10_f32.to_radians() * dt / 0.05),
+            Phase::Melee | Phase::Beam | Phase::ChargeHit => Some(std::f32::consts::PI),
+            _ => None,
+        };
+        if let (true, Some(limit)) = (pursuing, turn_limit) {
             // Chase turns the body to its walking heading even with the enemy in sight, so a
             // piece pacing a walkway only passes the CAN_SEE_ENEMY view cone when that heading
             // points at the target (rchess1 rope bishop fires once per turn-around).
@@ -624,7 +634,7 @@ impl Piece {
             let turn = (aim - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
-            self.yaw += turn.clamp(-10. * dt, 10. * dt);
+            self.yaw += turn.clamp(-limit, limit);
         }
         let facing =
             vec2(self.yaw.cos(), self.yaw.sin()).dot(delta.truncate().normalize_or_zero()) > 0.6;
