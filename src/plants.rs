@@ -489,7 +489,8 @@ impl Plant {
                         out.strike(
                             victim,
                             25.,
-                            delta.normalize_or_zero() * 60.,
+                            // knockback 25 * 8 (no arg 5) along the swept box: forward 150, up 50.
+                            (dir * 150. + Vec3::Z * 50.).normalize() * crate::combat::melee_push(25., None),
                             DamageKind::Other,
                         );
                     }

@@ -431,6 +431,13 @@ impl Feedback {
     }
 }
 
+/// Velocity a melee hit adds to a player (Sentient::ArmorDamage, fgamex86): `500 * knockback / mass`
+/// with player mass 200, the tik's explicit knockback argument or else `damage * 8`
+/// (Actor::MeleeEvent). Along the attack direction.
+pub fn melee_push(damage: f32, knockback: Option<f32>) -> f32 {
+    500. * knockback.unwrap_or(damage * 8.) / 200.
+}
+
 /// Native CAN_JUMP_TO_ENEMY (fgamex86 0x1000cba0 -> 0x1000ae40, non-`0x32` branch): walk from the
 /// actor's feet toward the enemy's feet in steps of `max(8, int(maxs.x / 4) * 8)` along the
 /// 3D direction. At each sample a solid|monsterclip box is swept from 31 above the last floor to

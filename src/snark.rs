@@ -463,7 +463,7 @@ impl Snark {
                         out.strike(
                             victim,
                             10.,
-                            delta.normalize_or_zero() * 60.,
+                            delta.normalize_or_zero() * crate::combat::melee_push(10., None),
                             DamageKind::Other,
                         );
                     }

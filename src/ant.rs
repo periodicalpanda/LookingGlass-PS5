@@ -567,11 +567,13 @@ impl Ant {
                 // flag 0xd (damage once) and flag 0xe (already hit) are both set, so the window
                 // deals ONE hit; a miss leaves later frames free to connect. Soldier attack_1
                 // frame 15; corporal attack_2: `9 melee 15`. Each event reaches 100 units.
-                let (frames, damage): (&[f32], f32) = match (self.phase, self.corporal) {
-                    (Phase::Saber, _) => (&[9.], 15.),
-                    (_, true) => (&[13., 14., 15.], 20.),
-                    _ => (&[15.], 20.),
-                };
+                // Knockback args: corporal attack_2 50, attack_1 150 (armyantcorp.tik), soldier none.
+                let (frames, damage, knockback): (&[f32], f32, Option<f32>) =
+                    match (self.phase, self.corporal) {
+                        (Phase::Saber, _) => (&[9.], 15., Some(50.)),
+                        (_, true) => (&[13., 14., 15.], 20., Some(150.)),
+                        _ => (&[15.], 20., None),
+                    };
                 let frame = data.frame(self.model(), self.clip());
                 while (self.hits as usize) < frames.len()
                     && self.time >= frame * frames[self.hits as usize]
@@ -588,7 +590,7 @@ impl Ant {
                         out.strike(
                             victim,
                             damage,
-                            delta.normalize_or_zero() * 50.,
+                            delta.normalize_or_zero() * crate::combat::melee_push(damage, knockback),
                             DamageKind::Other,
                         );
                         self.hits = frames.len() as u8;

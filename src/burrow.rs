@@ -498,7 +498,7 @@ impl Insect {
                             out.strike(
                                 victim,
                                 damage,
-                                delta.normalize_or_zero() * 45.,
+                                delta.normalize_or_zero() * crate::combat::melee_push(damage, None),
                                 DamageKind::Other,
                             );
                         }

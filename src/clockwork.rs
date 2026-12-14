@@ -421,7 +421,7 @@ impl Automaton {
                             out.strike(
                                 victim,
                                 5.,
-                                delta.normalize_or_zero() * 30.,
+                                delta.normalize_or_zero() * crate::combat::melee_push(5., None),
                                 DamageKind::Other,
                             );
                         }

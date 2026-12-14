@@ -684,7 +684,8 @@ impl Piece {
                                 Kind::Knight => 10.,
                                 _ => 15.,
                             },
-                            delta.normalize_or_zero() * 45.,
+                            // c_chess_red_*.tik: `impale` melee with knockback 2.
+                            delta.normalize_or_zero() * crate::combat::melee_push(0., Some(2.)),
                             DamageKind::Other,
                         );
                         out.spatial_sounds.push((

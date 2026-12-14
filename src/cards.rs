@@ -796,7 +796,12 @@ impl Guard {
                             out.strike(
                                 victim,
                                 damage,
-                                delta.normalize_or_zero() * 50.,
+                                // cardguard_heart.tik passes knockback 2; spade uses damage * 8.
+                                delta.normalize_or_zero()
+                                    * crate::combat::melee_push(
+                                        damage,
+                                        (self.kind == Kind::Heart).then_some(2.),
+                                    ),
                                 DamageKind::Other,
                             );
                         }
