@@ -80,9 +80,10 @@ fn rose_melee_contacts_once_and_cover_blocks_damage() {
     let mut p = plant(Kind::Rose);
     p.grow_for_check();
     p.set(Phase::Melee);
-    assert_eq!(run(&mut p, &floor(), vec3(180., 0., 48.), 65).damage, 0.);
-    assert_eq!(run(&mut p, &floor(), vec3(180., 0., 48.), 8).damage, 25.);
-    assert_eq!(run(&mut p, &floor(), vec3(180., 0., 48.), 60).damage, 0.);
+    // The native melee box reaches 150 forward plus its half-width, so Alice stands inside it.
+    assert_eq!(run(&mut p, &floor(), vec3(140., 0., 48.), 65).damage, 0.);
+    assert_eq!(run(&mut p, &floor(), vec3(140., 0., 48.), 8).damage, 25.);
+    assert_eq!(run(&mut p, &floor(), vec3(140., 0., 48.), 60).damage, 0.);
     p.set(Phase::Melee);
     let wall = World::fixture(&[(vec3(60., -1000., -100.), vec3(80., 1000., 1000.))]);
     assert_eq!(run(&mut p, &wall, vec3(180., 0., 48.), 160).damage, 0.);
@@ -171,7 +172,7 @@ fn demon_can_draw_plant_aggro_and_receive_damage() {
     p.notarget = true;
     p.opponents.summon = Some(Target {
         id: crate::dice::SUMMON,
-        center: vec3(180., 0., 80.),
+        center: vec3(140., 0., 80.),
         half: Vec3::splat(20.),
     });
     p.opponents.demon = true;
