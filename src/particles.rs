@@ -291,7 +291,7 @@ fn parse(text: &str) -> Vec<Spec> {
             "fade" => s.fade = true,
             "parentlink" => s.parent_link = true,
             "fadein" => s.fade_in = n(1).unwrap_or(0.).max(0.),
-            "alpha" => s.alpha = n(1).unwrap_or(1.).clamp(0., 1.),
+            "alpha" => s.alpha = n(1).unwrap_or(1.).max(0.),
             "color" if t.len() >= 4 => {
                 s.color = vec3(n(1).unwrap_or(1.), n(2).unwrap_or(1.), n(3).unwrap_or(1.))
             }
@@ -1190,7 +1190,7 @@ impl Steam {
         let y = (-right * p.roll.sin() + up * p.roll.cos()) * radius;
         let opacity = e.spec.alpha
             * if e.spec.fade { 1. - p.age / p.life } else { 1. }
-            * (p.age / e.spec.fade_in.max(0.02)).min(1.)
+            * if e.spec.fade_in > 0. { (p.age / e.spec.fade_in).min(1.) } else { 1. }
             * (camera.distance(p.position) / 28.).min(1.);
         let color = Color::new(e.spec.color.x, e.spec.color.y, e.spec.color.z, opacity);
         let corners = [p.position - x - y, p.position + x - y, p.position + x + y, p.position - x + y];
