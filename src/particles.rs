@@ -196,16 +196,26 @@ fn parse(text: &str) -> Vec<Spec> {
             "dlight" => {
                 if let (Some(r), Some(g), Some(b), Some(radius)) = (n(1), n(2), n(3), n(4)) {
                     if radius > 0. && radius <= 8192. {
+                        // cgamex86 ClientGameCommandManager::DynamicLight (cg_commands.cpp): the 5th
+                        // argument is ORed straight into the renderer light type (GetInteger),
+                        // then the optional 6th token: lensflare 1, viewlensflare 2, additive 4,
+                        // onlylightents 8. `dlight .25 .25 .5 75 1 additive` is type 5 (the live
+                        // renderer dlight record of a dropped essence shows flags 5).
+                        let word = |s: &str| match s {
+                            "lensflare" => 1,
+                            "viewlensflare" => 2,
+                            "additive" => 4,
+                            "onlylightents" => 8,
+                            _ => 0,
+                        };
+                        let kind = n(5).map_or(0, |v| v as i32)
+                            | t.get(6).map_or(0, |s| word(s.as_str()));
                         s.light = Some((
                             vec3(r, g, b).clamp(Vec3::ZERO, Vec3::splat(2.)),
                             radius,
-                            t.iter().any(|s| s == "onlylightents"),
-                            // cgame ORs the 6th token into the renderer flags: lensflare=1,
-                            // viewlensflare=2. Only the radius-1 lens-flare entity keeps its
-                            // legacy flare; essences carry neither token.
-                            radius <= 1.
-                                || t.iter().any(|s| s == "lensflare" || s == "viewlensflare"),
-                            t.iter().any(|s| s == "additive"),
+                            kind & 8 != 0,
+                            kind & 3 != 0,
+                            kind & 4 != 0,
                         ));
                     }
                 }
