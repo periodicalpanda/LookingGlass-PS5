@@ -448,7 +448,7 @@ impl ModelBurst {
             Some(ModelParticle {
                 model: self.model().into(), tag: s.tag.clone(), age,
                 offset: offset + velocity * age + accel * (0.5 * age * age),
-                scale: (s.size.sample(&mut seed) + s.growth * age).max(0.),
+                scale: s.size.sample(&mut seed) * (s.growth * age).min(8.).exp(),
                 alpha: s.alpha * if s.fade { (1. - age / life).max(0.) } else { 1. },
             })
         }).collect()
@@ -897,10 +897,6 @@ impl Steam {
                     // Engine sprite size is texture width times scale (CE-verified), so the 32 px
                     // bam / 16 px metared plume is far smaller than this renderer's 64 px baseline.
                     let width = textures.first().map_or(64., |t| t.width());
-                    let mean = (spec.size.low + spec.size.high) * 0.5;
-                    if mean > 0. {
-                        spec.growth /= mean;
-                    }
                     spec.size.low *= width / 64.;
                     spec.size.high *= width / 64.;
                     // The original plume (clips side by side) tops out near the pickup box, about a
@@ -919,13 +915,9 @@ impl Steam {
                     || model == "fx_mockturtle_launcher.tik"
                 {
                     // Original engine sprites: half-extent = texture width / 2 * scale, and
-                    // scalerate adds to that scale (CE-verified on fx_metagas). The 16 px water
+                    // scalerate grows it exponentially (cgamex86 TempModelRealtimeEffects). The 16 px water
                     // drop is therefore a quarter of the 64 px baseline this renderer assumes.
                     let width = textures.first().map_or(64., |t| t.width());
-                    let mean = (spec.size.low + spec.size.high) * 0.5;
-                    if mean > 0. {
-                        spec.growth /= mean;
-                    }
                     spec.size.low *= width / 64.;
                     spec.size.high *= width / 64.;
                 }
@@ -1191,7 +1183,9 @@ impl Steam {
             let right = direction.cross(Vec3::Z).try_normalize().unwrap_or(Vec3::X);
             (right, right.cross(direction).normalize_or_zero())
         };
-        let radius = p.size * (1. + e.spec.growth * p.age).max(0.);
+        // cgamex86 TempModelRealtimeEffects: scale += scale * scaleRate * frametime each frame,
+        // i.e. exponential growth (scale * e^(rate * age)), not a linear add.
+        let radius = p.size * (e.spec.growth * p.age).min(8.).exp();
         let x = (right * p.roll.cos() + up * p.roll.sin()) * radius;
         let y = (-right * p.roll.sin() + up * p.roll.cos()) * radius;
         let opacity = e.spec.alpha
@@ -1540,14 +1534,10 @@ impl Attached {
         }
     }
     /// Engine sprite sizing for `.spr` models: half-extent is texture width / 2 times the
-    /// emitter scale, and `scalerate` adds to that scale (relative growth = rate / scale).
+    /// emitter scale, and `scalerate` is a relative per-second growth rate (exponential, see puff_quad).
     pub(crate) fn engine_sprite_size(mut self) -> Self {
         for e in &mut self.steam.emitters {
             let width = e.textures.first().map_or(64., |t| t.width());
-            let mean = (e.spec.size.low + e.spec.size.high) * 0.5;
-            if mean > 0. {
-                e.spec.growth /= mean;
-            }
             e.spec.size.low *= width / 64.;
             e.spec.size.high *= width / 64.;
         }
