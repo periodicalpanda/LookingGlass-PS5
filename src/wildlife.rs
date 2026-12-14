@@ -578,10 +578,14 @@ impl Creature {
             let bit = if id == crate::dice::SUMMON { 2 } else { 1 };
             if !once || self.contacts & bit == 0 {
                 self.contacts |= bit;
+                // No tag: the sweep runs forward `range` with its end raised 50 (MeleeEvent);
+                // none of these tiks pass a knockback, so it is damage * 8.
+                let push = (forward * range * self.scale + Vec3::Z * 50.).normalize_or_zero()
+                    * combat::melee_push(damage, None);
                 if poison {
-                    out.strike_poison(id, damage, forward * 35.);
+                    out.strike_poison(id, damage, push);
                 } else {
-                    out.strike(id, damage, forward * 35., DamageKind::Other);
+                    out.strike(id, damage, push, DamageKind::Other);
                 }
             }
         }
