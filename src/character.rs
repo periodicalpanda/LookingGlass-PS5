@@ -1646,15 +1646,22 @@ impl Character {
             Motion::Death | Motion::Rope | Motion::Cart | Motion::Airship
         ) && !self.acting.hide_weapon()
         {
-            // FUN_1008d010: weapon `resize` 1 -> 0.01 over 1 s at pickup, back 0.01 -> 1 at 7 s.
+            // Pickup `resize` events (decomp inventoryitem.cpp, Entity::Resize): the held weapon
+            // shrinks 1 -> 0.01 over 1 s at use and grows back over 1 s at 3.5 s (tea), 8.0 s (rage)
+            // or 7.0 s (looking glass). The timers run on the weapon, so an interrupted pose does
+            // not bring it back early.
             let st = &self.power_pose.state;
-            self.visuals.pose_scale = if st.performing && st.form == Some(crate::power_pose::Form::Glass) {
-                let a = st.age;
-                if a < 1. { 1. - 0.99 * a } else if a < 7. { 0.01 } else { (0.01 + 0.99 * (a - 7.)).min(1.) }
-            } else if st.performing {
-                0.001
-            } else {
-                1.
+            self.visuals.pose_scale = match st.form {
+                Some(form) if st.age < 60. => {
+                    let back = match form {
+                        crate::power_pose::Form::Tea => 3.5,
+                        crate::power_pose::Form::Rage => 8.,
+                        crate::power_pose::Form::Glass => 7.,
+                    };
+                    let a = st.age;
+                    if a < 1. { 1. - 0.99 * a } else if a < back { 0.01 } else { (0.01 + 0.99 * (a - back)).min(1.) }
+                }
+                _ => 1.,
             };
             self.visuals
                 .draw_held(&self.actions, &self.anchors, fullbright);
