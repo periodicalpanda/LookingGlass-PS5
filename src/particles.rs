@@ -53,6 +53,8 @@ fn sampled(v: [Range; 3], seed: &mut u32) -> Vec3 {
 #[derive(Clone, Debug)]
 struct Spec {
     no_deadtime: bool,
+    /// `dietouch`: the particle dies on a collision or constraint hit (native flag 0x40).
+    die_touch: bool,
     burst: Option<(f32, u32)>,
     name: String,
     light: Option<(Vec3, f32, bool, bool, bool)>,
@@ -95,6 +97,7 @@ impl Default for Spec {
     fn default() -> Self {
         Self {
             no_deadtime: false,
+            die_touch: false,
             burst: None,
             name: String::new(),
             light: None,
@@ -192,6 +195,11 @@ fn parse(text: &str) -> Vec<Spec> {
         };
         match t[0].as_str() {
             "no_deadtime" => s.no_deadtime = true,
+            "dietouch" => s.die_touch = true,
+            // cgamex86 SetCollision: solid collision with the default bouncefactor of 1.
+            "collision" => {
+                s.bounce.get_or_insert(1.);
+            }
             "dlight" => {
                 if let (Some(r), Some(g), Some(b), Some(radius)) = (n(1), n(2), n(3), n(4)) {
                     if radius > 0. && radius <= 8192. {
@@ -246,7 +254,7 @@ fn parse(text: &str) -> Vec<Spec> {
             "scalemin" => s.size.low = n(1).unwrap_or(s.size.low),
             "scalemax" => s.size.high = n(1).unwrap_or(s.size.high),
             "scalerate" => s.growth = n(1).unwrap_or(0.),
-            "bouncefactor" => s.bounce = n(1).filter(|v| *v > 0.),
+            "bouncefactor" => s.bounce = Some(n(1).unwrap_or(1.).max(0.)),
             "life" => {
                 // cgamex86 SetLife (FUN_3000fbe0, cg_commands.cpp): one argument is the fixed
                 // life in seconds (or `autocalc`); `<life> random [min <m>]` stores -1000 * life,
@@ -1006,6 +1014,9 @@ impl Steam {
                     if bounds[axis] >= 0.
                         && (next[axis] - p.constraint_center[axis]).abs() > bounds[axis]
                     {
+                        if self.emitters[p.emitter].spec.die_touch {
+                            p.age = p.life;
+                        }
                         p.velocity[axis] = -p.velocity[axis];
                         p.accel[axis] = -p.accel[axis];
                         next[axis] += p.velocity[axis] * dt;
@@ -1021,7 +1032,15 @@ impl Steam {
                 let hit = world.sweep(p.position, next, Vec3::ZERO);
                 if hit.fraction < 1. {
                     let n = hit.normal;
+                    if self.emitters[p.emitter].spec.die_touch {
+                        p.age = p.life;
+                    }
                     p.velocity = (p.velocity - n * (2. * p.velocity.dot(n))) * bounce;
+                    // cgamex86 TempModelPhysics: a bounce off an upward-facing surface that leaves
+                    // vertical speed under 40 stops the particle dead.
+                    if n.z > 0. && p.velocity.z < 40. {
+                        p.velocity = Vec3::ZERO;
+                    }
                     next = p.position + n * 0.5;
                 }
             } else if self.emitters[p.emitter].spec.constrain.is_none()
