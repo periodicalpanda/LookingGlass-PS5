@@ -81,7 +81,7 @@ impl Spec {
         let out = Self {
             speed: number("speed", 800.),
             damage: number("hitdamage", 10.),
-            force: number("knockback", 100.),
+            force: number("knockback", 0.),
             life: number("life", 5.).min(15.),
             half,
             seeker: number("seeker", 0.),
@@ -98,7 +98,7 @@ impl Spec {
             explosion,
             splash,
             radius: b("radius", splash + 60.),
-            blast_force: b("knockback", splash),
+            blast_force: b("knockback", 0.),
             mark: p.get("impactmarkshader").and_then(|v| v.first()).cloned(),
             mark_radius: number("impactmarkradius", 16.),
         };
