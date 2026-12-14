@@ -2487,7 +2487,8 @@ fn draw_skin_deformed(
                             sum += (*color * incoming).min(Vec3::splat(255.));
                         }
                     }
-                    let sum = sum.min(Vec3::splat(255.));
+                    // alice.exe FUN_00498db0 stores (int)ROUND(sum): round to nearest, not truncate.
+                    let sum = sum.min(Vec3::splat(255.)).round();
                     [sum.x as u8, sum.y as u8, sum.z as u8]
                 }
                 (None, Some(shading)) => shading.vertex(v.position, *n),
