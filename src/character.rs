@@ -2433,9 +2433,26 @@ fn draw_skin_deformed(
     // bounds centre (FUN_004a3c40; radius = bounds radius * 0.5). Renderer dlights take the native
     // per-vertex path (FUN_004a5ac0 + FUN_004a4fb0).
     let dynamic = crate::lighting::dynamic_lights();
-    let menu = (!fullbright && crate::lighting::menu_scene() && !dynamic.is_empty())
-        .then(|| crate::entity_light::menu_shade(transform.rotation, &dynamic));
-    let shading = menu.or_else(|| (!fullbright && !crate::lighting::menu_scene() && lo.x <= hi.x).then(|| {
+    // RDF_NOWORLDMODEL (options menu): R_SetupEntityLighting keeps only the scene's dlights, each
+    // measured from the sphere origin (bounds centre) with power radius * 30000 / d^2. Then
+    // RB_CalcDiffuseColor dots the skinned vertex normal, which is still in MODEL space, with the
+    // light direction in WORLD space (lightDirs[] is never rotated into the entity frame, unlike
+    // the lightgrid path), so a model turned to face the camera is lit as if it faced +X.
+    let menu: Option<Vec<(Vec3, Vec3)>> = (!fullbright && crate::lighting::menu_scene()).then(|| {
+        let origin = transform.point((mlo + mhi) * 0.5);
+        dynamic
+            .iter()
+            .filter_map(|l| {
+                let dir = l.position - origin;
+                let d = dir.length();
+                (d > 0. && d <= l.radius)
+                    .then(|| (dir / d, l.color * (l.radius * 30000. / (d * d))))
+            })
+            .take(8)
+            .collect()
+    });
+    let inverse = transform.rotation.inverse();
+    let shading = None::<crate::entity_light::Shading>.or_else(|| (!fullbright && !crate::lighting::menu_scene() && lo.x <= hi.x).then(|| {
         // FUN_004a3c40: centre = frame bounds midpoint, radius = frame radius * scale * 0.5.
         let center = transform.point((mlo + mhi) * 0.5);
         let frame = crate::entity_light::Frame {
@@ -2451,9 +2468,23 @@ fn draw_skin_deformed(
             continue;
         };
         for (v, n) in mesh.vertices.iter_mut().zip(normals) {
-            let rgb = match &shading {
-                Some(shading) => shading.vertex(v.position, *n),
-                None => [255; 3],
+            let rgb = match (&menu, &shading) {
+                (Some(lights), _) => {
+                    // RB_CalcDiffuseColor numLights branch (ambient 0): per light the clamped
+                    // dot * colour, summed, clamped to 255, truncated to bytes.
+                    let local = inverse * *n;
+                    let mut sum = Vec3::ZERO;
+                    for (dir, color) in lights {
+                        let incoming = local.dot(*dir);
+                        if incoming > 0. {
+                            sum += (*color * incoming).min(Vec3::splat(255.));
+                        }
+                    }
+                    let sum = sum.min(Vec3::splat(255.));
+                    [sum.x as u8, sum.y as u8, sum.z as u8]
+                }
+                (None, Some(shading)) => shading.vertex(v.position, *n),
+                (None, None) => [255; 3],
             };
             v.color = [rgb[0], rgb[1], rgb[2], (alpha.clamp(0., 1.) * 255.) as u8];
         }
