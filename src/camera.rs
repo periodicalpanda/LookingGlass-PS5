@@ -478,6 +478,7 @@ impl Bite {
 pub struct IdleView {
     blend: f32,
     last: Vec3,
+    turned: bool,
 }
 
 impl IdleView {
@@ -486,6 +487,7 @@ impl IdleView {
         // The native state requires the view angles to be unchanged.
         let turned = self.last.distance(direction) > 1e-3;
         self.last = direction;
+        self.turned = turned;
         let target = if wanted && !turned { 1. } else { 0. };
         self.blend += (target - self.blend) * (1. - (-11. * dt.clamp(0., 0.1)).exp());
         if self.blend < 1e-3 {
@@ -495,6 +497,10 @@ impl IdleView {
         let yaw = direction.y.atan2(direction.x) + Self::YAW * self.blend;
         let pitch = direction.z.clamp(-1., 1.).asin() * (1. - self.blend);
         vec3(yaw.cos() * pitch.cos(), yaw.sin() * pitch.cos(), pitch.sin())
+    }
+    /// The view angles changed on the last update (the native `IDLE_CAMERA` condition fails).
+    pub fn turned(&self) -> bool {
+        self.turned
     }
     pub fn reset(&mut self) {
         self.blend = 0.;

@@ -469,6 +469,16 @@ impl Acting {
             None => self.state.idle >= 25.,
         }
     }
+    /// Turning the view ends the idle camera state and the idle performance with it; the idle
+    /// timer starts over. Talk and pain clips are left alone.
+    pub fn interrupt_idle(&mut self) {
+        if !self.camera_idle() {
+            return;
+        }
+        self.note_cut("view turned");
+        self.state.current = None;
+        self.state.idle = 0.;
+    }
     pub fn camera_idle(&self) -> bool {
         match &self.state.current {
             Some(p) => !p.clip.starts_with("talk_") && !p.clip.starts_with("pain_"),
