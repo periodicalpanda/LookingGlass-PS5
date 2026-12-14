@@ -408,7 +408,8 @@ impl Magma {
             s.position = s.position.lerp(end, hit.map_or(wall.fraction, |(_, f)| f));
             s.age += DT;
             if let Some((id, _)) = hit {
-                out.strike(id, 25., s.direction * 30., DamageKind::FireSword);
+                // prj_fireball.tik sets no `knockback` (Projectile default 0), so the hit carries no push.
+                out.strike(id, 25., Vec3::ZERO, DamageKind::FireSword);
             }
             hit.is_none() && !wall.start_solid && wall.fraction >= 1. && s.age < 2.
         });
