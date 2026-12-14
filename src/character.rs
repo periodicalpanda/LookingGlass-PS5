@@ -1503,7 +1503,12 @@ impl Character {
     }
     pub fn power_appearance(&mut self, stats: &crate::inventory::Stats) {
         self.power_art.remaining(stats.powers.rage);
-        self.power_art.tea_adjust(stats.difficulty.time_adjust(crate::powerups::Kind::Tea.duration()));
+        let kind = match power_form(stats) {
+            Some(crate::power_pose::Form::Rage) => Some(crate::powerups::Kind::Rage),
+            Some(crate::power_pose::Form::Tea) => Some(crate::powerups::Kind::Tea),
+            _ => None,
+        };
+        self.power_art.tea_adjust(kind.map_or(0., |k| stats.difficulty.time_adjust(k.duration())));
         self.visuals.dice.rage = stats.powers.rage > 0.;
         self.visuals.dice.difficulty = stats.difficulty;
         if !stats.alive() {
@@ -1583,7 +1588,7 @@ impl Character {
         }
         let mut hidden = Vec::new();
         for (i, surface) in self.skeleton.surfaces.iter().enumerate() {
-            if self.power_pose.state.hidden(&surface.name) {
+            if self.power_art.hidden(&self.power_pose.state, &surface.name) {
                 hidden.push((i, self.meshes[i].take()));
             }
         }
