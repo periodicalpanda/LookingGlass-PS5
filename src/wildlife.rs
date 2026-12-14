@@ -677,7 +677,8 @@ impl Creature {
             && (matches!(
                 self.phase,
                 Phase::Idle | Phase::Wake | Phase::Walk | Phase::Run | Phase::Windup
-            ) || (self.kind.spider() && matches!(self.phase, Phase::Melee | Phase::Ranged)))
+            ) || ((self.kind.spider() || self.kind.jabber())
+                && matches!(self.phase, Phase::Melee | Phase::Ranged)))
         {
             let angle = (delta.y.atan2(delta.x) - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
@@ -691,6 +692,14 @@ impl Creature {
                     Phase::Ranged => 2_f32.to_radians() * 20.,
                     Phase::Idle | Phase::Wake => 0.,
                     _ => std::f32::consts::PI,
+                }
+            } else if self.kind.jabber() {
+                // c_jabberspawn.tik `turnspeed 6` for APPROACH(_FAST); ATTACK_* are Watch
+                // (instant); idle states never turn.
+                match self.phase {
+                    Phase::Melee | Phase::Ranged => 1000.,
+                    Phase::Idle | Phase::Wake | Phase::Windup => 0.,
+                    _ => 6_f32.to_radians() * 20.,
                 }
             } else {
                 2.5
