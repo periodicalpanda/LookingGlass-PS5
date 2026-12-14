@@ -318,16 +318,33 @@ impl Camera for MirrorView {
         None
     }
 }
-fn menu_noise(x: f32) -> f32 {
-    let hash = |i: i32| {
-        let mut n = (i as u32).wrapping_mul(0x9e3779b1) ^ 0x85ebca6b;
-        n = (n ^ (n >> 15)).wrapping_mul(0x2c1b3c6d);
-        n ^= n >> 12;
-        (n & 0xffff) as f32 / 32767.5 - 1.
+/// The renderer's `R_NoiseGet4f(0, 0, 0, t)` (tr_noise.c): a 256-entry table and permutation seeded by
+/// `srand(1001)` with the MSVC `rand()`, a four-level permutation lookup per lattice time and a
+/// linear blend between successive integer times. UIAlice3D's lightning and the `noise` wave
+/// shaders use it, so the flash pattern is the same every run.
+fn menu_noise(t: f32) -> f32 {
+    static TABLES: std::sync::OnceLock<([f32; 256], [usize; 256])> = std::sync::OnceLock::new();
+    let (table, perm) = TABLES.get_or_init(|| {
+        let mut seed = 1001u32;
+        let mut rand = || {
+            seed = seed.wrapping_mul(214013).wrapping_add(2531011);
+            ((seed >> 16) & 0x7fff) as f32
+        };
+        let (mut table, mut perm) = ([0f32; 256], [0usize; 256]);
+        for i in 0..256 {
+            table[i] = ((rand() / 32767.) as f64 * 2. - 1.) as f32;
+            perm[i] = (rand() / 32767. * 255.) as u8 as usize;
+        }
+        (table, perm)
+    });
+    let at = |t: i32| {
+        let v = |a: usize| perm[a & 255];
+        table[v(v(v(v((t & 255) as usize))))]
     };
-    let (i, f) = (x.floor() as i32, x.fract());
-    let f = f * f * (3. - 2. * f);
-    hash(i) * (1. - f) + hash(i + 1) * f
+    let i = t.floor();
+    let f = t - i;
+    let i = i as i32;
+    at(i) * (1. - f) + at(i + 1) * f
 }
 /// The border art is GPL-licensed VorpalFix content, so it is read from the player's game data
 /// (`ui/border1_left.tga` in a pak, or a loose `border1_left.tga` next to the paks) and never
