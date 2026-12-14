@@ -506,3 +506,82 @@ impl IdleView {
         self.blend = 0.;
     }
 }
+
+/// `camera bulletcam -10 -65 40 0.1 damped radial target 0 0 -20` (alice_torso.st LOOKINGGLASS),
+/// stepped like fgame `Player::SetupView` at the 20 Hz server rate: the camera starts at the
+/// current third-person camera, its look-at point eases 10% a frame to centroid + target, the
+/// offset from that point swings 90% less each frame toward the rotated offset (length eased
+/// 10%), stops within 1 degree, and is clipped by a 5-unit box trace from the look-at point.
+#[derive(Default)]
+pub struct GlassCam {
+    active: bool,
+    origin: Vec3,
+    lookat: Vec3,
+    axis: Vec3,
+    previous: (Vec3, Vec3),
+    clock: f32,
+}
+impl GlassCam {
+    const OFFSET: Vec3 = Vec3::new(-10., -65., 40.);
+    const TARGET: Vec3 = Vec3::new(0., 0., -20.);
+    const TIME: f32 = 0.1;
+    const STEP: f32 = 0.05;
+    pub fn reset(&mut self) {
+        self.active = false;
+    }
+    /// `centroid` is Alice's box centre, `yaw` her body yaw, `eye`/`forward` the third-person
+    /// camera of the previous frame (the state's start point).
+    pub fn update(
+        &mut self,
+        world: &World,
+        performing: bool,
+        centroid: Vec3,
+        yaw: f32,
+        eye: Vec3,
+        forward: Vec3,
+        dt: f32,
+    ) -> Option<crate::cinematic::Camera> {
+        if !performing {
+            self.active = false;
+            return None;
+        }
+        let rotation = Quat::from_rotation_z(yaw);
+        let wanted = rotation * Self::OFFSET;
+        if !self.active {
+            self.active = true;
+            self.origin = eye;
+            self.lookat = eye + forward.normalize_or_zero() * (centroid - eye).length();
+            let v1 = (self.origin - self.lookat).normalize_or_zero();
+            self.axis = wanted.cross(v1).normalize_or_zero();
+            self.clock = 0.;
+            self.previous = (self.origin, self.lookat);
+        }
+        self.clock += dt.clamp(0., 0.25);
+        while self.clock >= Self::STEP {
+            self.clock -= Self::STEP;
+            self.previous = (self.origin, self.lookat);
+            let target = centroid + rotation * Self::TARGET;
+            let current = self.origin - target;
+            let length = current.length();
+            let toward = wanted.normalize_or_zero();
+            let mut angle = toward.dot(current.normalize_or_zero()).clamp(-1., 1.).acos().to_degrees();
+            angle *= 1. - Self::TIME;
+            if angle >= 1. && self.axis != Vec3::ZERO {
+                let rotated = Quat::from_axis_angle(self.axis, angle.to_radians()) * toward;
+                let length = length + (wanted.length() - length) * Self::TIME;
+                self.origin = rotated * length + target;
+            }
+            let step = (target - self.lookat) * Self::TIME;
+            if step.length() > 3. {
+                self.lookat += step;
+            }
+            let trace = world.sweep(self.lookat, self.origin, Vec3::splat(5.));
+            self.origin = self.lookat + (self.origin - self.lookat) * trace.fraction.clamp(0., 1.);
+        }
+        let blend = self.clock / Self::STEP;
+        Some(crate::cinematic::Camera::look(
+            self.previous.0.lerp(self.origin, blend),
+            self.previous.1.lerp(self.lookat, blend),
+        ))
+    }
+}

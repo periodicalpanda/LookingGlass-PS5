@@ -711,6 +711,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
     let mut third_person = true;
     let mut follow_camera = crate::camera::Follow::default();
     let mut idle_view = crate::camera::IdleView::default();
+    let mut glass_view = crate::camera::GlassCam::default();
+    let mut last_third = (Vec3::ZERO, Vec3::X);
     let mut bite_view = crate::camera::Bite::default();
     let mut camera_handoff = crate::camera::Handoff::default();
     let frozen_orbit = crate::camera::FrozenOrbit::load(&mut assets)?;
@@ -2977,20 +2979,16 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         let frozen_camera = alice
             .frozen()
             .map(|(time, origin, yaw)| frozen_orbit.camera(&scene.world, time, origin, yaw));
-        let glass_camera = alice.glass_performing().then(|| {
-            // bulletcam offsets are from the view origin (eye), not the body centre.
-            let center = player.feet + Vec3::Z * 66.;
-            let rotation = Quat::from_rotation_z(direction.y.atan2(direction.x));
-            // alice_torso.st LOOKINGGLASS: bulletcam -10 -65 40, target 0 0 -20 (radial: rotates with Alice).
-            let t = (alice.glass_age() / 0.5).clamp(0., 1.);
-            let t = t * t * (3. - 2. * t);
-            let far = vec3(-150., -60., 30.);
-            let near = vec3(-10., -65., 40.);
-            crate::cinematic::Camera::look(
-                center + rotation * far.lerp(near, t),
-                center + rotation * (Vec3::Z * -20. * t + Vec3::Z * 14. * (1. - t)),
-            )
-        });
+        let glass_camera = glass_view.update(
+            &scene.world,
+            alice.glass_performing(),
+            // fgame Entity::centroid: the middle of the 0..STAND_HEIGHT (64) box.
+            player.feet + Vec3::Z * 32.,
+            direction.y.atan2(direction.x),
+            last_third.0,
+            last_third.1 - last_third.0,
+            if active { dt } else { 0. },
+        );
         let bite_camera = bite_view.update(
             &scene.world,
             // HELD selects the engine's topdown camera whoever holds Alice; a mushroom swallow has
@@ -3028,8 +3026,10 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
         } else {
             follow_camera.reset();
             idle_view.reset();
+            glass_view.reset();
             (pos, pos + direction, false)
         };
+        last_third = (eye, aim);
         let fade = interactions
             .fade_after(
                 interactions
