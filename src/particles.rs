@@ -154,7 +154,6 @@ fn parse(text: &str) -> Vec<Spec> {
             if ((s.light.is_some() && s.image.is_empty())
                 || (s.rate > 0.
                     && s.rate <= 1024.
-                    && s.life.low >= 0.
                     && s.life.high > 0.
                     && s.life.high <= 30.
                     && s.size.low > 0.
@@ -249,10 +248,23 @@ fn parse(text: &str) -> Vec<Spec> {
             "scalerate" => s.growth = n(1).unwrap_or(0.),
             "bouncefactor" => s.bounce = n(1).filter(|v| *v > 0.),
             "life" => {
-                let mut i = 1;
-                s.life = scalar(&t, &mut i).unwrap_or_default();
-                if t.get(i).is_some_and(|v| v == "random") {
-                    s.life.high += n(i + 1).unwrap_or(0.);
+                // cgamex86 SetLife (FUN_3000fbe0, cg_commands.cpp): one argument is the fixed
+                // life in seconds (or `autocalc`); `<life> random [min <m>]` stores -1000 * life,
+                // so each particle lives random() * life - m seconds (uniform 0..life; the third
+                // word is ignored unless it is `min`/`minimum`, and a negative result dies on
+                // its first update). A second word that is not `random` leaves the emitter's
+                // default life (EMITTER_DEFAULT_LIFE, 1 s) untouched.
+                if t.len() <= 2 {
+                    let mut i = 1;
+                    s.life = scalar(&t, &mut i).unwrap_or_default();
+                } else if t[2].eq_ignore_ascii_case("random") {
+                    let life = n(1).unwrap_or(0.);
+                    let min = if t.get(3).is_some_and(|w| w == "min" || w == "minimum") {
+                        n(4).unwrap_or(0.)
+                    } else {
+                        0.
+                    };
+                    s.life = Range { low: -min, high: life - min };
                 }
             }
             "offset" => {
@@ -428,7 +440,7 @@ impl ModelBurst {
         if age < 0. || age >= s.life.high { return Vec::new(); }
         (0..count.min(128)).filter_map(|i| {
             let mut seed = seed.wrapping_add(i.wrapping_mul(2654435761));
-            let life = s.life.sample(&mut seed);
+            let life = s.life.sample(&mut seed).max(0.);
             if age >= life { return None; }
             let offset = sampled(s.offset, &mut seed) + sampled(s.axis_offset, &mut seed);
             let velocity = sampled(s.velocity, &mut seed) + Vec3::X * s.forward;
@@ -1116,7 +1128,7 @@ impl Steam {
                     velocity: e.spec.min_velocity + velocity * e.scale,
                     accel: sampled(e.spec.accel, &mut self.seed),
                     age: 0.,
-                    life: e.spec.life.sample(&mut self.seed),
+                    life: e.spec.life.sample(&mut self.seed).max(1e-3),
                     size: 32. * e.spec.size.sample(&mut self.seed) * e.scale,
                     roll: if e.spec.random_roll {
                         random(&mut self.seed) * std::f32::consts::TAU
@@ -1731,7 +1743,7 @@ impl Attached {
                 }
                 let mut seed =
                     birth.wrapping_add(1).wrapping_mul(0x9e3779b9) ^ ((index as u32 + 1) * 7919);
-                let life = e.spec.life.sample(&mut seed);
+                let life = e.spec.life.sample(&mut seed).max(1e-3);
                 let elapsed = age - at;
                 if elapsed >= life {
                     continue;
@@ -2004,10 +2016,10 @@ mod tests {
         let death = burst_specs(text, Some("death"), 0.05);
         assert_eq!(attack.len(), 1);
         assert_eq!(attack[0].burst, Some((0.2, 7)));
-        assert_eq!((attack[0].life.low, attack[0].life.high), (1., 1.5));
+        assert_eq!((attack[0].life.low, attack[0].life.high), (0., 1.));
         assert_eq!(death.len(), 1);
         assert_eq!(death[0].burst, Some((87. * 0.05, 30)));
-        assert_eq!((death[0].life.low, death[0].life.high), (0., 1.));
+        assert_eq!((death[0].life.low, death[0].life.high), (1., 1.));
         assert_eq!(death[0].tag.as_deref(), Some("tag_head"));
         assert!(burst_specs(text, Some("idle"), 0.05).is_empty());
         assert_eq!(burst_specs(text, None, 0.05).len(), 2);
@@ -2205,7 +2217,7 @@ mod tests {
         assert_eq!(p[0].rate, 60.);
         assert_eq!(p[0].velocity[2].low, 200.);
         assert_eq!(p[0].velocity[0].low, -25.);
-        assert_eq!(p[0].life.high, 1.35);
+        assert_eq!((p[0].life.low, p[0].life.high), (0., 1.));
         assert_eq!(p[1].tag.as_deref(), Some("tag_base"));
         assert_eq!(p[1].accel[2].high, -250.);
         assert_eq!(parse(&s.replace("spawnrate 60", "spawnrate 280"))[0].rate, 280.);
