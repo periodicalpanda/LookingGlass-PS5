@@ -670,7 +670,8 @@ impl Ant {
                             at,
                             grenade: self.corporal,
                             direction: if self.corporal {
-                                (eye - at).normalize_or_zero() * 500. + Vec3::Z * 180.
+                                // `proj tag_grenade prj_grenade.tik 1 1`: native arc solve at 500.
+                                crate::combat::arc_velocity(eye - at, 0., crate::movement::GRAVITY)
                             } else {
                                 (eye - at).normalize_or_zero()
                             },
