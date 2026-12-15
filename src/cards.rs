@@ -141,6 +141,12 @@ pub struct Guard {
     pub phase: Phase,
     pub time: f32,
     pub variant: usize,
+    /// cardguard_spade.st ALERT exitcommands `fov 150`: after the alert the guard's cone stays 150 degrees.
+    #[serde(default)]
+    pub narrow: bool,
+    /// The hurt alert already sent this guard into ALERT (NOISE_HEARD is consumed by the state change).
+    #[serde(default)]
+    pub heard: bool,
     pub frozen: bool,
     pub cut: bool,
     pub dismember: dismember::State,
@@ -197,6 +203,8 @@ impl Guard {
             cooldown: 0.,
             pain: 0.,
             memory: 0.,
+            narrow: false,
+            heard: false,
             last_seen: feet,
             random: seed as u32,
             detour: Default::default(),
@@ -406,7 +414,9 @@ impl Guard {
                     "sound/character/cardguard/heart/death3.wav",
                 ][self.variant % 3],
             ),
-            (Kind::Spade, Phase::Alert) => Some("sound/character/cardguard/spade/alert01.wav"),
+            (Kind::Spade, Phase::Alert) => Some(
+                ["sound/character/cardguard/spade/alert01.wav", "sound/character/cardguard/spade/alert02.wav"][self.variant % 2],
+            ),
             (Kind::Spade, Phase::Melee) => Some(if self.variant % 3 == 0 {
                 "sound/character/cardguard/spade/attack_spin.wav"
             } else {
@@ -610,8 +620,11 @@ impl Guard {
         // it sees something; heart guards SCOUT instead and keep fov 300.
         let cone = if self.kind == Kind::Heart {
             -0.866
-        } else if memory <= 0. && combat::alerted(self.feet) {
+        } else if self.phase == Phase::Alert {
+            // ALERT entrycommands `fov 330` for the length of the alert clip.
             -0.966
+        } else if self.narrow {
+            0.2588
         } else {
             -0.766
         };
@@ -663,13 +676,20 @@ impl Guard {
         let duration = rig.duration(self.kind.model(), self.clip());
         match self.phase {
             Phase::Idle => {
-                if visible {
+                let noise = self.kind == Kind::Spade && !self.heard && combat::alerted(self.feet);
+                if self.kind == Kind::Spade && !combat::alerted(self.feet) {
+                    self.heard = false;
+                }
+                if visible || noise {
+                    self.heard |= noise;
                     self.variant = self.random() % 12;
                     self.enter(Phase::Alert, out);
                 }
             }
             Phase::Alert => {
                 if self.time >= duration {
+                    // ALERT exitcommands: fov 150.
+                    self.narrow |= self.kind == Kind::Spade;
                     self.set(Phase::Chase);
                 }
             }

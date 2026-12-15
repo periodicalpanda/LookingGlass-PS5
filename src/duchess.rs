@@ -1434,6 +1434,8 @@ impl Duchess {
                     if delta.length() < 120. {
                         self.state.home = player.feet;
                         self.action(Action::Bite);
+                        // DragEnemy::Begin: `behavior DragEnemy "tag_pickup" "tag_gut" "2"` hurts for 2.
+                        out.strike(victim, 2., Vec3::ZERO, combat::DamageKind::Other);
                         if let Some(coop) = &mut self.state.coop {
                             coop.grab = combat::player_slot(victim);
                         }
@@ -1470,9 +1472,9 @@ impl Duchess {
                         out.strike(victim, 5., Vec3::ZERO, combat::DamageKind::Other);
                     } else {
                         player.velocity = Vec3::ZERO;
-                        player.knockback(
-                            front * 400. + Vec3::new(-front.y, front.x, 0.) * 100. + Vec3::Z * 250.,
-                        );
+                        // Actor::TossPlayer (actor.cpp): x = orientation[0][0] * 400, y = orientation[0][1] * 100,
+                        // z = 250 for the tik's `tossplayer "400 100 250"`.
+                        player.knockback(vec3(front.x * 400., front.y * 100., 250.));
                     }
                     self.state.cue += 1;
                 }

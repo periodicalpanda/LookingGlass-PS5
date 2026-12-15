@@ -714,9 +714,8 @@ impl Queen {
                 if self.saved.grab_arrived
                     && self.saved.clock.floor() > (self.saved.clock - dt).floor()
                 {
-                    f.strike(target.id,
-                        ((stats.sanity() - 1.) / stats.difficulty.incoming()).clamp(0., 10.),
-                        Vec3::ZERO, DamageKind::Other);
+                    // Queen1Attack case 5: Damage(10, MOD_IMPALE) with no floor on Alice.
+                    f.strike(target.id, 10., Vec3::ZERO, DamageKind::Other);
                 }
             }
             if matches!(self.saved.attack, Attack::SlamLeft | Attack::SlamRight)

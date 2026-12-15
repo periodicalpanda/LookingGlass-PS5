@@ -186,8 +186,13 @@ impl Maze {
                     0 => Vec3::Z * 184.,
                     1 | 2 => Vec3::Z * 144.,
                     3 => Vec3::Z * 168.,
-                    4 => Vec3::X * 40.,
-                    _ => -Vec3::X * 40.,
+                    // SlidingDoor::Setup (doors.cpp): |movedir . size| - lip, lip defaulting to 8.
+                    _ => {
+                        let m = &map.models[model];
+                        let lip = e.get("lip").and_then(|v| v.parse::<f32>().ok()).unwrap_or(8.);
+                        let travel = ((m.max - m.min).x - lip).max(0.);
+                        if k == 4 { Vec3::X * travel } else { -Vec3::X * travel }
+                    }
                 };
                 Ok(Object {
                     model,

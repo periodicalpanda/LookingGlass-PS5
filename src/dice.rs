@@ -211,7 +211,8 @@ pub enum Phase {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Demon {
-    #[serde(skip)]
+    // Saved so a reload between two hits keeps the pain-restart counter (older saves read 0).
+    #[serde(default)]
     pub restarts: u8,
     pub kind: usize,
     pub feet: Vec3,

@@ -394,7 +394,11 @@ impl Interactions {
                 .then(|| TriggerKind::Script(e.get("thread").cloned().unwrap_or_default())),
                 _ => None,
             };
-            if let Some(kind) = kind {
+            // Native spawn filtering: bits 8/9/10 inhibit an entity on Easy/Normal/Hard (and Nightmare).
+            let spawnable = map
+                .difficulty
+                .allows(value(e, "spawnflags", 0.) as u32);
+            if let Some(kind) = kind.filter(|_| spawnable) {
                 triggers.push(Trigger {
                     id: Id(entity_index),
                     name: e.get("targetname").cloned().unwrap_or_default(),

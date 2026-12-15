@@ -233,8 +233,9 @@ impl Garden {
     fn rock_step(&mut self, dt: f32, player: Option<&Player>) {
         let bodies = player.map(|p| crate::combat::Target {
             id: crate::dice::ALICE,
-            center: p.feet + crate::collision::PLAYER_CENTER,
-            half: crate::collision::PLAYER_HALF,
+            // Native Player::setSize: (-16,-16,0)..(16,16,STAND_HEIGHT 64), taller than the movement hull.
+            center: p.feet + Vec3::Z * 32.,
+            half: vec3(16., 16., 32.),
         });
         let out = self.rock_targets(dt, bodies.as_slice());
         for (_, damage, impulse) in out.hits {
@@ -470,8 +471,8 @@ impl LevelController for Garden {
         // Red's marble contact appear to belong to slot zero.
         let bodies = players.iter().enumerate().filter(|(_,p)|p.stats.alive())
             .map(|(id,p)|crate::combat::Target {id,
-                center:p.player.feet+crate::collision::PLAYER_CENTER,
-                half:crate::collision::PLAYER_HALF}).collect::<Vec<_>>();
+                center:p.player.feet+Vec3::Z*32.,
+                half:vec3(16.,16.,32.)}).collect::<Vec<_>>();
         let out = self.rock_targets(dt,&bodies);
         for (id,damage,impulse) in out.hits {
             players[id].stats.damage(damage);

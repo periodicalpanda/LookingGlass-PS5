@@ -108,7 +108,7 @@ impl Detour {
     }
     /// The last step was undone by the owner (an actor blocked it): counts as a refused move.
     pub fn refused(&mut self) {
-        self.chase.moved(false);
+        self.chase.move_undone();
     }
     /// Native NO_PATH condition for the last `walk_path`.
     pub fn no_path(&self) -> bool {

@@ -215,6 +215,9 @@ impl PathGraph {
 pub(crate) struct Chase {
     following: bool,
     blocked: u8,
+    #[serde(default)]
+    /// `blocked` as it stood before the latest `moved`, so an owner that undoes the step can recount it.
+    blocked_before: u8,
     path: Vec<u16>,
     /// Native stuck timeout (+0x228): a route is recomputed after 2 s.
     replan: f32,
@@ -274,8 +277,14 @@ impl Chase {
     pub fn clear(&mut self) {
         *self = Self::default();
     }
+    /// The owner undid the step `moved(true)` reported: a success must not have reset the counter.
+    pub fn move_undone(&mut self) {
+        self.blocked = self.blocked_before;
+        self.moved(false);
+    }
     /// A move toward the last aim point succeeded or failed.
     pub fn moved(&mut self, ok: bool) {
+        self.blocked_before = self.blocked;
         self.last_blocked = !ok;
         if self.recover > 0. {
             // Chase state 2 ends after 2 s or more than three blocked moves.
