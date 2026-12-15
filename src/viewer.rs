@@ -1332,7 +1332,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         match crate::console::gameplay::give(&item, &assets, &catalog, &mut stats) {
                             Ok(message) => {
                                 crate::console::gameplay::sync_inventory(&stats, &mut interactions);
-                                stats.prepare_player(&mut player);
+                                { let _p = crate::frame_profile::span("pre_prep");
+                stats.prepare_player(&mut player); }
                                 console.print(message);
                             }
                             Err(e) => console.print(e.to_string()),
@@ -1961,7 +1962,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 let mover_dt = if interactions.levels.iter().any(|s| s.ctl.ignores_watch()) { dt } else { world_dt };
                 interactions.companions_for_movers(&npcs.companions());
                 interactions.actors_for_movers(&npcs.targets());
-                interactions.advance_school(mover_dt, &scene.map, &mut scene.world, &mut player)?;
+                { let _p = crate::frame_profile::span("pre_school");
+                interactions.advance_school(mover_dt, &scene.map, &mut scene.world, &mut player)?; }
                 if was_cinematic && !interactions.scripted() {
                     yaw = player.script_facing;
                     pitch = 0.;
@@ -1979,7 +1981,8 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                 if before_grounded {
                     spawn_landing = false;
                 }
-                interactions.prepare_player(&mut stats, &mut player);
+                { let _p = crate::frame_profile::span("pre_prep");
+                interactions.prepare_player(&mut stats, &mut player); }
                 let before_jumps = player.jumps;
                 let before_landings = player.landings;
                 let before_fall = player.velocity.z;
@@ -2101,8 +2104,9 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         hud.announce(format!("Hard landing / -{lost:.0} Sanity"));
                     }
                 }
+                { let _p = crate::frame_profile::span("pre_hints");
                 hints.sync(&interactions);
-                hints.observe(before_feet, player.feet);
+                hints.observe(before_feet, player.feet); }
                 let pre_triggers = crate::frame_profile::span("pre_triggers");
                 let events = interactions.triggers(dt, before_feet, player.feet);
                 drop(pre_triggers);
@@ -2138,13 +2142,16 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         }
                     }
                 }
-                if !in_transport && recovery::outside_world(&scene.world, player.feet) {
+                let outside = { let _p = crate::frame_profile::span("pre_outside");
+                    !in_transport && recovery::outside_world(&scene.world, player.feet) };
+                if outside {
                     stats.damage(10000.);
                     pending_transition = None;
                     hud.announce("Lost beyond the level / Enter to retry");
                 }
                 {
                     let mut cues = Vec::new();
+                    let _p = crate::frame_profile::span("pre_hoppers");
                     hoppers.update(dt, &mut pickups, &scene.world, &mut cues);
                     for at in cues {
                         audio.world_effect_at("sound/item/tea/jump.wav", at);
@@ -2162,9 +2169,11 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                             story.trigger(&event);
                         }
                     }
-                    for message in
-                        inventory::collect_with(&mut stats, &pickups, player.feet, &scene.world,
-                            |item| power_art.collected(item, pickup_clock))
+                    let collect_span = crate::frame_profile::span("pre_collect");
+                    let collected = inventory::collect_with(&mut stats, &pickups, player.feet, &scene.world,
+                            |item| power_art.collected(item, pickup_clock));
+                    drop(collect_span);
+                    for message in collected
                     {
                         hud.announce(message);
                     }
@@ -2175,6 +2184,7 @@ pub async fn run(mut assets: Assets, mut options: Options) -> Result<()> {
                         audio.world_effect("sound/item/ragebox/ragebox_pickup.wav");
                     }
                     if player.script_motion == 0 {
+                        let _p = crate::frame_profile::span("pre_recovery");
                         recovery.observe(&scene.world, &interactions, &player, yaw);
                     }
                 }
