@@ -627,7 +627,6 @@ impl Creature {
         let mut delta = aim - b.center;
         let distance = delta.length();
         // Phantasm flies and the sleeping kinds are not walkers; every tik here sets no eyeoffset.
-        let seen = crate::combat::can_see_from(world, self.feet, 0., aim);
         let visible = !notarget
             && distance
                 < if self.kind == Kind::Phantom {
@@ -637,7 +636,6 @@ impl Creature {
                 } else {
                     1000.
                 }
-            && seen
             // c_spider.tik sets no fov: the Actor default (150 degrees) applies until the
             // spider is hunting (CAN_SEE_ENEMY 0x1000c600). Wall spiders keep full sight.
             && (self.kind != Kind::Spider
@@ -654,7 +652,10 @@ impl Creature {
                     delta,
                     220.,
                     !matches!(self.phase, Phase::Idle | Phase::Wake),
-                ));
+                ))
+            // The two line-of-sight sweeps are the costly test; run them only for an enemy that
+            // is otherwise in range and in view (every other term is cheap arithmetic).
+            && crate::combat::can_see_from(world, self.feet, 0., aim);
         if self.kind.spider() {
             if visible { self.last_seen = Some(aim); self.memory = 3.; }
             else { self.memory = (self.memory - DT).max(0.); }
