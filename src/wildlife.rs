@@ -605,7 +605,7 @@ impl Creature {
     fn sees(&mut self, world: &World, aim: Vec3) -> bool {
         if self.sight_age >= 0.05 {
             self.sight_age = 0.;
-            self.sight_last = crate::combat::can_see_from(world, self.feet, 0., aim);
+            self.sight_last = crate::frame_profile::timed("ws_sight", || crate::combat::can_see_from(world, self.feet, 0., aim));
         }
         self.sight_last
     }
@@ -639,7 +639,7 @@ impl Creature {
                 | Phase::WebStart
                 | Phase::Web
         ) {
-            self.move_ground(world, recoil);
+            crate::frame_profile::timed("ws_move", || self.move_ground(world, recoil));
         }
         if self.phase == Phase::Wall {
             // Waiting on the wall changes nothing but the sight test, which the native actor
@@ -935,8 +935,8 @@ impl Creature {
                 } else if self.kind.spider() || self.kind.jabber() {
                     // GetCloseToEnemy (all .st walkers): native Chase over the map's .pth graph,
                     // straight at the enemy until a move is blocked.
-                    self.feet = self.detour.walk_path(world, self.feet, self.feet + delta.with_z(0.),
-                        self.target(0).half, motion.length(), DT, 0.);
+                    self.feet = crate::frame_profile::timed("ws_path", || self.detour.walk_path(world, self.feet, self.feet + delta.with_z(0.),
+                        self.target(0).half, motion.length(), DT, 0.));
                     if !visible && delta.truncate().length() < 12. { self.memory = 0.; }
                 } else {
                     self.move_ground(world, motion);

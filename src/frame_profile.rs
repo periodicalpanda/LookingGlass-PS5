@@ -54,3 +54,27 @@ pub fn report(map: &str) -> anyhow::Result<()> {
     std::fs::write(dir.join(format!("{map}.json")), serde_json::to_vec_pretty(&report)?)?;
     Ok(())
 }
+
+thread_local! { static NOTES: RefCell<BTreeMap<&'static str, f64>> = RefCell::default(); }
+/// Times a section that runs many times per frame; `flush_notes` reports the per-frame totals as hitches.
+pub fn timed<T>(label: &'static str, f: impl FnOnce() -> T) -> T {
+    if !live() { return f(); }
+    let start = Instant::now();
+    let out = f();
+    let ms = start.elapsed().as_secs_f64() * 1000.;
+    NOTES.with(|n| *n.borrow_mut().entry(label).or_default() += ms);
+    out
+}
+pub fn flush_notes() {
+    if !live() { return; }
+    let notes = NOTES.with(|n| std::mem::take(&mut *n.borrow_mut()));
+    HITCHES.with(|h| {
+        let mut h = h.borrow_mut();
+        for (label, ms) in notes {
+            if ms >= HITCH_MS {
+                h.push((label, ms, Instant::now()));
+                if h.len() > 6 { h.remove(0); }
+            }
+        }
+    });
+}

@@ -2985,6 +2985,7 @@ impl Npcs {
             actors.copy_dynamic_from(world);
             let result = self.update_cast(dt, &actors, eye, trigger_eyes, escort_eyes);
             self.actor_world = Some(actors);
+            crate::frame_profile::flush_notes();
             result
         } else {
             self.update_cast(dt, world, eye, trigger_eyes, escort_eyes)

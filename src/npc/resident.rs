@@ -554,7 +554,7 @@ impl Resident {
             return;
         }
         if let Body::Wildlife(g) = &self.body {
-            for cue in data.events.between(
+            for cue in crate::frame_profile::timed("ws_events", || data.events.between(
                 g.clip(),
                 crate::animation_events::Span {
                     start: g.time,
@@ -564,7 +564,7 @@ impl Resident {
                     looping: g.loops(),
                     entered: g.time == 0.,
                 },
-            ) {
+            )) {
                 if let crate::animation_events::Command::Sound { path, .. } = cue {
                     out.cue_sounds.push((path.clone(), g.feet));
                 }
@@ -573,7 +573,7 @@ impl Resident {
         let mut f = match &mut self.body {
             Body::Wildlife(g) => {
                 let mut f = combat::Feedback::default();
-                g.step(world, eye, data, &mut f);
+                crate::frame_profile::timed("ws_step", || g.step(world, eye, data, &mut f));
                 f
             }
             Body::Magma(g) => {
