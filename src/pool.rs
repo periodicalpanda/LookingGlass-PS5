@@ -303,6 +303,22 @@ impl Pool {
             }
             let height = [2048., 2100., 0., 2048.][i];
             let t = s.drops[i].map_or(0., |t| (age - t) / 8.).clamp(0., 1.);
+            // rideleaf2fall / rideleaf4fall (potears1.scr): the leaf is bound to a script_origin that
+            // runs `pendulum '25 45 45' 0 0 2` (ScriptSlave::Pendulum, TR_SINE: angles swing by that
+            // much at constant amplitude with a 2 s period) while its parent moves down over 8 s.
+            if (i == 1 || i == 3) && t > 0. && t < 1. {
+                if let Some(&pivot) = self.points.get(&format!("rideleaf{}fall", i + 1)) {
+                    let height = [2048., 2100., 0., 2048.][i];
+                    let d = s.drops[i].map_or(0., |d| age - d);
+                    let swing = (d * std::f32::consts::TAU / 2.).sin();
+                    let r = rot(vec3(25., 45., 45.) * swing);
+                    let offset = base + Vec3::Z * height - pivot;
+                    return (
+                        pivot - Vec3::Z * height * t + r * offset,
+                        r * rot(vec3(0., [0., 240., -135., 210.][i], 0.)),
+                    );
+                }
+            }
             let wobble = if t > 0. && t < 1. {
                 (age * 3.).sin() * 25. * (1. - t)
             } else {
