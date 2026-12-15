@@ -29,11 +29,39 @@ pub struct State {
     pub splitting: bool,
     pub split: f32,
     pub shutters: bool,
+    /// `split_middle` and `split_fulc` (`Fulcrum`) tip under whoever stands on them.
+    #[serde(default)]
+    tip: [Tip; 2],
+    #[serde(default)]
+    tip_clock: f32,
+}
+/// Angles and angular velocity, in degrees, of a native `func_fulcrum` about its start pose.
+#[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Tip {
+    pitch: f32,
+    roll: f32,
+    pitch_rate: f32,
+    roll_rate: f32,
+}
+impl Tip {
+    fn live(&self) -> bool {
+        *self != Tip::default()
+    }
+}
+/// `specialfx.cpp` `Fulcrum`: (speed, limit). Spawn keys apply in entity order, so
+/// `speed` also resets `resetspeed` to `speed * 0.002` for both of this map's fulcrums.
+const FULCRUMS: [(&str, f32, f32); 2] = [("split_middle", 4., 8.), ("split_fulc", 8., 14.)];
+const FULCRUM_DAMPENING: f32 = 0.95;
+const FRAMETIME: f32 = 0.05;
+fn fulcrum(name: &str) -> Option<usize> {
+    FULCRUMS.iter().position(|f| f.0 == name)
 }
 struct Object {
     name: String,
     model: usize,
     base: Vec3,
+    /// Model maxs relative to the origin (`Fulcrum::Touched` divides by these).
+    half: Vec3,
     solid: bool,
     collider: Collider,
 }
@@ -47,6 +75,10 @@ fn rotation(pitch: f32, yaw: f32, roll: f32) -> Quat {
         * Quat::from_rotation_y(pitch.to_radians())
         * Quat::from_rotation_x(roll.to_radians())
 }
+/// `$last_door.rotateY( 45 )`: a constant 45 degrees per second of yaw (`f1_changelevel` is bound to it).
+fn last_door(s: &State) -> Quat {
+    rotation(0., (45. * s.age).rem_euclid(360.), 0.)
+}
 fn school(s: &State) -> Quat {
     rotation(
         3.,
@@ -59,12 +91,17 @@ fn pose(name: &str, base: Vec3, s: &State) -> (Vec3, Quat) {
     let mut r = Quat::IDENTITY;
     match name {
         "split_byebye" => p.y += 400. * s.split,
-        "split_middle" => p.y += 220. * s.split,
+        "split_middle" => {
+            p.y += 220. * s.split;
+            let t = s.tip[0];
+            r = rotation(t.pitch, 0., t.roll);
+        }
         "split_fulc" => {
             p.y += 216. * s.split;
-            r = rotation(-s.split, -6. * s.split, -3. * s.split);
+            let t = s.tip[1];
+            r = rotation(-s.split + t.pitch, -6. * s.split, -3. * s.split + t.roll);
         }
-        "last_door" | "f1_changelevel" => r = rotation(0., 45., 0.),
+        "last_door" | "f1_changelevel" => r = last_door(s),
         "drawbridge" => {
             p.x -= 112.;
             r = rotation(90., 0., 0.);
@@ -120,14 +157,18 @@ impl Fortress {
             splitting: false,
             split: 0.,
             shutters: false,
+            tip: Default::default(),
+            tip_clock: 0.,
         };
         let mut objects = Vec::new();
         for e in map.entities.iter().filter(|e| supported(e)) {
             let name = e.get("targetname").cloned().unwrap_or_default();
-            let model = e["model"].trim_start_matches('*').parse()?;
+            let model: usize = e["model"].trim_start_matches('*').parse()?;
             let base = vector(&e["origin"]).context("Invalid fortress origin")?;
             let (p, r) = pose(&name, base, &state);
+            let half = map.models.get(model).map_or(Vec3::ZERO, |m| m.max);
             objects.push(Object {
+                half,
                 solid: matches!(
                     name.as_str(),
                     "skool_clip_hide"
@@ -228,7 +269,7 @@ impl Fortress {
             "s1_changelevel" => Some(pose(name, base, &self.state)),
             "f1_changelevel" => {
                 let pivot = vec3(-360., -2680., 128.);
-                let r = rotation(0., 45., 0.);
+                let r = last_door(&self.state);
                 Some((pivot + r * (base - pivot), r))
             }
             _ => None,
@@ -244,7 +285,11 @@ impl Fortress {
                 && s.age.is_finite()
                 && s.age >= 0.
                 && (0. ..=1.).contains(&s.split)
-                && (s.splitting || s.split == 0.),
+                && (s.splitting || s.split == 0.)
+                && s.tip_clock.is_finite()
+                && s.tip.iter().all(|t| {
+                    [t.pitch, t.roll, t.pitch_rate, t.roll_rate].iter().all(|v| v.is_finite())
+                }),
             "Invalid fortress save"
         );
         self.state = s.clone();
@@ -302,37 +347,40 @@ impl Fortress {
         &mut self, dt: f32, map: &Bsp, world: &mut World,
         players: &mut [&mut Player], fixed: &[Collider],
     ) -> Result<()> {
-        if self.state.splitting && self.state.split < 1. {
+        let splitting = self.state.splitting && self.state.split < 1.;
+        let riding: Vec<Option<usize>> = players.iter().map(|player| self.objects
+            .iter()
+            .position(|o| {
+                if !o.solid || !self.visible(&o.name) {
+                    return false;
+                }
+                let hit = o.collider.trace(
+                    player.feet + PLAYER_CENTER,
+                    player.feet + PLAYER_CENTER - Vec3::Z * 3.,
+                    PLAYER_HALF,
+                );
+                player.velocity.z <= 1.
+                    && !hit.start_solid
+                    && hit.fraction < 1.
+                    && hit.normal.z > 0.65
+            })).collect();
+        let tipped = riding.iter().flatten().any(|&i| fulcrum(&self.objects[i].name).is_some());
+        if splitting || tipped || self.state.tip.iter().any(Tip::live) {
             let old = self.state.clone();
-            let next = (old.split + dt.min(0.1) / 10.).min(1.);
-            let riding: Vec<_> = players.iter().map(|player| self.objects
-                .iter()
-                .find(|o| {
-                    if !o.solid || !self.visible(&o.name) {
-                        return false;
-                    }
-                    let hit = o.collider.trace(
-                        player.feet + PLAYER_CENTER,
-                        player.feet + PLAYER_CENTER - Vec3::Z * 3.,
-                        PLAYER_HALF,
-                    );
-                    player.velocity.z <= 1.
-                        && !hit.start_solid
-                        && hit.fraction < 1.
-                        && hit.normal.z > 0.65
-                })
-                .map(|o| (o.name.clone(), o.model, o.base))).collect();
-            self.state.split = next;
+            if splitting {
+                self.state.split = (old.split + dt.min(0.1) / 10.).min(1.);
+            }
+            self.tip(dt.min(0.1), &riding, players);
             self.rebuild(map)?;
-            let proposed: Vec<_> = players.iter().zip(riding).map(|(player, riding)| {
+            let proposed: Vec<_> = players.iter().zip(&riding).map(|(player, riding)| {
                 let mut feet = player.feet;
                 let mut normal = player.ground_normal;
-                if let Some((name, model, base)) = riding {
-                    let (p0, r0) = pose(&name, base, &old);
-                    let (p1, r1) = pose(&name, base, &self.state);
+                if let Some(&i) = riding.as_ref() {
+                    let o = &self.objects[i];
+                    let (p0, r0) = pose(&o.name, o.base, &old);
+                    let (p1, r1) = pose(&o.name, o.base, &self.state);
                     feet = p1 + r1 * r0.inverse() * (feet - p0);
-                    if let Some((f, n)) = self.objects.iter().find(|o| o.model == model)
-                        .and_then(|o| o.collider.rider_feet(feet)) {
+                    if let Some((f, n)) = o.collider.rider_feet(feet) {
                         feet = f;
                         normal = n;
                     }
@@ -346,11 +394,48 @@ impl Fortress {
                     player.ground_normal = normal;
                 }
             } else {
-                self.state.split = old.split;
+                self.state = old;
                 self.rebuild(map)?;
             }
         }
         world.set_dynamic(fixed.iter().cloned().chain(self.colliders()).collect());
         Ok(())
+    }
+    /// `Fulcrum::Touched` and `Fulcrum::Adjust` at the 20 Hz server frame: a rider
+    /// sets the angular velocity from its offset on the platform, otherwise the
+    /// platform springs back with damping and snaps to rest below 0.01 deg/s.
+    fn tip(&mut self, dt: f32, riding: &[Option<usize>], players: &[&mut Player]) {
+        self.state.tip_clock += dt;
+        while self.state.tip_clock >= FRAMETIME {
+            self.state.tip_clock -= FRAMETIME;
+            for (n, &(name, speed, limit)) in FULCRUMS.iter().enumerate() {
+                let Some(i) = self.objects.iter().position(|o| o.name == name) else { continue };
+                let rider = riding.iter().zip(players).filter(|(r, _)| **r == Some(i)).last();
+                let mut t = self.state.tip[n];
+                if let Some((_, player)) = rider {
+                    let o = &self.objects[i];
+                    let (p, r) = pose(&o.name, o.base, &self.state);
+                    let delta = r.inverse() * (player.feet - p);
+                    t.pitch_rate = speed * delta.x / o.half.x;
+                    t.roll_rate = -speed * delta.y / o.half.y;
+                    if t.pitch.abs() >= limit && t.pitch * t.pitch_rate < 0. {
+                        t.pitch_rate = 0.;
+                    }
+                    if t.roll.abs() >= limit && t.roll * t.roll_rate < 0. {
+                        t.roll_rate = 0.;
+                    }
+                } else if t.live() {
+                    let reset = speed * 0.002;
+                    t.pitch_rate = (t.pitch_rate - reset * t.pitch) * FULCRUM_DAMPENING;
+                    t.roll_rate = (t.roll_rate - reset * t.roll) * FULCRUM_DAMPENING;
+                    if t.pitch_rate.abs() <= 0.01 && t.roll_rate.abs() <= 0.01 {
+                        t = Tip::default();
+                    }
+                }
+                t.pitch += t.pitch_rate * FRAMETIME;
+                t.roll += t.roll_rate * FRAMETIME;
+                self.state.tip[n] = t;
+            }
+        }
     }
 }
