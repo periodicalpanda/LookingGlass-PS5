@@ -422,9 +422,6 @@ impl Encounters {
             if let Enemy::Boojum(b) = &a.enemy {
                 b.draw_waves();
             }
-            if let Enemy::Ladybug(b) = &a.enemy {
-                crate::ladybug::Art::effects(b);
-            }
         }
     }
 }
@@ -532,7 +529,11 @@ impl Art {
         self.material.bind();
         for a in s.actors.iter().filter(|a| a.active && a.enabled) {
             match &a.enemy {
-                Enemy::Ladybug(b) => self.ladybug.draw(b, s.ladybug.unwrap(), fullbright),
+                Enemy::Ladybug(b) => {
+                    self.ladybug.draw(b, s.ladybug.unwrap(), fullbright);
+                    self.ladybug.splode(b, camera, atmosphere);
+                    self.material.bind();
+                }
                 Enemy::Guard(g) => {
                     let art = if g.ranged {
                         &mut self.diamond

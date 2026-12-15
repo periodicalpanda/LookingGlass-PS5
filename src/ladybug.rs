@@ -854,6 +854,8 @@ pub async fn render_check(assets: &mut Assets) -> Result<()> {
 pub struct Art {
     actor: crate::npc::Puppet,
     acorn: crate::weapons::Prop,
+    /// `fx_acorn_splode.tik` idle clip: acorn_explode.wav, a fx_shockwave and 60 fire9 sprites.
+    splode: Option<crate::particles::Attached>,
 }
 impl Art {
     pub fn load(
@@ -863,6 +865,7 @@ impl Art {
         Ok(Self {
             actor: crate::npc::Puppet::load(assets, "c_ladybug", &CLIPS, specs)?,
             acorn: crate::weapons::Prop::load_animation(assets, "prj_acorn", "acorn", specs)?,
+            splode: crate::particles::Attached::load_clip_bursts(assets, "fx_acorn_splode", Some("idle"), 0.05, specs)?,
         })
     }
     pub fn draw(&mut self, b: &Ladybug, timing: Timing, fullbright: bool) {
@@ -899,6 +902,22 @@ impl Art {
             );
         }
     }
+    /// The native acorn explosion at each impact burst.
+    pub fn splode(&self, b: &Ladybug, camera: Vec3, atmosphere: &crate::environment::Atmosphere) {
+        let Some(splode) = &self.splode else { return };
+        for burst in &b.bursts {
+            let at = burst.position;
+            splode.fork().draw(
+                burst.age,
+                1.,
+                |_, _| Transform { translation: at, rotation: Quat::IDENTITY },
+                |_, _, on| on,
+                camera,
+                atmosphere,
+            );
+        }
+    }
+    #[allow(dead_code)]
     pub fn effects(b: &Ladybug) {
         for burst in &b.bursts {
             let r = 12. + burst.age * 250.;
