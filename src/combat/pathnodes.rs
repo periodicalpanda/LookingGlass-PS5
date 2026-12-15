@@ -221,6 +221,9 @@ pub(crate) struct Chase {
     path: Vec<u16>,
     /// Native stuck timeout (+0x228): a route is recomputed after 2 s.
     replan: f32,
+    /// Seconds since the route search last ran; the native think runs at 20 Hz, the body steps faster.
+    #[serde(skip)]
+    think: f32,
     /// State 2 (stuck recovery): seconds left walking `heading`, and the last two headings used.
     #[serde(default)]
     recover: f32,
@@ -360,7 +363,9 @@ impl Chase {
             }
         }
         self.replan = (self.replan - dt).max(0.);
-        if self.path.is_empty() && self.replan == 0. {
+        self.think += dt;
+        if self.path.is_empty() && self.replan == 0. && self.think >= 0.05 {
+            self.think = 0.;
             self.replan = 2.;
             // State 1 recompute: a walkable straight line sends the chase back to state 0.
             if self.check == 0. && crate::combat::can_jump_to(world, feet, half, goal) {
