@@ -191,6 +191,11 @@ pub enum Phase {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Creature {
+    /// Age and result of the last line-of-sight test; native actors look on their 20 Hz think.
+    #[serde(skip)]
+    sight_age: f32,
+    #[serde(skip)]
+    sight_last: bool,
     pub kind: Kind,
     pub feet: Vec3,
     pub yaw: f32,
@@ -266,6 +271,8 @@ impl Creature {
             recoil: Default::default(),
             detour: Default::default(),
             last_seen: None,
+            sight_age: 1.,
+            sight_last: false,
             memory: 0.,
             think: 0.,
             chains: Vec::new(),
@@ -590,6 +597,14 @@ impl Creature {
             }
         }
     }
+    /// `can_see_from`, refreshed every 20 Hz think (0.05 s) instead of every 120 Hz step.
+    fn sees(&mut self, world: &World, aim: Vec3) -> bool {
+        if self.sight_age >= 0.05 {
+            self.sight_age = 0.;
+            self.sight_last = crate::combat::can_see_from(world, self.feet, 0., aim);
+        }
+        self.sight_last
+    }
     pub fn step(&mut self, world: &World, eye: Vec3, data: &impl Rig, out: &mut Feedback) {
         let model = self.kind.model();
         if self.health == 0. {
@@ -604,6 +619,7 @@ impl Creature {
             self.time = self.time.rem_euclid(data.duration(model, self.clip()));
         }
         self.cooldown = (self.cooldown - DT).max(0.);
+        self.sight_age += DT;
         self.pain = (self.pain - DT).max(0.);
         let b = self.target(0);
         let recoil = self.recoil.step(DT, world, b);
@@ -655,7 +671,7 @@ impl Creature {
                 ))
             // The two line-of-sight sweeps are the costly test; run them only for an enemy that
             // is otherwise in range and in view (every other term is cheap arithmetic).
-            && crate::combat::can_see_from(world, self.feet, 0., aim);
+            && self.sees(world, aim);
         if self.kind.spider() {
             if visible { self.last_seen = Some(aim); self.memory = 3.; }
             else { self.memory = (self.memory - DT).max(0.); }
