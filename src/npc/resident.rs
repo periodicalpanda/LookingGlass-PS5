@@ -64,6 +64,25 @@ pub struct Resident {
     accumulator: f64,
 }
 impl Resident {
+    /// Frame-profile label for this body's update, so a slow frame names the enemy kind.
+    pub fn profile_label(&self) -> &'static str {
+        match &self.body {
+            Body::Boojum(_) => "npc_boojum",
+            Body::Ladybug(_) => "npc_ladybug",
+            Body::Diamond(_) => "npc_diamond",
+            Body::Plant(_) => "npc_plant",
+            Body::Card(_) => "npc_card",
+            Body::Snark(_) => "npc_snark",
+            Body::Insect(_) => "npc_insect",
+            Body::Magma(_) => "npc_magma",
+            Body::Wildlife(c) => match c.kind {
+                crate::wildlife::Kind::Spider => "npc_spider",
+                crate::wildlife::Kind::WallSpider => "npc_wall_spider",
+                crate::wildlife::Kind::Phantom => "npc_phantom",
+                _ => "npc_wildlife",
+            },
+        }
+    }
     pub fn new(spawn: &Spawn, map: &Bsp, name: &str) -> Result<Option<Self>> {
         let body = match spawn.model.as_str() {
             "cardguard_diamond" => {

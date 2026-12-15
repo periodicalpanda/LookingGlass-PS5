@@ -3122,8 +3122,11 @@ impl Npcs {
             if actor.guide.is_some() {
                 continue;
             }
+            let ground_span = crate::frame_profile::span("npc_ground");
             actor.ground(dt, world, &self.models[actor.model].data.meta);
+            drop(ground_span);
             if let Some(p) = &mut actor.resident {
+                let _span = crate::frame_profile::span(p.profile_label());
                 p.update(
                     dt,
                     world,
@@ -3135,6 +3138,7 @@ impl Npcs {
                 continue;
             }
             if let Some(p) = &mut actor.clock {
+                let _span = crate::frame_profile::span("npc_clockwork");
                 p.update(
                     dt,
                     world,
