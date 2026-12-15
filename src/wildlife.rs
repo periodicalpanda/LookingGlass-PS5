@@ -196,6 +196,9 @@ pub struct Creature {
     sight_age: f32,
     #[serde(skip)]
     sight_last: bool,
+    /// Wall spiders only watch for the enemy, on the 20 Hz think.
+    #[serde(skip)]
+    wall_think: f32,
     pub kind: Kind,
     pub feet: Vec3,
     pub yaw: f32,
@@ -273,6 +276,7 @@ impl Creature {
             last_seen: None,
             sight_age: 1.,
             sight_last: false,
+            wall_think: 0.,
             memory: 0.,
             think: 0.,
             chains: Vec::new(),
@@ -636,6 +640,15 @@ impl Creature {
                 | Phase::Web
         ) {
             self.move_ground(world, recoil);
+        }
+        if self.phase == Phase::Wall {
+            // Waiting on the wall changes nothing but the sight test, which the native actor
+            // makes on its 20 Hz think.
+            self.wall_think += DT;
+            if self.wall_think < 0.05 {
+                return;
+            }
+            self.wall_think -= 0.05;
         }
         let (aim, notarget, victim) =
             self.opponents
