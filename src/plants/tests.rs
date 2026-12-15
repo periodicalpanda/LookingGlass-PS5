@@ -119,8 +119,12 @@ fn projectile_first_contact_world_occlusion_and_resource_cap() {
     let wall = World::fixture(&[(vec3(150., -1000., -100.), vec3(160., 1000., 1000.))]);
     assert_eq!(run(&mut p, &wall, eye, 120).damage, 0.);
     assert!(p.shots.is_empty());
-    p.fire(&floor(), &Clips, eye, 10., 0., false);
-    assert_eq!(run(&mut p, &floor(), eye, 80).damage, 10.);
+    // proj_accuracy 0.5 scatters each thorn, so fire a volley: whichever land hit for 10 each.
+    for _ in 0..12 {
+        p.fire(&floor(), &Clips, eye, 10., 0., false);
+    }
+    let damage = run(&mut p, &floor(), eye, 80).damage;
+    assert!(damage > 0. && damage % 10. == 0.);
 }
 #[test]
 fn mushroom_pull_stops_for_cover_distance_notarget_and_death() {

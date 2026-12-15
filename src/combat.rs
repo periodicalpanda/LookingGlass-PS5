@@ -1954,7 +1954,8 @@ mod tests {
                     .advance(1. / fps as f32, &world, vec3(300., 0., 48.), timing())
                     .damage;
             }
-            assert!(g.attacks >= 2 && damage >= 14.);
+            // Native proj_accuracy scatter means a shot can miss; each hit is 7.
+            assert!(g.attacks >= 2 && damage >= 7.);
             results.push((g.attacks, damage));
         }
         assert!(results.iter().all(|r| *r == results[0]));

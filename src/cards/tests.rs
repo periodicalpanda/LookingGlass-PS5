@@ -167,8 +167,8 @@ fn heart_seeking_is_bounded_and_does_not_retarget_missing_demon() {
         serial: 1,
         position: vec3(0., 0., 28.),
         direction: Vec3::X,
-        // prj_heart `seeker 7` turns on the 0.1 s boundary only, by at most 7 degrees.
-        age: 0.1 - STEP / 2.,
+        // prj_heart `seeker 7`: Projectile::Seek first fires 0.2 s after launch, turning by at most 7 degrees.
+        age: 0.2 - STEP / 2.,
         victim: crate::dice::ALICE,
     });
     g.projectiles(&floor(), vec3(200., 200., 48.), &mut Feedback::default());

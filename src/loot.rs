@@ -447,9 +447,10 @@ mod tests {
         a.update(10.);
         assert_eq!(a.drops[0].grade, Grade::Medium);
         let mut b: Loot = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
-        b.update(20.);
+        // Each grade lasts its wait plus its morph clip (Medium 20.7 s, Small 40.7 s).
+        b.update(21.);
         assert_eq!(b.drops[0].grade, Grade::Small);
-        b.update(40.);
+        b.update(41.);
         assert!(b.drops.is_empty());
         assert!(b.awarded.contains(&7));
     }

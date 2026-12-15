@@ -187,6 +187,7 @@ mod tests {
             people[owner].eye=vec3(0.,200.,48.);
             b.player=Some(owner);b.opponents.players=Some(people);
             b.shots.push(projectile(Kind::Seeker,Some(owner)));
+            b.shots[0].age=0.2-STEP/2.; // Projectile::Seek first fires 0.2 s after launch.
             b.projectiles(&World::fixture(&[]),Vec3::ZERO,&mut Feedback::default());
             assert!(b.shots[0].velocity.y>0.,"Seeker followed the closer other body");
             let saved=serde_json::to_value(&b).unwrap();

@@ -2290,7 +2290,8 @@ mod tests {
         let p = b.sample(0.45, 123);
         assert_eq!(p.len(), 2);
         assert_eq!(p[0].model, "test_ring");
-        assert!((p[0].scale - 1.5).abs() < 0.0001);
+        // scalerate is exponential (cgamex86 TempModelRealtimeEffects): e^(2 * 0.25 s).
+        assert!((p[0].scale - 0.5f32.exp()).abs() < 0.0001);
         assert!((p[0].alpha - 0.75).abs() < 0.0001);
         assert_eq!(p[0].offset, b.sample(0.45, 123)[0].offset);
         assert!(b.sample(1.21, 123).is_empty());
