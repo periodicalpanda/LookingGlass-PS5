@@ -574,7 +574,9 @@ impl LevelController for Clockwork {
             return Ok(());
         }
         let dt = dt.min(0.1);
+        let sp = crate::frame_profile::span("h1_motion");
         self.advance_motion(dt, map, w, p, fixed)?;
+        drop(sp);
         self.advance_pull(dt, w, p);
         if self.saved.port.is_none()
             && self.saved.scene.is_none()
@@ -583,7 +585,10 @@ impl LevelController for Clockwork {
             self.begin(Kind::Port);
         }
         self.advance_scene(dt, w, p)?;
+        let sp = crate::frame_profile::span("h1_rebuild");
         self.rebuild(map)?;
+        drop(sp);
+        let _sp = crate::frame_profile::span("h1_dynamic");
         w.set_dynamic(fixed.iter().cloned().chain(self.colliders()).collect());
         Ok(())
     }
