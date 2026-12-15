@@ -130,7 +130,7 @@ fn candidate(class: &str, model: &str) -> bool {
     if ["c_", "w_", "prj_", "gb_", "alice"]
         .iter()
         .any(|p| model.starts_with(p))
-        || ["null", "func_spline", "crying_alice", "mock_shell_alice"].contains(&model)
+        || ["null", "func_spline", "mock_shell_alice"].contains(&model)
     {
         return false;
     }
@@ -414,7 +414,9 @@ impl Catalog {
             }
             let sky = model.contains("sky") || model == "bookstacks";
             // Existing sky presentations keep their established placement policy.
-            let unsupported = flags & !0x700 != 0
+            // script_model spawnflag 1 is NOT_SOLID (scriptslave.cpp QUAKED), which changes no appearance.
+            let allowed = if class == "script_model" { 0x701 } else { 0x700 };
+            let unsupported = flags & !allowed != 0
                 || (!sky
                     && actions.iter().any(|(method, _)| {
                         ![
