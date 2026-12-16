@@ -406,7 +406,14 @@ impl Fortress {
                     blocked = true;
                     break;
                 }
-                let normal = o.collider.rider_feet(feet).map_or(player.ground_normal, |(_, n)| n);
+                // Re-seat on the tilted plank (within 2 units) so the 0.25 unit ground probe keeps
+                // finding it; a carried body left hovering above the surface drops into the air
+                // pose and loses its ground friction.
+                let seat = o.collider.rider_feet(feet).filter(|(f, _)| world.body_clear(*f));
+                let normal = seat.map_or(player.ground_normal, |(_, n)| n);
+                if let Some((f, _)) = seat {
+                    feet = f;
+                }
                 moved.push(Some((feet, normal)));
             }
             if !blocked {
