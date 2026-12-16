@@ -63,6 +63,8 @@ struct Object {
     /// Model maxs relative to the origin (`Fulcrum::Touched` divides by these).
     half: Vec3,
     solid: bool,
+    /// Brushes and curved patches, cached once; placing it per pose is cheap until queried.
+    shape: crate::collision::model_shape::Template,
     collider: Collider,
 }
 pub struct Fortress {
@@ -167,6 +169,7 @@ impl Fortress {
             let base = vector(&e["origin"]).context("Invalid fortress origin")?;
             let (p, r) = pose(&name, base, &state);
             let half = map.models.get(model).map_or(Vec3::ZERO, |m| m.max);
+            let shape = crate::collision::model_shape::Template::model(map, model)?;
             objects.push(Object {
                 half,
                 solid: matches!(
@@ -181,7 +184,8 @@ impl Fortress {
                 name,
                 model,
                 base,
-                collider: Collider::model(map, model, p, r, true)?,
+                collider: shape.at(p, r),
+                shape,
             });
         }
         Ok(Self {
@@ -309,11 +313,11 @@ impl Fortress {
     pub fn skip(&mut self, player: &mut Player, story: &mut crate::story::Story) -> bool {
         self.cinema.skip(&mut self.state.cinema, player, story)
     }
-    fn rebuild(&mut self, map: &Bsp) -> Result<()> {
+    fn rebuild(&mut self, _map: &Bsp) -> Result<()> {
         for o in &mut self.objects {
             if o.solid {
                 let (p, r) = pose(&o.name, o.base, &self.state);
-                o.collider = Collider::model(map, o.model, p, r, true)?;
+                o.collider = o.shape.at(p, r);
             }
         }
         Ok(())
