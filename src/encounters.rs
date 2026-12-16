@@ -440,6 +440,7 @@ pub struct Art {
     bolt_trail: Option<crate::particles::Attached>,
     material: crate::character::SkinMaterial,
     ladybug: crate::ladybug::Art,
+    boojum_fire: std::collections::BTreeMap<usize, crate::npc::boojum_art::Art>,
     pub school_staging: bool,
 }
 
@@ -491,6 +492,7 @@ impl Art {
         let specs = crate::texture::read_materials(assets)?;
         Ok(Self {
             school_staging: false,
+            boojum_fire: Default::default(),
             ladybug: crate::ladybug::Art::load(assets, &specs)?,
             club: crate::npc::Puppet::load(assets, "cardguard_club", &[], &specs)?,
             diamond: crate::npc::Puppet::load(
@@ -527,7 +529,7 @@ impl Art {
     ) {
         self.material.atmosphere(atmosphere, camera);
         self.material.bind();
-        for a in s.actors.iter().filter(|a| a.active && a.enabled) {
+        for (index, a) in s.actors.iter().enumerate().filter(|(_, a)| a.active && a.enabled) {
             match &a.enemy {
                 Enemy::Ladybug(b) => {
                     self.ladybug.draw(b, s.ladybug.unwrap(), fullbright);
@@ -610,6 +612,10 @@ impl Art {
                         fullbright,
                     );
                     self.boojum.draw_electric(b.electric);
+                    let boojum = &self.boojum;
+                    let art = self.boojum_fire.entry(index).or_insert_with(|| boojum.boojum_fire());
+                    boojum.draw_boojum_fire(art, b, camera, atmosphere);
+                    self.material.bind();
                 }
             }
         }

@@ -7,7 +7,7 @@ pub(crate) fn garden_check(a:&mut Assets)->Result<()> { garden::check(a) }
 pub mod ant_check;
 pub mod electric_check;
 pub mod opening_check;
-mod boojum_art;
+pub mod boojum_art;
 mod burrow_art;
 pub mod burrow_check;
 mod card_art;
@@ -801,6 +801,13 @@ pub struct Puppet(
     crate::facial::Watch,
 );
 impl Puppet {
+    /// Fresh `death_effect` state for a Boojum drawn through this puppet (encounter-driven Boojums).
+    pub fn boojum_fire(&self) -> boojum_art::Art {
+        boojum_art::Art::new(self.0.own_effect.as_ref())
+    }
+    pub fn draw_boojum_fire(&self, art: &mut boojum_art::Art, b: &crate::boojum::Boojum, camera: Vec3, atmosphere: &Atmosphere) {
+        art.fire(b, &self.0.data, camera, atmosphere);
+    }
     pub fn draw_electric(&self, remaining: f32) {
         self.0.draw_electric(remaining);
         self.3.bind();
