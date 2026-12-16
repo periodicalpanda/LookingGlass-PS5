@@ -324,6 +324,12 @@ impl Boojum {
             None
         }
     }
+    /// Native `deathshrink 1.4`: `deathfade_delay` of 1.4 s after the kill, then `Entity::FadeOut`
+    /// takes 0.03 off the scale every 0.05 s frame until it is gone.
+    pub fn death_scale(&self) -> f32 {
+        let t = self.time - 1.4;
+        if t < 0. { 1. } else { (1. - 0.03 * ((t / 0.05).floor() + 1.)).max(0.) }
+    }
     pub fn clip(&self, timing: Timing) -> (&'static str, f32, bool) {
         if self.frozen {
             return ("death_frozen", self.time.min(timing.frame * 6.), false);

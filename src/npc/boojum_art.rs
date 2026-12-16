@@ -33,7 +33,7 @@ impl Art {
             rotation: b.rotation(),
         };
         let animation = &data.clips[clip];
-        let scale = 1. - ((b.time - timing.death) / 1.4).clamp(0., 1.);
+        let scale = b.death_scale();
         effect.draw(
             time,
             scale,

@@ -1296,7 +1296,7 @@ impl Art {
             let scale = if b.frozen {
                 (2.5 - b.time).clamp(0., 1.)
             } else if b.health <= 0. {
-                1. - ((b.time - s.boojum_timing.death) / 1.4).clamp(0., 1.)
+                b.death_scale()
             } else {
                 1.
             };
