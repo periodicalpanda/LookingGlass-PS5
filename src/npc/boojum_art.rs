@@ -3,18 +3,18 @@
 use super::*;
 use crate::{boojum::Boojum, clockwork::Rig};
 
-pub(super) struct Art {
+pub struct Art {
     effect: Option<crate::particles::Attached>,
     clip: &'static str,
 }
 impl Art {
-    pub fn new(effect: Option<&crate::particles::Attached>) -> Self {
+    pub(super) fn new(effect: Option<&crate::particles::Attached>) -> Self {
         Self {
             effect: effect.map(|e| e.fork()),
             clip: "",
         }
     }
-    pub fn fire(&mut self, b: &Boojum, data: &Data, camera: Vec3, atmosphere: &Atmosphere) {
+    pub(super) fn fire(&mut self, b: &Boojum, data: &Data, camera: Vec3, atmosphere: &Atmosphere) {
         let Some(effect) = &mut self.effect else {
             return;
         };
