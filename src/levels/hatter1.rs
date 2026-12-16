@@ -577,6 +577,10 @@ impl LevelController for Clockwork {
         let sp = crate::frame_profile::span("pre_h1m");
         self.advance_motion(dt, map, w, p, fixed)?;
         drop(sp);
+        // The pose rebuild is a pure function of the saved state; when the pull and the scene
+        // are idle and nothing started, the rebuild advance_motion just ran is still current.
+        let idle = self.saved.pull.is_none() && self.saved.scene.is_none();
+        let port = self.saved.port;
         self.advance_pull(dt, w, p);
         if self.saved.port.is_none()
             && self.saved.scene.is_none()
@@ -586,7 +590,9 @@ impl LevelController for Clockwork {
         }
         self.advance_scene(dt, w, p)?;
         let sp = crate::frame_profile::span("pre_h1r");
-        self.rebuild(map)?;
+        if !(idle && self.saved.pull.is_none() && self.saved.scene.is_none() && self.saved.port == port) {
+            self.rebuild(map)?;
+        }
         drop(sp);
         let _sp = crate::frame_profile::span("pre_h1d");
         w.set_dynamic(fixed.iter().cloned().chain(self.colliders()).collect());
