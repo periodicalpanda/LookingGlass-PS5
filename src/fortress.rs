@@ -372,26 +372,46 @@ impl Fortress {
             }
             self.tip(dt.min(0.1), &riding, players);
             self.rebuild(map)?;
-            let proposed: Vec<_> = players.iter().zip(&riding).map(|(player, riding)| {
-                let mut feet = player.feet;
-                let mut normal = player.ground_normal;
-                if let Some(&i) = riding.as_ref() {
-                    let o = &self.objects[i];
-                    let (p0, r0) = pose(&o.name, o.base, &old);
-                    let (p1, r1) = pose(&o.name, o.base, &self.state);
-                    feet = p1 + r1 * r0.inverse() * (feet - p0);
-                    if let Some((f, n)) = o.collider.rider_feet(feet) {
-                        feet = f;
-                        normal = n;
-                    }
-                }
-                (feet, normal)
-            }).collect();
             world.set_dynamic(fixed.iter().cloned().chain(self.colliders()).collect());
-            if proposed.iter().all(|(feet, _)| world.body_clear(*feet)) {
-                for (player, (feet, normal)) in players.iter_mut().zip(proposed) {
-                    player.feet = feet;
-                    player.ground_normal = normal;
+            // Native G_Push: a rider is carried about a point one body radius above its
+            // feet, G_FixEntityPosition re-seats it from 8 units above, and a rider that
+            // still cannot fit simply stays where it was; only a rider that is blocked in
+            // both places makes the whole push fail.
+            let radius = Vec3::Z * PLAYER_HALF.x.min(PLAYER_HALF.z);
+            let mut moved: Vec<Option<(Vec3, Vec3)>> = Vec::with_capacity(players.len());
+            let mut blocked = false;
+            for (player, riding) in players.iter().zip(&riding) {
+                let Some(&i) = riding.as_ref() else {
+                    moved.push(None);
+                    continue;
+                };
+                let o = &self.objects[i];
+                let (p0, r0) = pose(&o.name, o.base, &old);
+                let (p1, r1) = pose(&o.name, o.base, &self.state);
+                let mut feet = p1 + r1 * r0.inverse() * (player.feet + radius - p0) - radius;
+                if !world.body_clear(feet) {
+                    let up = feet + Vec3::Z * 8.;
+                    let t = world.body_trace(up, feet);
+                    feet = if t.start_solid { player.feet } else { up.lerp(feet, t.fraction) };
+                }
+                if !world.body_clear(feet) {
+                    if world.body_clear(player.feet) {
+                        moved.push(None);
+                        continue;
+                    }
+                    blocked = true;
+                    break;
+                }
+                let normal = o.collider.rider_feet(feet).map_or(player.ground_normal, |(_, n)| n);
+                moved.push(Some((feet, normal)));
+            }
+            if !blocked {
+                for (player, step) in players.iter_mut().zip(moved) {
+                    if let Some((feet, normal)) = step {
+                        player.feet = feet;
+                        player.ground_normal = normal;
+                        player.grounded = true;
+                    }
                 }
             } else {
                 self.state = old;
