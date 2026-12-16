@@ -589,8 +589,19 @@ impl LevelController for Clockwork {
             self.begin(Kind::Port);
         }
         self.advance_scene(dt, w, p)?;
-        let sp = crate::frame_profile::span("pre_h1r");
-        if !(idle && self.saved.pull.is_none() && self.saved.scene.is_none() && self.saved.port == port) {
+        let label = if !idle {
+            "pre_h1ri"
+        } else if self.saved.pull.is_some() {
+            "pre_h1rp"
+        } else if self.saved.scene.is_some() {
+            "pre_h1rs"
+        } else if self.saved.port != port {
+            "pre_h1rt"
+        } else {
+            "pre_h1r"
+        };
+        let sp = crate::frame_profile::span(label);
+        if label != "pre_h1r" {
             self.rebuild(map)?;
         }
         drop(sp);
